@@ -63,7 +63,7 @@
     $('problem').focus();
     if($('autoVoice').checked) speak($('problem').textContent);
   }
-  let audioContext, tone, speaking=null, serial=0;
+  let audioContext, toneWave, toneNodes=[], speaking=null, serial=0;
   const noVoice=()=>tr('找不到可用的本机语音。请展开“查看全部音名与时值”用读屏阅读，或安装中文离线语音包。','Offline speech is unavailable. Open All notes and durations for your screen reader or install a local English voice.');
   function voiceEnd(id,ok) {
     if (!speaking || id!==speaking.id) return;
@@ -81,7 +81,8 @@
       try {
         if (bridge) return bridge.speakSegment(text,document.documentElement.lang,id);
         const engine=window.speechSynthesis;
-        const voice=engine?.getVoices().find(v=>v.localService && (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang));
+        const matching=(engine?.getVoices()||[]).filter(v=>v.localService && (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang));
+        const voice=matching.find(v=>(Locale.en()? /^en-US\b/i : /^(zh|cmn)-(?:Hans-)?CN\b/i).test(v.lang)) || matching[0];
         if (!voice) return voiceEnd(id,false);
         const utterance=new SpeechSynthesisUtterance(text);
         utterance.lang=voice.lang; utterance.voice=voice; utterance.rate=+$('speed').value;
@@ -103,10 +104,25 @@
       if (status==='paused') announce($('playing').textContent);
     }
   });
+  function stopTone() {
+    if (!toneNodes.length) return;
+    const active=toneNodes; toneNodes=[];
+    const nowTime=audioContext?audioContext.currentTime:0;
+    for (const {osc,gain} of active) {
+      try {
+        if (gain && audioContext) {
+          gain.gain.cancelScheduledValues(nowTime);
+          gain.gain.setValueAtTime(Math.max(0.0001,gain.gain.value),nowTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001,nowTime+0.018);
+          osc.stop(nowTime+0.02);
+        } else osc.stop();
+      } catch {}
+    }
+  }
   function stop() { reader.stop(); stopVoice(); }
   function stopVoice() {
     if (speaking) voiceEnd(speaking.id,true);
-    if (tone) { try { tone.stop(); } catch {} tone=null; }
+    stopTone();
     if (bridge) bridge.stopSpeaking();
     else window.speechSynthesis?.cancel();
   }
@@ -166,7 +182,10 @@
     if(i<0) return feedback(tr('当前范围没有这个小节的音符。','There are no notes in this bar in the current selection.'));
     select(i);
   });
-  if (!bridge) window.speechSynthesis?.getVoices();
+  if (!bridge && window.speechSynthesis) {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged',()=>window.speechSynthesis.getVoices());
+  }
   function preference(id, enabled, initial=false) {
     $(id).setAttribute('aria-pressed',String(enabled));
     if (id==='blind') {
@@ -188,10 +207,20 @@
     action(id,()=>preference(id,$(id).getAttribute('aria-pressed')!=='true'));
   }
   document.addEventListener('keydown',event=>{
-    if (event.key==='Escape') stop();
-    if (event.altKey && event.shiftKey && event.code==='KeyB' && !$('manual').open) {
-      event.preventDefault(); $('blind').click(); $('blind').focus();
+    if (event.key==='Escape') { stop(); return; }
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || $('manual').open) return;
+    if (event.code==='KeyB') { event.preventDefault(); $('blind').click(); $('blind').focus(); return; }
+    if (document.querySelector('.workspace')?.inert) return;
+    const map={ArrowLeft:'prev',ArrowRight:'next',ArrowUp:'prevBar',ArrowDown:'nextBar',
+      BracketLeft:'prevLine',BracketRight:'nextLine',KeyP:'tone',KeyM:'toneBar'};
+    if (event.code==='KeyR') {
+      event.preventDefault();
+      if (['playing','paused'].includes(reader.getState())) $('pauseRead').click();
+      else $('readHere').click();
+      return;
     }
+    const target=map[event.code];
+    if (target && !$(target).hidden) { event.preventDefault(); $(target).click(); }
   });
   function setOptions(id, array, value) {
     $(id).replaceChildren(...array.map(([val,label])=>new Option(label,String(val))));
@@ -324,12 +353,18 @@
     $('chord').checked=!!n.chord;
     $('chord').disabled=!i || n.rest || notes[i-1].rest || n.measure!==notes[i-1].measure;
     unavailable('tone',!!n.rest);
+    const barHasPitch=state.notes.some(x=>x.measure===n.measure && !x.rest && !x.grace);
+    unavailable('toneBar',!barHasPitch);
     $('pitch').value=n.rest?'rest':n.step+({1:'#','-1':'b'}[n.alter]||'');
     $('octave').value=n.octave; $('octave').disabled=!!n.rest; $('duration').value=n.type;
     if (state.canvas) {
       const low=notes[i-1]?.staff===n.staff?notes[i-1].measure:n.measure;
       const high=notes[i+1]?.staff===n.staff?notes[i+1].measure:(notes[i+1]?n.measure:low+1);
       setOptions('bar',Array.from({length:i?high-low+1:1},(_,k)=>[low+k,low+k]),n.measure);
+      const canSplit=i>0 && !n.chord && notes[i-1].staff===n.staff && notes[i-1].measure===n.measure;
+      const canMerge=i>0 && !n.chord && notes[i-1].staff===n.staff && notes[i-1].measure<n.measure;
+      $('splitBar').disabled=!canSplit && !canMerge;
+      $('splitBar').textContent=canMerge?tr('并入前小节','Merge with previous bar'):tr('此处分小节','Split bar here');
     }
     const chips=$('chips');
     // A sliding window keeps even large works navigable by keyboard.
@@ -360,9 +395,23 @@
     if (!quiet) feedback($('now').textContent);
   }
   $('chips').onkeydown=e=>{
-    if (e.key!=='ArrowRight' && e.key!=='ArrowLeft') return;
-    e.preventDefault(); select(state.index+(e.key==='ArrowRight'?1:-1));
-    $('chips').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    let target=null;
+    if (e.key==='ArrowRight') target=state.index+1;
+    else if (e.key==='ArrowLeft') target=state.index-1;
+    else if (e.key==='Home') target=0;
+    else if (e.key==='End') target=state.notes.length-1;
+    else if (e.key==='PageUp') {
+      const before=state.notes.slice(0,state.index).reverse().find(n=>n.measure<now().measure);
+      if (before) target=state.notes.findIndex(n=>n.measure===before.measure);
+    } else if (e.key==='PageDown') {
+      const next=state.notes.findIndex(n=>n.measure>now().measure);
+      if (next>=0) target=next;
+    } else return;
+    e.preventDefault();
+    if (target!=null && state.notes[target]) {
+      select(target);
+      $('chips').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    }
   };
   action('prev',()=>select(state.index-1));
   action('next',()=>select(state.index+1));
@@ -383,22 +432,81 @@
   action('readAll',()=>readFrom(0));
   action('readHere',()=>readFrom(state.index));
   action('pauseRead',()=>reader.getState()==='paused'?reader.resume():reader.pause());
-  // One written pitch per explicit action, never an automatic performance.
+  // Warm harmonic waveform so bass-clef pitches stay audible on small speakers.
+  async function ensureAudio() {
+    if (!audioContext) {
+      audioContext=new (window.AudioContext || window.webkitAudioContext)();
+      if (typeof audioContext.createPeriodicWave==='function') {
+        toneWave=audioContext.createPeriodicWave(
+          new Float32Array([0,0,0,0,0]), new Float32Array([0,1,0.36,0.14,0.05]));
+      }
+    }
+    await audioContext.resume();
+    return audioContext;
+  }
+  function noteHz(n) {
+    const key=(n.octave+1)*12+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n.step])+(n.alter||0);
+    return 440*2**((key-69)/12);
+  }
+  function schedulePitch(ctx,hz,start,duration,peak) {
+    const osc=ctx.createOscillator(), gain=ctx.createGain();
+    if (toneWave) osc.setPeriodicWave(toneWave);
+    osc.frequency.setValueAtTime(hz,start);
+    const attack=Math.min(0.02,duration*0.25);
+    gain.gain.setValueAtTime(0.0001,start);
+    gain.gain.linearRampToValueAtTime(peak,start+attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001,start+duration);
+    osc.connect(gain).connect(ctx.destination);
+    const entry={osc,gain};
+    toneNodes.push(entry);
+    osc.onended=()=>{ const at=toneNodes.indexOf(entry); if (at>=0) toneNodes.splice(at,1); };
+    osc.start(start); osc.stop(start+duration+0.02);
+  }
+  const beatSeconds=0.625; // ~96 BPM for clear rhythmic audition
+  function eventBeats(n) {
+    if (n.fullRest) return 4;
+    const base={whole:4,half:2,quarter:1,eighth:0.5,'16th':0.25,'32nd':0.125,'64th':0.0625,'128th':0.03125}[n.type] || 1;
+    const dots=n.dots||0;
+    const tuplet=n.tuplet>1?2/n.tuplet:1;
+    return base*(2-2**-dots)*tuplet;
+  }
+  // One written pitch or one written bar per explicit action, never automatic.
   action('tone',async()=>{
     const n=now();
     if (!n || n.rest) return;
     stop();
     try {
-      if (!audioContext) audioContext=new (window.AudioContext || window.webkitAudioContext)();
-      await audioContext.resume();
-      const key=(n.octave+1)*12+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n.step])+(n.alter||0);
-      const t=audioContext.currentTime, gain=audioContext.createGain();
-      tone=audioContext.createOscillator();
-      tone.frequency.value=440*2**((key-69)/12);
-      gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(.115,t+.025);
-      gain.gain.exponentialRampToValueAtTime(.0001,t+.84);
-      tone.connect(gain).connect(audioContext.destination); tone.start(t); tone.stop(t+.85);
+      const ctx=await ensureAudio();
+      schedulePitch(ctx,noteHz(n),ctx.currentTime,0.84,0.14);
+    } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
+  });
+  action('toneBar',async()=>{
+    const cur=now();
+    if (!cur) return;
+    const barNotes=state.notes.filter(n=>n.measure===cur.measure && !n.grace);
+    if (!barNotes.some(n=>!n.rest)) return;
+    stop();
+    try {
+      const ctx=await ensureAudio();
+      const events=[];
+      for (const n of barNotes) {
+        if (n.chord && events.length && !events[events.length-1].rest && !n.rest) {
+          events[events.length-1].pitches.push(n);
+        } else {
+          events.push({rest:!!n.rest, pitches:n.rest?[]:[n], sec:Math.min(2.5,Math.max(0.14,eventBeats(n)*beatSeconds))});
+        }
+      }
+      let offset=ctx.currentTime+0.02;
+      const limit=offset+24;
+      for (const ev of events) {
+        if (offset>=limit) break;
+        if (ev.pitches.length) {
+          const peak=0.13/Math.sqrt(ev.pitches.length);
+          const dur=Math.max(0.12,ev.sec*0.92);
+          for (const p of ev.pitches) schedulePitch(ctx,noteHz(p),offset,dur,peak);
+        }
+        offset+=ev.sec;
+      }
     } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
   });
   function cell(index,quiet=false) {
@@ -417,6 +525,12 @@
   action('before',()=>cell(state.cell-1));
   action('after',()=>cell(state.cell+1));
   action('speakDot',()=>speak($('currentDot').textContent));
+  $('cellExplorer').addEventListener('keydown',e=>{
+    if (e.key==='ArrowLeft') { e.preventDefault(); cell(state.cell-1); }
+    else if (e.key==='ArrowRight') { e.preventDefault(); cell(state.cell+1); }
+    else if (e.key==='Home') { e.preventDefault(); cell(0); }
+    else if (e.key==='End') { e.preventDefault(); cell(state.cells.length-1); }
+  });
   function output() {
     const {unicode,brf}=state.result;
     const labels=Locale.en()?{unicode:'Unicode music braille',brf:'Braille ASCII',dots:'Raised dots'}:{unicode:'Unicode 音乐盲文',brf:'BRF 盲文编码',dots:'六点盲文点位'};
@@ -437,8 +551,10 @@
       for (const line of lines) {
         const div=document.createElement('div');div.className='dotsline';
         for (const ch of line) {
-          const elt=document.createElement('span'); elt.className='cell'; elt.dataset.cell=k++;
+          const idx=k++;
+          const elt=document.createElement('span'); elt.className='cell'; elt.dataset.cell=idx;
           elt.title=Score.dots(ch);
+          elt.onclick=()=>cell(idx);
           for(let j=0;j<6;j++) {
             const dot=document.createElement('b');
             if ((ch.charCodeAt(0)-0x2800)&(1<<j)) dot.className='on';
@@ -453,12 +569,12 @@
     $('download').lastChild.textContent=(Locale.en()?{unicode:'Save braille',brf:'Export BRF',dots:'Save dot numbers'}:{unicode:'导出盲文',brf:'导出 BRF',dots:'导出点位'})[state.mode];
     cell(Math.min(state.cell,state.cells.length-1),true);
   }
-  for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
+  for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+tr('，',', ')+$('count').textContent); });
   function render(reset=true) {
     stop();
     lockOutput(false);
     $('voiceNotice').textContent='';
-    if (reset) { state.index=0; state.undo=[]; updateMark(null); }
+    if (reset) { state.index=0; state.cell=0; state.undo=[]; updateMark(null); }
     else updateMark(state.mark);
     $('gotoBar').min=state.notes[0].measure;
     $('gotoBar').max=state.notes[state.notes.length-1].measure;
@@ -469,7 +585,7 @@
     $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
     $('summary').textContent=scanSummary()+tr(state.result.measures+' 小节 · '+state.notes.length+' 个音符',state.result.measures+(state.result.measures===1?' bar':' bars')+' · '+state.notes.length+(state.notes.length===1?' note':' notes'));
     delete $('chips').dataset.start;
-    measureSummary(); select(state.index,true); state.cell=0; output();
+    measureSummary(); select(state.index,true); output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
     if (img && state.scan.disagreement) messages.unshift(tr('不同处理方式读出的音符不一致，请对照原谱逐行检查。','Scan results differ. Check each line against the score.'));
     if (img) state.rows.forEach((row,i)=>{
@@ -645,14 +761,18 @@
       const totals=new Map();
       state.notes.forEach(n=>{ if(!n.chord) totals.set(n.measure,(totals.get(n.measure)||0)+StaffOMR.durationOf(n)); });
       const bad=[...totals].filter(([,v])=>v!==state.options.beats*4/state.options.beatType);
-      if (bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+' 小节的时值与拍号不符。');
+      if (bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+(bad.length>12?' 等':'')+' 小节的时值与拍号不符。');
       render(false);
     } catch(e) {Object.assign(state,prior);error(e);}
   }
   $('pitch').onchange=()=>edit(()=>{
     const n=now(), value=$('pitch').value;
     n.rest=value==='rest';
-    if(!n.rest){n.step=value[0]; n.alter=({'#':1,b:-1}[value[1]]||0);}
+    if(!n.rest){
+      n.step=value[0]; n.alter=({'#':1,b:-1}[value[1]]||0);
+      if (!Number.isInteger(n.octave)) n.octave=state.options?.clef==='F'?3:4;
+      if (!n.type) n.type='quarter';
+    }
   });
   $('octave').onchange=()=>edit(()=>{now().octave=+$('octave').value;});
   function chordStart() {
@@ -663,15 +783,30 @@
   $('duration').onchange=()=>edit(()=>{ chordStart().type=$('duration').value; });
   $('dotCount').onchange=()=>edit(()=>{ chordStart().dots=+$('dotCount').value; });
   $('chord').onchange=()=>edit(()=>{ now().chord=$('chord').checked; });
-  $('bar').onchange=()=>edit(()=>{now().measure=+$('bar').value;});
+  $('bar').onchange=()=>edit(()=>{
+    const target=+$('bar').value;
+    let i=state.index;
+    while(i>0 && state.notes[i].chord) i--;
+    state.notes[i].measure=target;
+    while(state.notes[i+1]?.chord) state.notes[++i].measure=target;
+  });
+  action('splitBar',()=>edit(()=>{
+    const i=state.index, n=now(), prev=state.notes[i-1];
+    if (!i || !prev || n.chord || prev.staff!==n.staff) return;
+    const delta=prev.measure===n.measure?1:-1;
+    for (let j=i;j<state.notes.length;j++) state.notes[j].measure+=delta;
+  }));
   action('more',()=>{ $('morebox').hidden=!$('morebox').hidden; $('more').setAttribute('aria-expanded',String(!$('morebox').hidden)); });
   action('add',()=>edit(()=>{
     const n=now();
     while(state.notes[state.index+1]?.chord) state.index++;
-    state.notes.splice(++state.index,0,{...n,x:null,y:null,chord:false});
+    state.notes.splice(++state.index,0,{...n,x:null,y:null,chord:false,beams:[]});
   }));
   action('remove',()=>edit(()=>{ const [removed]=state.notes.splice(state.index,1);
-    if(!removed.chord && state.notes[state.index]) state.notes[state.index].chord=false;
+    if(!removed.chord && state.notes[state.index]?.chord) {
+      state.notes[state.index].chord=false;
+      if (removed.beams?.length) state.notes[state.index].beams=[...removed.beams];
+    }
     state.index=Math.min(state.index,state.notes.length-1); }));
   action('undo',()=>edit(()=>{ const s=state.undo.pop(); state.index=s.index; state.notes=s.notes.map(n=>({...n})); },false));
   function save(suffix,text) {
