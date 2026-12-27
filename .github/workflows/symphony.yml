@@ -1,0 +1,27 @@
+name: Large symphony stress test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/checks/symphony.*", ".github/workflows/symphony.yml"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare the PDF renderer
+        run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+      - name: Compare two page sizes with the built-in advanced reader
+        run: python3 -u .github/checks/symphony.py
