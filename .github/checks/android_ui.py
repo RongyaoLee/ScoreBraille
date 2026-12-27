@@ -94,7 +94,7 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
                     adb("shell", "wm", "dismiss-keyguard")
                     adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45)
                 continue
-            last = " | ".join(label[:100] for label, _, _ in items[:24])
+            last = " | ".join(label[:145] for label, _, _ in items[-26:])
             for label, (x, y), enabled in items:
                 if not re.search(pattern, label, re.I) or (tap and not enabled):
                     continue
@@ -104,6 +104,8 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
                 return
             misses += 1
             if scrolls and misses >= 2:
+                if pattern == EIGHTHS:
+                    print("Seeking rhythm summary. Last visible label:", items[-1][0][:180], flush=True)
                 # Short, overlapping swipes avoid skipping past the reader controls.
                 x = str(width * 4 // 5)
                 adb("shell", "input", "swipe", x, str(height * 3 // 4),
@@ -145,17 +147,20 @@ def check():
     pid = adb("shell", "pidof", PACKAGE)
     find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
     find(ADVANCED, screen, tap=True)
-    find(EIGHTHS, screen, scrolls=5, timeout=55)
+    # The added layout controls and reading guide move the visible summary
+    # below the preview on a phone. Still require the exact count in the UI.
+    find(EIGHTHS, screen, scrolls=12, timeout=105)
+
     def return_to_demos():
         # Return to the demo controls from the live announcement or summary.
         width, height = screen
-        for _ in range(3):
+        for _ in range(7):
             x = str(width * 4 // 5)
             adb("shell", "input", "swipe", x, str(height // 4), x, str(height * 4 // 5), "325")
         find(BLIND, screen)
 
     return_to_demos()
-    find(DEMO, screen, tap=True)
+    find(DEMO, screen, tap=True, scrolls=2)
     find(GUIDE, screen, scrolls=3)
     find(row(1), screen, scrolls=4, timeout=45)
     for number in (2, 3):
@@ -164,6 +169,7 @@ def check():
     find(READ, screen, scrolls=3)  # TTS availability varies across emulator images.
     return_to_demos()
     find(PAIRED, screen, scrolls=2, tap=True)
+    find(GUIDE, screen, scrolls=3)
     find(row(1), screen, scrolls=5, timeout=55)
     find(NEXT, screen, scrolls=2, tap=True)
     find(row(3), screen, scrolls=2)
