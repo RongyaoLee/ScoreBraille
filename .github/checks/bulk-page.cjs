@@ -3,7 +3,7 @@
 // Accept one binary grayscale page on stdin. Never serialize the recognizer
 // result or its errors: notes, XML, image buffers and coordinates stay here.
 const fs = require('node:fs');
-const enhance = require('../../web/enhance.js'); // falls back if model.js is absent
+const enhance = require('../../web/multiscan.js');
 
 function fromPgm(buf) {
   let pos = 0;

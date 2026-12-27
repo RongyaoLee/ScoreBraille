@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.2.0). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.0). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -10,13 +10,22 @@
 4. Open **Explore braille cells**. The first cell has dots 3, 4, 5 and 6. Move through the cells and listen for line breaks.
 5. In **Music braille**, select a line width and export Unicode text or six-dot North American BRF. Your display or embosser should not translate these files a second time.
 
+## Read a page and return to a practice point
+
+Try **Three-line demo**. Each line has seven notes. Choose **Next line** twice to reach bar 5, or choose **Go to line**. **Read all** and **Read from here** announce line changes and bar numbers. Pause and resume restart the current segment. In **All notes and durations**, navigate by heading with your screen reader. Unreadable detected lines are marked. A completely missed line cannot be counted.
+
+- Leave **Automatic speech** off with a screen reader, or turn it on to hear scan summaries and note changes through the app for this session. Speech rate ranges from 0.6× to 1.5×. **Read overview** repeats key information. Speech requires a local voice. Text remains available without one.
+- Use **Navigation and practice** to go to a bar, mark a note, then return to that note. A new score, rescan, staff selection or edit clears the mark.
+- On Android or a supported mobile browser, **Scan with camera** opens the system camera. Photograph flat pages with a margin. Quality tips appear after capture. **Auto** compares original and enhanced results, retrying individual lines when possible. Select **Original** or **Enhance**, then **Rescan** to override it. A single clef and meter apply to the entire page.
+- For MusicXML, **Apply range** uses one-based positions within a part. Export braille or note names for that range. **Save full MusicXML** retains the entire source. **All bars** resets the selection.
+
 ## Working with a score
 
 - Open a clear PNG, JPG or WebP image of a single melody. Choose the clef and meter. **Rescan** applies your settings and discards manual corrections.
 - Try **Advanced demo** to explore beamed notes, dots and a chord. Advanced scan works best with clear staff lines at least 12 pixels apart. It is experimental. Accidentals, flags, independent voices, rests, piano grand staves and ornaments may be missed. A successful conversion can still contain errors.
 - In **Edit notes** use the arrow keys on the note buttons or the reader controls. Set pitch, octave and duration. **More options** lets you change dots, simultaneous notes and bar boundaries. Use **Undo** to reverse an edit. Save your MusicXML before closing the app.
 - For orchestral or piano scores, start from proofread MusicXML. Choose one instrument and staff at a time. Use UTF-8 score-partwise XML or MXL, up to 12 MB compressed and decompressed. For PDF, the Windows app can invoke a separate [Audiveris](https://github.com/Audiveris/audiveris) installation with Alt+A. Other platforms can import the MusicXML it exports.
-- The app stores display preferences, not your score. Your system file picker or cloud storage provider may have its own sync settings. Audio prompts require a local voice.
+- The app stores display, language and rate preferences. Scores stay in memory during your session. Your system file picker or cloud storage provider may have its own sync settings. Audio prompts require a local voice.
 
 ## Share feedback
 

@@ -116,11 +116,10 @@
     return { ink: flat, slope };
   }
 
-  function findStaves(ink, w, h, coverage = 0.24) {
+  function staffCandidates(projection, w, coverage) {
     const peaks = [];
-    for (let y = 0; y < h; y++) {
-      let n = 0;
-      for (let i = y * w; i < (y + 1) * w; i++) n += ink[i];
+    for (let y = 0; y < projection.length; y++) {
+      const n = projection[y];
       if (n < w * coverage) continue;
       let p = peaks[peaks.length - 1];
       if (!p || p.end < y - 1) {
@@ -158,7 +157,19 @@
         candidates.push({ g, rows, score });
       }
     }
-    candidates.sort((a, b) => b.score - a.score || a.g - b.g);
+    return candidates.sort((a, b) => b.score - a.score || a.g - b.g);
+  }
+
+  function findStaves(ink, w, h) {
+    const projection = new Uint16Array(h);
+    for (let y = 0; y < h; y++) {
+      let n = 0;
+      for (let i = y * w; i < (y + 1) * w; i++) n += ink[i];
+      projection[y] = n;
+    }
+    // Strong projections separate lines from adjacent beams on dense systems.
+    // Also check for shorter or faded systems elsewhere on the same page.
+    const candidates = staffCandidates(projection, w, 0.48).concat(staffCandidates(projection, w, 0.24));
     const staves = [];
     for (const staff of candidates) {
       const { g, rows } = staff;
@@ -166,10 +177,11 @@
       // A common horizontal extent rejects chance alignments of text rows.
       let x1 = w, x2 = -1, run = 0;
       const minRun = Math.ceil(g);
+      const pad = Math.floor(0.22 * g);
       for (let x = 0; x < w; x++) {
         let n = 0;
         for (const r of rows) {
-          for (let y = r.start; y <= r.end; y++) {
+          for (let y = r.start - pad; y <= r.end + pad; y++) {
             if (ink[y * w + x]) { n++; break; }
           }
         }
@@ -192,6 +204,42 @@
       if (!bars.length || x - bars[bars.length - 1] >= g * 0.55) bars.push(x);
     }
     return bars;
+  }
+
+  // A camera may converge slightly towards one side of a page. Global
+  // deskew then leaves each system with a different residual slope.
+  function alignStaff(ink, w, h, staff) {
+    const { rows, g, x1, x2 } = staff;
+    const unchanged = { ink, staff, offset: 0, slope: 0 };
+    const span = Math.floor((x2 - x1 + 1) / 4);
+    if (span < 4 * g) return unchanged;
+    function center(x, y) {
+      let total = 0, sum = 0;
+      for (let k = Math.ceil(y - 0.42 * g); k <= y + 0.42 * g; k++) {
+        if (k < 0 || k >= h) continue;
+        let n = 0;
+        for (let i = 0; i < span; i++) n += ink[k * w + x + i];
+        if (n < 0.34 * span) continue;
+        total += n * n;
+        sum += k * n * n;
+      }
+      return sum / total;
+    }
+    const right = x2 - span + 1;
+    const shifts = rows.map(r => center(right, r.y) - center(x1, r.y))
+      .filter(Number.isFinite).sort((a, b) => a - b);
+    if (shifts.length < 3) return unchanged;
+    const delta = shifts[Math.floor(shifts.length / 2)];
+    if (Math.abs(delta) < Math.max(1.2, g * 0.08)) return unchanged;
+    const slope = delta / (right - x1);
+    const offset = Math.max(0, Math.floor(rows[0].y - 8 * g));
+    const end = Math.min(h, Math.ceil(rows[4].y + 8 * g));
+    const crop = new Uint8Array((end - offset) * w);
+    const dy = Int32Array.from({ length: w }, (_, x) => round((x - w / 2) * slope) * w);
+    for (let i = 0; i < crop.length; i++) crop[i] = ink[offset * w + i + dy[i % w]];
+    const adjusted = findStaves(crop, w, end - offset).find(s =>
+      Math.abs(s.rows[2].y + offset - rows[2].y) < 0.5 * g && Math.abs(s.g - g) < 0.12 * g);
+    return adjusted ? { ink: crop, staff: adjusted, offset, slope } : unchanged;
   }
 
   // Match the rim, interior and clear space around an oval separately. Omit
@@ -241,6 +289,8 @@
       for (let dy = Math.ceil(0.68 * g); dy < 1.7 * g; dy++) {
         const py = round(y + sign * dy);
         if (rows.some(r => r.start <= py && py <= r.end)) continue;
+        const space = (py - rows[0].y) / g;
+        if ((space < 0 || space > 4) && Math.abs(space - round(space)) < 0.18) continue;
         for (let i = -radius; i <= radius; i++) hits += ink[py * w + x + i] || 0;
         count += 2 * radius + 1;
       }
@@ -250,16 +300,23 @@
   }
 
   // Test for a narrow stem adjoining either the upper right or lower left.
-  function stemColumns(ink, w, h, y, g, x1, x2, sign) {
+  function stemColumns(ink, w, h, y, g, x1, x2, sign, maxMiss) {
     const stems = new Uint8Array(w);
-    const near = round(y + sign * 0.33 * g), far = round(y + sign * 2.03 * g);
+    const near = round(y + sign * 0.33 * g), far = round(y + sign * 1.90 * g);
+    // Only very soft images get a second, partial-stem hypothesis. It
+    // must be confirmed by a filled head with a well-defined rim.
+    const partial = maxMiss > 0.33 * g;
     if (far < 0 || far >= h) return stems;
     for (let x = x1; x <= x2; x++) {
-      let missing = 0;
+      let missing = 0, adjacent = 0;
       for (let py = near; py !== far; py += sign) {
-        if (!ink[py * w + x] && ++missing > 0.20 * g) break;
+        const i = py * w + x;
+        if (ink[i]) continue;
+        if (maxMiss > 0.25 * g && adjacent < g * 0.2 && (ink[i - 1] || ink[i + 1])) adjacent++;
+        else if (++missing > (partial ? 0.62 * g : maxMiss)) break;
       }
-      if (missing <= 0.20 * g) stems[x] = 1;
+      if (missing <= maxMiss) stems[x] = 1;
+      else if (partial && missing + adjacent <= 0.62 * g) stems[x] = 2;
     }
     return stems;
   }
@@ -291,6 +348,50 @@
     return second && second.start >= 0.52 * g && second.start <= 1.15 * g ? 2 : 1;
   }
 
+  // A broken stem or an overlapping staff line can displace the measured
+  // tip. Require a continuous thick stroke between stems, close to at least
+  // one measured end, and substantially wider than a printed staff line.
+  function bridgeBeam(ink, w, h, staff, a, b) {
+    const g=staff.g, left=a.heads[0], right=b.heads[0], dir=left.dir;
+    if (!dir || left.type!=='quarter' || right.type!=='quarter' || dir!==right.dir ||
+        (!a.tip && !b.tip) || g<7 || a.heads.length>1 || b.heads.length>1) return 0;
+    const x1=left.stemX, x2=right.stemX, span=x2-x1;
+    if (span<1.65*g || span>8*g) return 0;
+    const lineWidth=staff.rows.reduce((v,r)=>v+r.end-r.start+1,0)/5;
+    const minWidth=Math.max(3,Math.ceil(g*.33),Math.ceil(lineWidth*1.44));
+    function runs(t) {
+      const x=round(x1+t*span), center=left.y*(1-t)+right.y*t;
+      const minY=Math.max(0,round(center+(dir===1?2:-5.2)*g));
+      const maxY=Math.min(h-1,round(center+(dir===1?5.2:-2)*g));
+      const choices=[];
+      let start=-1;
+      for(let y=minY;y<=maxY+1;y++) {
+        if(y<=maxY && ink[y*w+x]) {if(start<0) start=y;}
+        else if(start>=0) {
+          if(y-start>=minWidth && y-start<=g*1.1) choices.push((start+y-1)/2);
+          start=-1;
+        }
+      }
+      return choices;
+    }
+    const first=runs(.18), last=runs(.82);
+    for(const u of first) for(const v of last) {
+      const delta=(v-u)/.64;
+      if(Math.abs(delta)>.39*span) continue;
+      const y1=u-.18*delta, y2=v+.18*delta;
+      if((!a.tip || Math.abs(a.tip.y-y1)>g*.58) && (!b.tip || Math.abs(b.tip.y-y2)>g*.58)) continue;
+      if((y1-left.y)*dir<1.9*g || (y2-right.y)*dir<1.9*g) continue;
+      let hits=0;
+      for(let i=0;i<17;i++) {
+        const t=.08+.84*i/16, x=round(x1+span*t), y=round(y1+delta*t);
+        const p=y*w+x, d=Math.floor(minWidth*.39)*w;
+        if(ink[p] && ink[p-d] && ink[p+d]) hits++;
+      }
+      if(hits>=16) return 1;
+    }
+    return 0;
+  }
+
   function stemTip(ink, w, h, g, n) {
     if (!n.dir) return null;
     let longest = 0, best = null;
@@ -300,8 +401,9 @@
       for (let d = round(0.33 * g); d <= 6.5 * g; d++) {
         const y = round(n.y) + d * n.dir;
         if (y < 0 || y >= h) break;
-        if (ink[y * w + x]) { end = d; blanks = 0; }
-        else if (++blanks > g * 0.11) break;
+        const i = y * w + x;
+        if (ink[i] || ink[i - 1] || ink[i + 1]) { end = d; blanks = 0; }
+        else if (++blanks > g * 0.18) break;
       }
       if (end > longest) {
         longest = end;
@@ -368,7 +470,8 @@
           event.heads.some(p => Math.abs(p.y - n.y) < 0.92 * g)) continue;
       event.heads.push(n);
     }
-    const accepted = events.filter(e => e.heads.length > 1 || !e.heads[0].clutter);
+    const accepted = events.filter(e => !e.heads[0].clutter ||
+      (e.heads.length > 1 && (e.heads[0].type !== 'half' || e.heads[0].score >= 0.80)));
     accepted.sort((a, b) => a.x - b.x);
     const cleanBars = bars.filter(x => !accepted.some(e => Math.abs(e.x - x) < g * 0.9));
     for (const [i, e] of accepted.entries()) {
@@ -381,7 +484,7 @@
       e.dots = Math.max(...e.heads.map(n => dotCount(ink, w, h, s, n, limit)));
       const prev = accepted[i - 1];
       e.left = prev && !cleanBars.some(x => prev.x < x && x < e.x)
-        ? beamCount(ink, w, g, prev.tip, e.tip) : 0;
+        ? beamCount(ink, w, g, prev.tip, e.tip) || bridgeBeam(ink, w, h, s, prev, e) : 0;
     }
     const notes = [];
     for (const [i, e] of accepted.entries()) {
@@ -423,37 +526,46 @@
         covered(rows[4].y+0.25*g,rows[4].y+extension)>0.72 &&
         covered(rows[0].y,rows[4].y)>0.88) first=Math.max(first,right);
     const last = Math.min(w - Math.ceil(g * 1.1) - 1, round(x2 - 0.68 * g));
+    // Blurring broadens the staff lines and can break the thinner stems.
+    const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
+    const maxMiss = clamp(1.5 * thickness, 0.20 * g, 0.39 * g);
     for (let pitch = -6; pitch <= 14; pitch++) {
       const y = rows[4].y - pitch * g / 2;
       if (y < 0.85 * g || y >= h - 0.85 * g) continue;
-      const up = stemColumns(ink, w, h, y, g, x1, x2, -1);
-      const down = stemColumns(ink, w, h, y, g, x1, x2, 1);
+      const up = stemColumns(ink, w, h, y, g, x1, x2, -1, maxMiss);
+      const down = stemColumns(ink, w, h, y, g, x1, x2, 1, maxMiss);
       const normal = masks(s, y, w, false);
       const wide = masks(s, y, w, true);
       for (let x = first; x <= last; x += Math.max(1, Math.floor(g / 12))) {
-        let stem = false, dir = 0, stemX, offset = Infinity;
+        let stem = 0, dir = 0, stemX, offset = Infinity;
         for (let r = Math.floor(0.4 * g); r <= Math.ceil(0.73 * g); r++) {
           if (!up[x + r] && !down[x - r]) continue;
-          stem = true;
-          if (!advanced) break;
-          if (Math.abs(r - 0.54 * g) < offset) {
+          const direction = up[x + r] === 1 || !down[x - r] ? -1 : 1;
+          const evidence = direction < 0 ? up[x + r] : down[x - r];
+          if (!stem || evidence < stem || (evidence === stem && Math.abs(r - 0.54 * g) < offset)) {
+            stem = evidence;
             offset = Math.abs(r - 0.54 * g);
-            dir = up[x + r] ? -1 : 1;
+            dir = direction;
             stemX = x - dir * r;
           }
         }
         const mask = stem ? normal : wide;
         const rim = density(ink, mask.rim, x);
-        if (rim < (stem ? 0.47 : 0.49)) continue;
+        if (rim < (stem ? 0.47 : thickness > 0.18 * g ? 0.70 : 0.49)) continue;
         const center = density(ink, mask.center, x);
         if (!stem && (center > 0.44 || !mask.center.length)) continue;
         const outside = density(ink, mask.outside, x);
-        if (outside > (advanced ? 0.49 : stem ? 0.20 : 0.12)) continue;
+        if (outside > (advanced ? 0.49 : stem ? 0.30 : 0.12)) continue;
         const solid = stem && (center >= 0.54 || !mask.center.length);
         if (solid && rim < 0.63) continue;
+        if (stem === 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
+        if (!solid && (pitch <= -2 || pitch >= 10) && rim < 0.67) continue;
         const score = 0.5 * rim + 0.2 * (solid ? center : 1 - center) + 0.3 * (1 - outside);
         if (score < (solid ? 0.74 : 0.67)) continue;
-        const clutter = outside > (stem ? 0.20 : 0.12) || verticalClutter(ink, w, x, y, s);
+        // A slur or tie can enter the head's clear zone. Only relax that
+        // test for an unmistakable solid oval outside the clef region.
+        const slur = solid && score >= 0.83 && center > 0.9 && outside < 0.30 && x > right;
+        const clutter = !slur && (outside > (stem ? 0.20 : 0.12) || verticalClutter(ink, w, x, y, s));
         if (clutter && !advanced) continue;
         const type = solid ? 'quarter' : stem ? 'half' : 'whole';
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
@@ -464,9 +576,23 @@
     // One melody only. Non-maximum suppression also merges nearby scans of
     // the same head, including scans on neighboring staff positions.
     found.sort((a, b) => b.score - a.score);
-    if (advanced) return advancedNotes(ink, w, h, s, found, bars);
+    // The corner of a thick beam can resemble a second, weaker head at
+    // the opposite end of the same stem.
+    const byStem = new Map();
+    const heads = found.filter(n => {
+      if (!n.dir) return true;
+      const bucket = Math.floor(n.stemX / g);
+      for (let i = bucket - 1; i <= bucket + 1; i++) {
+        if (byStem.get(i)?.some(p => p.dir === -n.dir && Math.abs(p.stemX - n.stemX) < 0.25 * g &&
+          Math.abs(p.y - n.y) > 2.2 * g && Math.abs(p.y - n.y) < 5.5 * g)) return false;
+      }
+      if (!byStem.has(bucket)) byStem.set(bucket, []);
+      byStem.get(bucket).push(n);
+      return true;
+    });
+    if (advanced) return advancedNotes(ink, w, h, s, heads, bars);
     const notes = [];
-    for (const n of found) {
+    for (const n of heads) {
       if (!notes.some(p => Math.abs(p.x - n.x) < g * 1.16)) notes.push(n);
     }
     notes.sort((a, b) => a.x - b.x);
@@ -548,8 +674,7 @@
     const bitmap = binarize(image);
     const { width: w, height: h } = image;
     const { ink, slope } = straighten(bitmap, w, h);
-    let rows = findStaves(ink, w, h, advanced ? 0.48 : 0.24);
-    if (advanced && !rows.length) rows = findStaves(ink, w, h);
+    const rows = findStaves(ink, w, h);
     if (!rows.length) throw translatedError('没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。');
     const warnings = advanced ? [
       '高级识别会尝试读取横梁、附点和同一时值的和弦，请逐个核对。',
@@ -559,11 +684,13 @@
       '休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。'
     ];
     const notes = [], staves = [], totals = [];
-    for (const [staff, s] of rows.entries()) {
-      const lines = s.rows.map(r => r.y);
+    for (const [staff, raw] of rows.entries()) {
+      const aligned = alignStaff(ink, w, h, raw);
+      const s = aligned.staff;
+      const lines = s.rows.map(r => r.y + aligned.offset);
       const dx = (lines[2] - h / 2) * slope;
-      staves.push({ x1: round(s.x1 - dx), x2: round(s.x2 - dx), lines, gap: s.g, slope });
-      const result = scanStaff(ink, w, h, s, opts.clef, advanced);
+      staves.push({ x1: round(s.x1 - dx), x2: round(s.x2 - dx), lines, gap: s.g, slope: slope + aligned.slope });
+      const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced);
       if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
       let previous = null;
       for (const n of result.notes) {
@@ -573,7 +700,8 @@
           totals[totals.length - 1] += n.duration;
         }
         const { step, octave, type, duration } = n;
-        notes.push({ x: round(n.x - (n.y - h / 2) * slope), y: round(n.y + (n.x - w / 2) * slope),
+        const y = n.y + aligned.offset + (n.x - w / 2) * aligned.slope;
+        notes.push({ x: round(n.x - (y - h / 2) * slope), y: round(y + (n.x - w / 2) * slope),
           step, octave, type, duration, staff, measure: totals.length,
           ...(advanced ? { chord: n.chord, dots: n.dots, beams: n.beams } : {}) });
         previous = n;

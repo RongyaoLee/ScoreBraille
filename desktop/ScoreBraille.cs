@@ -12,9 +12,9 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("谱点 · ScoreBraille")]
 [assembly: AssemblyProduct("ScoreBraille")]
 [assembly: AssemblyDescription("Sheet music to braille · 五线谱转音乐盲文")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
-[assembly: AssemblyInformationalVersion("0.2.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyInformationalVersion("0.3.0")]
 
 internal sealed partial class ScoreBraille : Form
 {
@@ -222,7 +222,9 @@ internal sealed partial class ScoreBraille : Form
             // Exercise the actual bundled JavaScript in the installed runtime.
             string ok = await view.ExecuteScriptAsync(
                 "location.origin === 'https://" + Host + "' && " +
-                "typeof StaffOMR.recognize === 'function' && " +
+                "typeof StaffOMR.recognize === 'function' && typeof ScoreModel.predict === 'function' && " +
+                "typeof ScoreMultiScan.recognize === 'function' && typeof ScoreReader.create === 'function' && " +
+                "!!document.querySelector('#readAll') && !!document.querySelector('#speed') && " +
                 "BrailleMusic.convert(StaffOMR.toMusicXML([{step:'C',octave:4,type:'whole'}])).brf.length > 0 && " +
                 "!!document.querySelector('#import') && !!document.querySelector('#image') && " +
                 "document.querySelector('#chips').childElementCount > 0");

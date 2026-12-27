@@ -34,6 +34,9 @@
     ['请选择有效谱表。','Select a valid staff.'],
     ['每行方数应为 8 至 200 的整数。','Use a whole number between 8 and 200 cells per line.'],
     ['所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。','This staff has no notes or rests that can be transcribed. Choose another staff or check the score.'],
+    ['小节范围无效。请从 1 开始按顺序选择，结束小节不能超过当前声部的总小节数。','Invalid measure range. Count from 1, keep the start at or before the end, and stay within the selected part.'],
+    ['当前为乐谱节选。跨出选区的延音线、连奏线和反复记号请对照原谱核对。','This is an excerpt. Check ties, slurs and repeats that cross the selection boundaries against the original score.'],
+    ['所选小节没有可转写的音符或休止符，请调整范围或切换谱表。','The selected measures contain no transcribable notes or rests. Change the range or choose a different staff.'],
 
     // Music braille transcription.
     ['非常规调号未转写，请核对临时升降号。','A nonstandard key signature was omitted. Check the accidentals.'],

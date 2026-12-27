@@ -14,10 +14,16 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | 下载 [ScoreBraille-debug.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.2.0/ScoreBraille-debug.apk)。建议更新系统 WebView 并安装离线中文语音。临时签名，仅供试用。 |
-| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.2.0/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
-| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.2.0/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
+| Android | 下载 [ScoreBraille-debug.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.0/ScoreBraille-debug.apk)。建议更新系统 WebView 并安装离线中文语音。临时签名，仅供试用。 |
+| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.0/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
+| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.0/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
+
+## 多行练习与无障碍
+
+用“三行示例”试读 6 小节，点“从头连读”，或“跳至谱行”直接去第 3 行。支持暂停、继续和从当前音连读。可调语速，可用“定位和练习”暂记一个音符并返回。系统读屏提示默认启用，应用内自动语音可单独开启。导入 MusicXML 可选择小节区间。拍照后可自动调整对比度、阴影与清晰度，同时保留原图用于重试。拍照识谱面向顺序排列的单旋律。
+
+[训练与留出测试](docs/model.md) · [三行识谱评测](docs/multiline.md) · [单行回归检查](docs/quality.md) · [公版历史扫描谱](docs/benchmarks.md) · [无障碍设计与测试](docs/accessibility.md)
 
 ## 适用范围
 
@@ -27,7 +33,7 @@ Free, open-source music braille for blind music learners. No account, paid featu
 - **音乐盲文**。根据音高、八度、时值、拍号、调号、休止等信息转写。支持部分和弦、整小节复调和连线。输出 Unicode 与北美六点 BRF，行宽可选。尚未覆盖复杂跨谱表对位、歌词和所有演奏法，输出不能直接作为出版或考试定稿。
 - **无障碍**。盲人模式把听读放到最前，支持跳转链接、键盘、状态播报、逐音和逐小节定位、逐方读点、导出中文音名。大字、高对比度、中英文离线朗读均可选。尚需真实读屏用户和盲文校对员试用。
 
-应用只记录显示模式，乐谱和反馈不会由应用自动上传。关闭页面前请导出。点击外部链接会离开应用，GitHub Issues 中的内容公开可见。欢迎通过[需求交流指引](docs/community.md)参与。
+应用只记录显示、语言和语速偏好，乐谱和反馈不会由应用自动上传。关闭页面前请导出。点击外部链接会离开应用，GitHub Issues 中的内容公开可见。欢迎通过[需求交流指引](docs/community.md)参与。
 
 ## 开发与验证
 

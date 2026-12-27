@@ -10,6 +10,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
@@ -36,9 +37,13 @@ import java.util.Map;
 public final class MainActivity extends Activity {
     private static final String ROOT = "https://appassets.androidplatform.net/";
     private static final String HOME = ROOT + "index.html";
-    private static final int OPEN = 10, SAVE = 11;
+    private static final int OPEN = 10, SAVE = 11, CAMERA = 12;
+    private static final int PHOTO_ACCESS = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            | Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final int MAX_TEXT = 16 * 1024 * 1024;
     private ValueCallback<Uri[]> filePicker;
+    private Uri photoUri;
+    private boolean cameraOpen;
     private String pendingText;
     private WebView web;
     private OfflineSpeaker speaker;
@@ -83,6 +88,14 @@ public final class MainActivity extends Activity {
                     return true;
                 }
                 filePicker = result;
+                if (params.isCaptureEnabled()) {
+                    for (String type : params.getAcceptTypes()) {
+                        if (type != null && type.startsWith("image/")) {
+                            takePhoto();
+                            return true;
+                        }
+                    }
+                }
                 // Some providers report MusicXML/MXL as text/plain or generic binary.
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
@@ -98,6 +111,67 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.loadUrl(HOME);
+    }
+
+    private void takePhoto() {
+        discardPhoto();
+        try {
+            photoUri = PhotoProvider.begin();
+            Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    .putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                    .addFlags(PHOTO_ACCESS);
+            camera.setClipData(ClipData.newRawUri("ScoreBraille", photoUri));
+            cameraOpen = true;
+            startActivityForResult(camera, CAMERA);
+        } catch (IOException | RuntimeException unavailable) {
+            discardPhoto();
+            completePicker(null);
+            toast("无法使用系统相机，请拍照后从文件导入。",
+                    "Camera unavailable. Take a photo separately and import the file.");
+        }
+    }
+
+    private void completePicker(Uri uri) {
+        ValueCallback<Uri[]> callback = filePicker;
+        filePicker = null;
+        if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
+    }
+
+    private void revokeCameraAccess() {
+        if (!cameraOpen || photoUri == null) return;
+        cameraOpen = false;
+        try {
+            revokeUriPermission(photoUri, PHOTO_ACCESS);
+        } catch (SecurityException alreadyRevoked) {
+            // Some camera activities have already relinquished the grant on return.
+        }
+    }
+
+    private void discardPhoto() {
+        if (photoUri == null) return;
+        revokeCameraAccess();
+        PhotoProvider.release(photoUri);
+        photoUri = null;
+    }
+
+    private void cameraResult(int result) {
+        // Never use, open or delete a URI returned in another app's result Intent.
+        revokeCameraAccess();
+        if (result != RESULT_OK || photoUri == null || !PhotoProvider.finish(photoUri)) {
+            discardPhoto();
+            completePicker(null);
+            if (result != RESULT_CANCELED) {
+                toast("相机未返回可用的 JPEG 照片，请重拍或从文件导入。",
+                        "No usable JPEG was returned. Retake the photo or import a file.");
+            }
+            return;
+        }
+        final Uri delivered = photoUri;
+        completePicker(delivered);
+        // Cleanup even if the page fails before acknowledging it has read the image.
+        web.postDelayed(() -> {
+            if (delivered.equals(photoUri)) discardPhoto();
+        }, 180000L);
     }
 
     private static String mimeType(String file) {
@@ -208,8 +282,22 @@ public final class MainActivity extends Activity {
 
     public final class Bridge {
         @JavascriptInterface
+        public void releasePhoto(String displayName) {
+            runOnUiThread(() -> {
+                if (!cameraOpen && photoUri != null && photoUri.getLastPathSegment().equals(displayName)) {
+                    discardPhoto();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void setLanguage(String lang) {
             runOnUiThread(() -> useLanguage(lang));
+        }
+
+        @JavascriptInterface
+        public void setSpeechRate(double rate) {
+            runOnUiThread(() -> speaker.setSpeechRate(rate));
         }
 
         @JavascriptInterface
@@ -218,6 +306,21 @@ public final class MainActivity extends Activity {
                 if (isFinishing() || isDestroyed()) return;
                 useLanguage(lang);
                 speaker.speak(text, english);
+            });
+        }
+
+        @JavascriptInterface
+        public void speakSegment(String text, String lang, int requestId) {
+            if (requestId <= 0) return;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                useLanguage(lang);
+                speaker.speak(text, english, success -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    // The only dynamic script tokens are Java int and boolean primitives.
+                    web.evaluateJavascript("if(typeof window.onSpeechEnd==='function'){"
+                            + "window.onSpeechEnd(" + requestId + "," + success + ");}", null);
+                });
             });
         }
 
@@ -259,12 +362,14 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == CAMERA) {
+            cameraResult(result);
+            return;
+        }
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         boolean valid = uri != null && "content".equals(uri.getScheme());
         if (request == OPEN && filePicker != null) {
-            ValueCallback<Uri[]> callback = filePicker;
-            filePicker = null;
-            callback.onReceiveValue(valid ? new Uri[]{uri} : null);
+            completePicker(valid ? uri : null);
         } else if (request == SAVE) {
             String text = pendingText;
             pendingText = null;
@@ -296,7 +401,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         speaker.close();
-        if (filePicker != null) filePicker.onReceiveValue(null);
+        discardPhoto();
+        completePicker(null);
         web.removeJavascriptInterface("AndroidBridge");
         if (web.getParent() instanceof FrameLayout) ((FrameLayout) web.getParent()).removeView(web);
         web.destroy();

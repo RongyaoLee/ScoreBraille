@@ -55,6 +55,18 @@ test('switching between English and Chinese preserves BRF and the user’s score
   assert.equal(require('../web/braille.js').convert(xml).warnings[0],zh.warnings[0]);
 });
 
+test('range warnings and errors follow the live language and do not affect music cells', () => {
+  const {BrailleMusic,document,EngineI18n}=browser('en');
+  const xml='<score-partwise><part><measure><note><rest measure="yes"/></note></measure><measure/></part></score-partwise>';
+  const excerpt=BrailleMusic.convert(xml,{toBar:1});
+  assert.match(excerpt.warnings[0],/excerpt/);
+  assert.throws(()=>BrailleMusic.convert(xml,{fromBar:3}),/Invalid measure range/);
+  assert.throws(()=>BrailleMusic.convert(xml,{fromBar:2}),/no transcribable/);
+  document.documentElement.lang='zh-CN';
+  assert.match(EngineI18n.text(excerpt.warnings[0]),/节选/);
+  assert.equal(BrailleMusic.convert(xml,{toBar:1}).brf,excerpt.brf);
+});
+
 test('all fixed engine warnings and errors are translated and reversible', () => {
   const {document,EngineI18n}=browser('en');
   const {text,isMeterWarning}=EngineI18n;

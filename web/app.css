@@ -168,3 +168,23 @@ html[lang=en] .actions{display:grid;grid-template-columns:1fr 1.2fr}
 html[lang=en] #import{grid-column:1/-1}
 }
 @media(max-width:350px){.brand span{font-size:.9rem}html[lang=en] .brand span{font-size:1.1rem}}
+#scanInfo,#rangeInfo{font-size:.9rem;line-height:1.6;margin-top:6px}
+#linesNav{margin:12px 0;padding:10px;background:var(--shade);border-radius:12px}
+#playing{color:var(--accent);font-weight:600}
+#allNotes h3{margin:.8rem 0 .2rem;color:var(--ink)}
+#allNotes p[aria-current=true]{background:var(--light);color:var(--accent)}
+.ranges{gap:10px;margin-top:1rem;align-items:end}
+.ranges label{flex-direction:column;align-items:flex-start;gap:4px}
+.ranges input{font:inherit;min-height:44px;width:6.5rem;padding:6px 8px;border:1px solid var(--border);border-radius:10px;color:var(--ink);background:var(--paper)}
+.settings{gap:10px}
+@media(max-width:690px){#linesNav label{order:-1;width:100%}#linesNav select{flex:auto}.settings #scan{margin:0}.actions{display:grid;grid-template-columns:1fr 1fr}.actions #import{grid-column:1/-1}.actions #camera[hidden]+input+#import{grid-column:auto}}
+.voice-options .option{margin:0}
+.voice-options{margin-bottom:4px}
+#autoHelp,.reader details p{font-size:.9rem;margin:.4rem 0 1rem}
+#allNotes p{font-size:1rem;margin:0}
+#playing,#markInfo{overflow-wrap:anywhere}
+#voiceHelp:focus-visible{border-radius:6px}
+#transcript summary{color:var(--accent)}
+.blind #allNotes,.blind #cells{max-height:none}
+.blind #allNotes h3{border-bottom:1px solid var(--line);padding-bottom:6px}
+@media(max-width:690px){.blind .controls:not(.voice-options) button{min-width:42%}.blind .controls{gap:10px}.blind #linesNav{padding:10px}.voice-options label{flex:auto}.voice-options button{padding-inline:0}}

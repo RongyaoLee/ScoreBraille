@@ -12,34 +12,59 @@ import java.util.Set;
 
 /** Select a locally installed voice matching the language of the reading controls. */
 final class OfflineSpeaker {
+    interface Completion { void finished(boolean success); }
+
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable timeout = this::error;
     private final Context context;
     private TextToSpeech engine;
     private boolean ready;
     private boolean english;
     private boolean voiceSelected;
+    private float speechRate = 1.0f;
     private String pending;
+    private String lastUtterance;
+    private Completion completion;
     private int generation;
+    private int initialization;
 
     OfflineSpeaker(Context context) {
         this.context = context;
     }
 
+    void setSpeechRate(double requested) {
+        speechRate = Double.isNaN(requested) ? 1.0f : (float) Math.max(0.60, Math.min(1.60, requested));
+    }
+
     void speak(String text, boolean useEnglish) {
+        speak(text, useEnglish, null);
+    }
+
+    void speak(String text, boolean useEnglish, Completion callback) {
         stop();
-        if (text == null || text.trim().isEmpty()) return;
+        completion = callback;
+        if (text == null || text.trim().isEmpty()) {
+            resolve(false);
+            return;
+        }
         if (english != useEnglish) voiceSelected = false;
         english = useEnglish;
         pending = text;
-        if (ready) {
-            read();
-        } else if (engine == null) {
-            // Some implementations call onInit synchronously before assignment.
-            try {
-                engine = new TextToSpeech(context, status -> main.post(() -> init(status)));
-            } catch (RuntimeException unavailable) {
-                error();
+        main.postDelayed(timeout, 30000L);
+        try {
+            if (ready) {
+                read();
+            } else if (engine == null) {
+                // Some implementations call onInit synchronously before assignment.
+                final int attempt = ++initialization;
+                engine = new TextToSpeech(context, status -> main.post(() -> {
+                    if (attempt != initialization) return;
+                    try { init(status); }
+                    catch (RuntimeException unavailable) { error(); }
+                }));
             }
+        } catch (RuntimeException unavailable) {
+            error();
         }
     }
 
@@ -50,17 +75,42 @@ final class OfflineSpeaker {
             else close();
             return;
         }
-        engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+        int listener = engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}
-            @Override public void onDone(String id) {}
+            @Override public void onDone(String id) {
+                main.post(() -> {
+                    if (id != null && id.equals(lastUtterance)) resolve(true);
+                });
+            }
             @Override public void onError(String id) {
                 main.post(() -> {
-                    if (id != null && id.startsWith(generation + "-")) error();
+                    if (isCurrent(id)) error();
+                });
+            }
+            @Override public void onStop(String id, boolean interrupted) {
+                main.post(() -> {
+                    if (isCurrent(id)) stop();
                 });
             }
         });
+        if (listener != TextToSpeech.SUCCESS) {
+            error();
+            return;
+        }
         ready = true;
         if (pending != null) read();
+    }
+
+    private boolean isCurrent(String id) {
+        return lastUtterance != null && id != null && id.startsWith(generation + "-");
+    }
+
+    private void resolve(boolean success) {
+        main.removeCallbacks(timeout);
+        lastUtterance = null;
+        Completion callback = completion;
+        completion = null;
+        if (callback != null) callback.finished(success);
     }
 
     private boolean selectVoice() {
@@ -90,6 +140,9 @@ final class OfflineSpeaker {
         }
         String text = pending;
         pending = null;
+        main.removeCallbacks(timeout);
+        // A broken engine must not leave the page waiting indefinitely for a callback.
+        main.postDelayed(timeout, Math.max(90000L, 2000L * text.length()));
         int limit = TextToSpeech.getMaxSpeechInputLength();
         for (int start = 0; start < text.length();) {
             int end = Math.min(start + limit, text.length());
@@ -99,8 +152,10 @@ final class OfflineSpeaker {
                 if (punctuation > start) end = punctuation + 1;
                 if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
             }
+            lastUtterance = generation + "-" + start;
+            engine.setSpeechRate(speechRate);
             if (engine.speak(text.substring(start, end), TextToSpeech.QUEUE_ADD,
-                    null, generation + "-" + start) != TextToSpeech.SUCCESS) {
+                    null, lastUtterance) != TextToSpeech.SUCCESS) {
                 error();
                 return;
             }
@@ -119,14 +174,26 @@ final class OfflineSpeaker {
     void stop() {
         generation++;
         pending = null;
-        if (ready) engine.stop();
+        resolve(false);
+        if (ready) {
+            try { engine.stop(); }
+            catch (RuntimeException disconnected) { ready = false; shutdown(); }
+        }
+    }
+
+    private void shutdown() {
+        initialization++;
+        if (engine != null) {
+            try { engine.shutdown(); }
+            catch (RuntimeException disconnected) { /* The service is already gone. */ }
+        }
+        engine = null;
+        ready = false;
+        voiceSelected = false;
     }
 
     void close() {
         stop();
-        if (engine != null) engine.shutdown();
-        engine = null;
-        ready = false;
-        voiceSelected = false;
+        shutdown();
     }
 }

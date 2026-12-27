@@ -1,0 +1,284 @@
+/* Recover multiple consecutive single-voice systems from a page. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./enhance.js'), require('./omr.js'), require('./engine-i18n.js'));
+  } else root.ScoreMultiScan = factory(root.ScoreEnhance, root.StaffOMR, root.EngineI18n);
+})(typeof globalThis === 'undefined' ? this : globalThis, function (selector, omr, locale) {
+  'use strict';
+  const round = Math.round;
+  const tr = s => locale ? locale.text(s) : s;
+
+  // Look for narrow horizontal dark ridges with lighter pixels on BOTH
+  // sides. A broad shadow or a straight page boundary gets few votes.
+  // Sampling columns limits the search cost even on a full phone photo.
+  function bands(image) {
+    const { width: w, height: h, data } = image;
+    if (h < 98 || h < 0.30 * w || h * w > 6000000) return [];
+    const stride = Math.max(1, Math.ceil(w / 78));
+    const radius = Math.min(9, Math.max(2, round(w / 225)));
+    const cols = [];
+    const at = j => data[j] + data[j + 1] * 2 + data[j + 2];
+    for (let x = Math.floor(stride / 2); x < w; x += stride) {
+      const column = new Uint8Array(h);
+      for (let y = 0, i = 4 * x; y < h; y++, i += 4 * w) {
+        const lum = x > 0 && x < w - 1 && data[i + 3] === 255 && data[i - 1] === 255 && data[i + 7] === 255
+          ? (at(i - 4) + at(i) + at(i + 4)) / 12 : at(i) / 4;
+        column[y] = 255 - (255 - lum) * data[i + 3] / 255;
+      }
+      const points = [];
+      for (let y = radius; y < h - radius; y++) {
+        const change = Math.min(column[y - radius], column[y + radius]) - column[y];
+        if (change > 2 && column[y] <= column[y - 1] && column[y] <= column[y + 1]) points.push(y);
+      }
+      cols.push({ x, points });
+    }
+    const votes = new Uint16Array(h), best = new Uint16Array(h);
+    let top = 0, slope = 0;
+    function project(d) {
+      votes.fill(0);
+      for (const col of cols) {
+        const delta = round((col.x - w / 2) * d / w);
+        for (const y of col.points) {
+          const index = y - delta;
+          if (index >= 0 && index < h) votes[index]++;
+        }
+      }
+      let score = 0;
+      for (const v of votes) if (v > cols.length * 0.21) score += v * v * v;
+      if (score > top) { top = score; slope = d / w; best.set(votes); }
+    }
+    project(0);
+    const step = Math.max(1, Math.ceil(w / 1200));
+    for (let d = step; d <= Math.ceil(0.055 * w); d += step) { project(d); project(-d); }
+    const center = round(slope * w);
+    for (let i = 1; i < step; i++) { project(center + i); project(center - i); }
+    const peaks = [];
+    for (let y = 1; y < h - 1; y++) {
+      if (best[y] < 0.20 * cols.length || best[y] < best[y - 1] || best[y] < best[y + 1]) continue;
+      const last = peaks[peaks.length - 1];
+      if (last && y - last.y < 3) {
+        if (best[y] > last.v) { last.y = y; last.v = best[y]; }
+      } else peaks.push({ y, v: best[y] });
+    }
+    const groups = [];
+    for (let i = 0; i + 4 < peaks.length; i++) {
+      for (let j = i + 4; j < peaks.length && j <= i + 6; j++) {
+        const g = (peaks[j].y - peaks[i].y) / 4;
+        if (g < 3.8 || g > Math.min(160, w / 9)) continue;
+        let weight = peaks[i].v + peaks[j].v;
+        for (let k = 1; k <= 3; k++) {
+          const at = peaks[i].y + k * g;
+          const p = peaks.slice(i + 1, j).find(p => Math.abs(p.y - at) <= Math.max(1.4, 0.15 * g));
+          if (!p) { weight = 0; break; }
+          weight += p.v;
+        }
+        if (weight > 1.35 * cols.length) groups.push({ mid: peaks[i].y + 2 * g, gap: g, slope, weight });
+      }
+    }
+    const result = [];
+    for (const s of groups.sort((a, b) => b.weight - a.weight || a.gap - b.gap)) {
+      if (!result.some(b => Math.abs(s.mid - b.mid) < 2.8 * (s.gap + b.gap))) result.push(s);
+    }
+    return result.sort((a, b) => a.mid - b.mid);
+  }
+
+  // Column-wise paper estimation keeps a horizontal light gradient from
+  // overpowering weak ink. Only apply this to visibly faded systems.
+  function level(data, width, height) {
+    const whites = new Uint8Array(width), histogram = new Uint32Array(256);
+    const luminance = i => 255 - (255 - (data[i] + data[i + 1] * 2 + data[i + 2]) / 4) * data[i + 3] / 255;
+    for (let x = 0; x < width; x++) {
+      histogram.fill(0);
+      for (let y = 0; y < height; y++) histogram[round(luminance((y * width + x) * 4))]++;
+      let v = 255, count = 0;
+      while (v > 0 && (count += histogram[v]) < height * 0.32) v--;
+      whites[x] = v;
+    }
+    histogram.fill(0);
+    for (let i = 0; i < width * height; i++) histogram[Math.max(0, round(whites[i % width] - luminance(i * 4)))]++;
+    let dark = 255, count = 0;
+    while (dark > 0 && (count += histogram[dark]) < width * height * 0.011) dark--;
+    if (dark > 80 || dark < 3) return false;
+    const gain = Math.min(16, 182 / dark);
+    for (let i = 0; i < width * height; i++) {
+      const p = i * 4;
+      data[p] = data[p + 1] = data[p + 2] = 250 - (whites[i % width] - luminance(p)) * gain;
+      data[p + 3] = 255;
+    }
+    return true;
+  }
+
+  function strip(src, start, end, slope) {
+    const { width, height } = src;
+    const data = new Uint8ClampedArray(width * (end - start) * 4);
+    const to = new Uint32Array(data.buffer);
+    const from = new Uint32Array(src.data.buffer, src.data.byteOffset, width * height);
+    const offsets = Int32Array.from({ length: width }, (_, x) => round((x - width / 2) * slope) * width);
+    for (let y = start, i = 0; y < end; y++) {
+      for (let x = 0; x < width; x++, i++) {
+        const at = y * width + x + offsets[x];
+        to[i] = at < 0 || at >= from.length ? 0xffffffff : from[at];
+      }
+    }
+    return { data, width, height: end - start };
+  }
+
+  // Express each candidate in the original photograph's coordinate frame.
+  function recover(scan, idx, width, offset = 0, slope = 0) {
+    const scale = scan.image.width / width;
+    const s = scan.result.staves[idx];
+    const transform = x => (x + 0.5) / scale - 0.5;
+    const staff = { gap: s.gap / scale, slope: s.slope + slope,
+      x1: round(transform(s.x1)), x2: round(transform(s.x2)),
+      lines: s.lines.map(y => transform(y) + offset) };
+    const notes = scan.result.notes.filter(n => n.staff === idx).map(n => {
+      const x = round(transform(n.x));
+      return { ...n, x, y: round(transform(n.y) + offset + (x - width / 2) * slope) };
+    });
+    return { staff, notes, scan, scale, offset, slope };
+  }
+
+  function merit(candidate) {
+    if (!candidate || !candidate.notes.length) return -1;
+    const { notes, staff } = candidate;
+    const span = (notes[notes.length - 1].x - notes[0].x) / (staff.x2 - staff.x1);
+    let crowding = 0;
+    for (let i = 1; i < notes.length; i++) {
+      if (!notes[i].chord && notes[i].x - notes[i - 1].x < 1.6 * staff.gap) crowding++;
+    }
+    return span + 0.12 * Math.log1p(notes.length) - 0.3 * crowding;
+  }
+
+  // Keep the preview at camera resolution. Never retain a page's worth
+  // of magnified crop buffers when the selector chose to upscale.
+  function compact(candidate) {
+    const { scan, scale } = candidate;
+    if (scan.used === 'original') { scan.image = null; return; }
+    if (scale === 1) return;
+    const { width: w, height: h, data } = scan.image;
+    const source = new Uint32Array(data.buffer, data.byteOffset, w * h);
+    const width = round(w / scale), height = round(h / scale);
+    const pixels = new Uint32Array(width * height);
+    for (let y = 0; y < height; y++) {
+      const row = Math.floor((y + 0.5) * scale) * w;
+      for (let x = 0; x < width; x++) pixels[width * y + x] = source[row + Math.floor((x + 0.5) * scale)];
+    }
+    scan.image = { width, height, data: new Uint8ClampedArray(pixels.buffer) };
+    candidate.scale = 1;
+  }
+
+  function renderPreview(image, rows) {
+    if (!rows.some(r => r.scan.used === 'enhanced')) return image;
+    const { width, height } = image;
+    const data = image.data.slice();
+    const target = new Uint32Array(data.buffer);
+    for (const [index, row] of rows.entries()) {
+      if (row.scan.used !== 'enhanced') continue;
+      const source = row.scan.image;
+      const pixels = new Uint32Array(source.data.buffer, source.data.byteOffset, source.width * source.height);
+      const { offset, slope, scale } = row;
+      const start = index ? round((rows[index - 1].staff.lines[2] + row.staff.lines[2]) / 2) : 0;
+      const stop = index + 1 < rows.length ? round((row.staff.lines[2] + rows[index + 1].staff.lines[2]) / 2) : height;
+      for (let x = 0; x < width; x++) {
+        const shift = round((x - width / 2) * slope);
+        const sx = Math.floor((x + 0.5) * scale);
+        for (let y = start; y < stop; y++) {
+          const sy = Math.floor((y - shift - offset + 0.5) * scale);
+          if (sy >= 0 && sy < source.height) target[y * width + x] = pixels[sy * source.width + sx];
+        }
+      }
+    }
+    return { data, width, height };
+  }
+
+  function merge(image, rows, options, disagreement) {
+    const notes = [], totals = [], staves = [], warnings = new Set();
+    const capacity = (+options.beats || 4) * 4 / (+options.beatType || 4);
+    let quality = 'normal';
+    for (const [staff, row] of rows.entries()) {
+      const scan = row.scan;
+      if (scan.quality !== 'normal') quality = scan.quality;
+      disagreement ||= scan.disagreement;
+      staves.push(row.staff);
+      // Retain fixed limitations and recompute all row and bar references.
+      for (const warning of scan.result.warnings) {
+        if (locale && locale.isMeterWarning(warning)) continue;
+        if (/^第\s*\d+\s*行未识别|^No notes.*(?:row|line|staff)|^Line \d+/i.test(warning)) continue;
+        warnings.add(warning);
+      }
+      if (!row.notes.length) warnings.add(tr('第 ' + (staff + 1) + ' 行未识别出音符。'));
+      let last;
+      for (const n of row.notes) {
+        if (last !== n.measure) { totals.push(0); last = n.measure; }
+        if (!n.chord) totals[totals.length - 1] += n.duration;
+        notes.push({ ...n, staff, measure: totals.length });
+      }
+    }
+    if (rows.length > 1) warnings.add(tr('各行按同一旋律从上到下依次读取。请勿将钢琴双谱表当作单旋律。'));
+    const mismatch = totals.flatMap((n, i) => n !== capacity ? [i + 1] : []);
+    if (mismatch.length) warnings.add(tr('第 ' + mismatch.slice(0, 12).join('、') +
+      (mismatch.length > 12 ? ' 等' : '') + ' 小节的时值与拍号不符，请核对分节、弱起或漏识别的音符。'));
+    const preview = renderPreview(image, rows);
+    return { result: { notes, staves, warnings: Array.from(warnings), xml: omr.toMusicXML(notes, options) },
+      image: preview, used: preview === image ? 'original' : 'enhanced', quality, disagreement,
+      multi: true, rows: rows.length };
+  }
+
+  function recognize(image, options = {}, mode = 'auto') {
+    let full, failure;
+    try { full = selector.recognize(image, options, mode); } catch (e) { failure = e; }
+    const fallback = () => {
+      if (!full) throw failure;
+      return { ...full, multi: false, rows: full.result.staves.length };
+    };
+    if (mode !== 'auto' || !image || !(image.data instanceof Uint8ClampedArray) || image.data.byteOffset % 4 ||
+        !Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 48 ||
+        image.height > 10000 || image.data.length !== 4 * image.width * image.height)
+      return fallback();
+    const locations = bands(image);
+    if (locations.length < 2 || locations.length > 24) return fallback();
+    const rows = full ? full.result.staves.map((_, i) => recover(full, i, image.width)) : [];
+    let improvements = 0, disagreement = false;
+    for (const [i, location] of locations.entries()) {
+      const { mid, gap, slope } = location;
+      const baseline = rows.findIndex(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap);
+      const prior = rows[baseline];
+      if (prior && prior.notes.length && image.width * image.height > 2800000) continue;
+      const start = Math.max(0, round(mid - 7 * gap), i ? round((locations[i - 1].mid + mid) / 2) : 0);
+      const end = Math.min(image.height, round(mid + 7 * gap),
+        i + 1 < locations.length ? round((locations[i + 1].mid + mid) / 2) : image.height);
+      if (end - start < 32) continue;
+      let segment;
+      const crop = strip(image, start, end, slope);
+      const leveled = level(crop.data, crop.width, crop.height);
+      try { segment = selector.recognize(crop, options); }
+      catch (_) { continue; }
+      if (leveled) { segment.used = 'enhanced'; segment.quality = 'low-contrast'; }
+      if (segment.result.staves.length !== 1) continue;
+      const candidate = recover(segment, 0, image.width, start, slope);
+      if (Math.abs(candidate.staff.lines[2] - mid) > gap * 0.6) continue;
+      if (prior && merit(candidate) <= merit(prior) + 0.03) continue;
+      compact(candidate);
+      if (prior) { rows[baseline] = candidate; disagreement = true; }
+      else rows.push(candidate);
+      improvements++;
+    }
+    if (!rows.length) return fallback();
+    // Retain clearly detected but unreadable staves in the navigation UI.
+    // A missing row must be visible to readers and must not invent events.
+    let missing = 0;
+    for (const { mid, gap, slope, weight } of locations) {
+      if (weight < 2.0 * image.width / Math.ceil(image.width / 78) ||
+          rows.some(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap)) continue;
+      rows.push({ staff: { gap, slope, x1: 0, x2: image.width - 1,
+        lines: [-2, -1, 0, 1, 2].map(i => mid + i * gap) }, notes: [],
+        scan: { used: 'original', quality: 'normal', disagreement: false, result: { warnings: [] } } });
+      missing++;
+    }
+    if (!improvements && !missing) return fallback();
+    rows.sort((a, b) => a.staff.lines[2] - b.staff.lines[2]);
+    return merge(image, rows, options || {}, disagreement);
+  }
+
+  return { recognize, bands };
+});

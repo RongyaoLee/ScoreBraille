@@ -1,0 +1,28 @@
+# 盲人学习者的操作路径与验证
+
+[中文试用](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) · [Guide](guide.en.md)
+
+## 独立完成一次读谱练习
+
+打开“盲人模式”，选择“三行示例”，再选“跳至听读”。练习包含 3 行、6 小节，每行 7 个音符。先在第一音选择“记住此音”，输入小节编号 6 并按“跳至小节”。此时应在第三行。按“返回标记”应听到第一行、第一小节和第一音。
+
+有系统读屏时保留默认设置，用户主动点读才启用应用语音。希望移动到音符时自动听到说明的人，可以开启“自动语音播报”。此设置随会话结束而关闭。语速偏好保存在设备上。连读采用逐段结束回调，避免长谱一次性朗读被截断。切换谱表、重新载入、按停止或 Esc 均中断旧播放。切到后台时暂停连续阅读。应用不会打开麦克风。
+
+## 设计参考
+
+| 使用场景 | 参考资料 | 谱点中的选择 |
+| --- | --- | --- |
+| 分层导航 | [TalkBack 朗读控件](https://support.google.com/accessibility/android/answer/6007066?hl=zh-hans)、[VoiceOver 转子](https://support.apple.com/en-ca/111796) | 保留标准网页标题和原生按钮。按行、小节、音符或盲文方格移动，文字稿按谱行设置标题。 |
+| 导入后获知结果 | [W3C ARIA22](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html) | 正常操作用状态区域通知，保留原控件焦点。导入失败时解释原因并暂停旧结果导出。 |
+| 拍摄与听读 | [Google Lookout](https://support.google.com/accessibility/android/answer/9031274) | 系统相机拍摄后，提示模糊、低对比度或谱线接近边缘。当前不提供实时取景指导。可调应用语速。 |
+| 练习与复核 | [DAISY 音乐盲文项目](https://daisy.org/activities/projects/music-braille/) | 分声部阅读 MusicXML，按小节选片段。分开显示音名与点位，并提供 BRF 导出。 |
+
+## 验证边界
+
+自动化检查覆盖三行示例、朗读队列、停止和重入、Android 回调以及没有离线语音时的文字回退。原生检查使用 Windows WebView2 和 Android 模拟器的无障碍树。仍需要使用 TalkBack、VoiceOver、NVDA、点显器和刻印设备的学习者逐项验证。
+
+如果遇到困难，请告诉我们设备、读屏名称、所在按钮、原本希望听到什么和实际听到什么。可以只用示例复现，反馈不需要真实姓名、医疗信息或私人乐谱。
+
+## For testers
+
+Choose **Blind mode**, **Three-line demo** and **Go to reader**. Mark the first note. Jump to bar six and verify that line three is announced. Return to your mark. Test pause, resume, speech rate and the complete transcript. Check the first braille cell using **Explore braille cells**. Leave automatic speech off when using a screen reader. Feedback about missing labels, double announcements or lost focus is especially useful. Please keep private scores and personal details out of public issues.

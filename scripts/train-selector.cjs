@@ -7,7 +7,7 @@ const path = require('node:path');
 const { recognize } = require('../web/omr.js');
 const { enhance, compare } = require('../web/enhance.js');
 const root = path.resolve(__dirname, '..');
-const config = { train: 3200, holdout: 800, trainSeed: 170310, holdoutSeed: 610497 };
+const config = { train: 8000, holdout: 800, trainSeed: 170310, holdoutSeed: 610497 };
 function random(seed) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

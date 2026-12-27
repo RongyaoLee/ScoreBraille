@@ -1,0 +1,45 @@
+name: OMR generalization check
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - web/omr.js
+      - web/model.js
+      - web/enhance.js
+      - web/multiscan.js
+      - web/engine-i18n.js
+      - scripts/train-selector.cjs
+      - scripts/quality.cjs
+      - scripts/eval-multiline.cjs
+      - .github/workflows/quality.yml
+  pull_request:
+    paths:
+      - web/omr.js
+      - web/model.js
+      - web/enhance.js
+      - web/multiscan.js
+      - web/engine-i18n.js
+      - scripts/train-selector.cjs
+      - scripts/quality.cjs
+      - scripts/eval-multiline.cjs
+      - .github/workflows/quality.yml
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Evaluate line coverage and note matching on 240 three-line pages
+        run: node scripts/eval-multiline.cjs --multiscan --check
+      - name: Evaluate original and automatic modes on 650 independent sheets
+        run: node scripts/quality.cjs

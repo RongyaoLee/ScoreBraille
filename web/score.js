@@ -111,7 +111,7 @@
   }
   // Draw a tiny, original two-bar exercise. The application feeds the raster
   // back into the recognizer, never the coordinates or the expected pitches.
-  function exercise(advanced) {
+  function exercise(advanced, row=0) {
     const canvas = document.createElement('canvas');
     canvas.width = 1080; canvas.height = 310;
     const c = canvas.getContext('2d');
@@ -162,7 +162,9 @@
       line(961,176,961,112,2.8); head(950,176,true);
       return canvas;
     }
-    for (const [x,y,half] of [[210,196],[322,166],[432,176],[540,136],[705,156],[820,106,1],[970,186]]) {
+    const heights = [[196,166,176,136,156,106,186],[146,156,176,186,156,136,146],[176,136,126,166,176,156,196]][row];
+    for (const [i,x] of [210,322,432,540,705,820,970].entries()) {
+      const y=heights[i], half=i===5;
       const d = y > 156 ? 1:-1;
       line(x+d*11,y,x+d*11,y-d*64,2.8);
       c.beginPath(); c.ellipse(x,y,12,8.9,-.30,0,Math.PI*2); c.fill();
@@ -173,6 +175,13 @@
     return canvas;
   }
   function example() { return exercise(false); }
+  function linesExample() {
+    const page=document.createElement('canvas');
+    page.width=1080; page.height=930;
+    const ctx=page.getContext('2d');
+    for(let i=0;i<3;i++) ctx.drawImage(exercise(false,i),0,i*310);
+    return page;
+  }
   function advancedExample() { return exercise(true); }
   async function image(file) {
     const url = URL.createObjectURL(file);
@@ -255,6 +264,6 @@
     if (!name) bad();
     return extract(name,limit);
   }
-  return {readNotes,readXML,example,advancedExample,image,pitch,describe,dots,types,
+  return {readNotes,readXML,example,linesExample,advancedExample,image,pitch,describe,dots,types,
     get lengths() { return locale?.english() ? locale.lengths : lengths; }};
 });

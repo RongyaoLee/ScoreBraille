@@ -562,6 +562,36 @@
     return lines.join('\r\n');
   }
 
+  // Restore only persistent attributes from earlier measures. Do not render
+  // those notes or carry their accidentals, octave context or local warnings
+  // into the excerpt. Chord direction follows the initial clef (NIM §5-10).
+  function restoreContext(measures, before, state, staff, warn) {
+    const active = new Map();
+    for (let i = 0; i < before; i++) {
+      for (const node of children(measures[i], 'attributes')) {
+        for (const item of node.children) {
+          if (!ownStaff(item, staff)) continue;
+          if (item.name === 'clef' && active.has('clef')) continue;
+          if (['divisions', 'clef', 'key', 'time', 'transpose'].includes(item.name))
+            active.set(item.name, item);
+        }
+      }
+    }
+    // If the first selected measure replaces an attribute immediately, the
+    // old value and any warnings it caused are irrelevant to this excerpt.
+    for (const node of measures[before].children) {
+      if (node.name === 'note' && onStaff(node, staff)) break;
+      if (node.name !== 'attributes') continue;
+      for (const item of node.children) {
+        if (item.name !== 'clef' && ownStaff(item, staff)) active.delete(item.name);
+      }
+    }
+    attributes({children: Array.from(active.values())}, state, staff, warn);
+  }
+
+  // fromBar/toBar are inclusive 1-based positions in the selected part, not
+  // MusicXML's free-form measure number labels. Omit either bound to extend
+  // the selection to the corresponding end of the score.
   function convert(xml, options) {
     const {part = 0, staff = 1, width = 32} = options || {};
     const {nodes, parts} = readScore(xml);
@@ -570,16 +600,40 @@
     if (!Number.isInteger(selected) || selected < 1 || selected > parts[index].staves)
       throw translatedError('请选择有效谱表。');
     if (!Number.isInteger(Number(width)) || width < 8 || width > 200) throw translatedError('每行方数应为 8 至 200 的整数。');
+    const source = children(nodes[index], 'measure');
+    const totalMeasures = source.length;
+    if (!totalMeasures) throw translatedError('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
+    const bound = (value, fallback) => value === undefined ? fallback :
+      typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value.trim())) ? Number(value) : NaN;
+    const fromBar = bound(options?.fromBar, 1);
+    const toBar = bound(options?.toBar, totalMeasures);
+    if (!Number.isInteger(fromBar) || !Number.isInteger(toBar) ||
+        fromBar < 1 || fromBar > toBar || toBar > totalMeasures)
+      throw translatedError('小节范围无效。请从 1 开始按顺序选择，结束小节不能超过当前声部的总小节数。');
+    const isExcerpt = fromBar !== 1 || toBar !== totalMeasures;
     const state = {divisions: 1, fifths: 0, time: '', meter: 0};
     const warnings = new Set();
     const warn = msg => warnings.add(msg);
-    const bars = children(nodes[index], 'measure').map((m, i) => readBar(m, state, selected, i, warn));
+    if (isExcerpt) warn('当前为乐谱节选。跨出选区的延音线、连奏线和反复记号请对照原谱核对。');
+    if (fromBar > 1) restoreContext(source, fromBar - 1, state, selected, warn);
+    const bars = [];
+    for (let i = fromBar - 1; i < toBar; i++) {
+      const bar = readBar(source[i], state, selected, i, warn);
+      if (fromBar > 1 && !bars.length) {
+        // Begin with the effective signatures, without cancellation signs
+        // for a previous key which is outside the selection.
+        bar.signature = counted(Math.abs(state.fifths), state.fifths > 0 ? '%' : '<') + state.time;
+      }
+      bars.push(bar);
+    }
     const last = bars.slice().reverse().find(b => b.voices.length);
+    if (!last && isExcerpt) throw translatedError('所选小节没有可转写的音符或休止符，请调整范围或切换谱表。');
     if (!last) throw translatedError('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
-    if (last.end !== '<2') last.end = '<K';
+    if (toBar === totalMeasures && last.end !== '<2') last.end = '<K';
     markSlurs(bars, warn);
     const brf = layout(combineRests(bars), Number(width), warn);
-    return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings,localize), parts, measures: bars.length};
+    return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings,localize), parts,
+      measures: bars.length, totalMeasures, fromBar, toBar, isExcerpt};
   }
 
   return Object.freeze({convert, inspect: xml => readScore(xml).parts, unicodeFromBrf});

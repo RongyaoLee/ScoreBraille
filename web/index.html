@@ -14,7 +14,11 @@
 <script defer src="locale.js"></script>
 <script defer src="braille.js"></script>
 <script defer src="omr.js"></script>
+<script defer src="model.js"></script>
+<script defer src="enhance.js"></script>
+<script defer src="multiscan.js"></script>
 <script defer src="score.js"></script>
+<script defer src="reader.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -34,13 +38,16 @@
 </div><div class="actions">
 <button id="demo" data-icon="refresh">载入示例</button>
 <button id="advancedDemo">进阶示例</button>
+<button id="linesDemo">三行示例</button>
+<button id="camera" hidden>拍照识谱</button>
+<input type="file" id="photo" accept="image/*" capture="environment" hidden>
 <button class="primary" id="import" aria-describedby="formats" data-icon="upload">导入乐谱</button>
 <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.musicxml,.xml,.mxl" hidden>
 </div></div>
-<p id="formats" class="sr">支持 PNG、JPG、WebP 图片，MusicXML、XML 和 MXL 乐谱。相机照片请先拍摄再导入。</p>
+<p id="formats" class="sr">支持 PNG、JPG、WebP 图片，MusicXML、XML 和 MXL 乐谱。</p>
 <section id="guide" hidden aria-labelledby="guideTitle"><h2 id="guideTitle">盲人模式已开启</h2>
 <p>先选“导入乐谱”，或使用当前示例。可直接听读，按小节或逐音检查，再导出盲文。所有功能都能用键盘或读屏手势操作。</p>
-<div class="row"><a href="#readerTitle">跳至听读</a><a href="#outputTitle">跳至盲文</a><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><button id="instructions" data-icon="audio">朗读操作说明</button></div></section>
+<div class="row"><a href="#readerTitle">跳至听读</a><a href="#outputTitle">跳至盲文</a><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div></section>
 <div id="live" role="status" aria-live="polite" aria-atomic="true" class="sr"></div>
 <div id="problem" role="alert" tabindex="-1" hidden></div>
 <button id="resume" hidden>继续使用上一份乐谱</button>
@@ -50,12 +57,17 @@
 <div id="picture">
 <div class="paper" id="drop"><canvas width="1080" height="310" id="image" role="img" aria-label="五线谱预览，音名与时值请在听读区查阅"></canvas></div>
 <div class="row settings"><label>谱号<select id="clef"><option value="G">高音谱号</option><option value="F">低音谱号</option></select></label>
-<label>拍号<select id="meter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>3/8</option><option>2/2</option><option>5/4</option></select></label>
+<label>拍号<select id="meter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>3/8</option><option>2/2</option><option>5/4</option><option>9/8</option><option>12/8</option></select></label>
+<label>图像处理<select id="enhancement"><option value="auto">自动选择</option><option value="original">保留原图</option><option value="enhanced">增强锐化</option></select></label>
 <button class="plain" id="scan" data-icon="scan">重新识别</button></div>
 <label class="option"><input id="advanced" type="checkbox">进阶识谱 · 符梁、附点与和弦（实验）</label>
+<p id="scanInfo"></p>
 </div>
 <div id="xml" hidden><div class="row settings"><label>声部<select id="part"></select></label><label>谱表<select id="staff"></select></label></div>
-<p>已从 MusicXML 读取音符。每次转写一个声部的一行谱表，可切换后分别导出。</p></div>
+<p>已从 MusicXML 读取音符。每次转写一个声部的一行谱表，可切换后分别导出。</p>
+<div class="row ranges"><label>从第几小节<input id="fromBar" type="number" min="1" step="1" inputmode="numeric"></label>
+<label>读到第几小节<input id="toBar" type="number" min="1" step="1" inputmode="numeric"></label>
+<button id="useRange">选取片段</button><button id="full">全部小节</button></div><p id="rangeInfo"></p></div>
 <div class="line"></div>
 <div class="panelhead"><h3 id="proofTitle" tabindex="-1">音符校对</h3><span id="summary"></span></div>
 <div id="chips" role="group" aria-label="选择音符"></div>
@@ -83,23 +95,39 @@
 </section>
 <section class="panel reader" aria-labelledby="readerTitle">
 <div class="panelhead"><h2 id="readerTitle" tabindex="-1"><i data-icon="audio"></i>乐谱听读</h2><span id="position"></span></div>
+<div id="linesNav" class="row controls" hidden>
+<button id="prevLine">上一行</button><label>跳至谱行<select id="line"></select></label><button id="nextLine">下一行</button>
+</div>
 <p id="now" tabindex="-1"></p>
+<div id="voiceHelp" tabindex="-1" class="row controls voice-options">
+<label>朗读语速<select id="speed"><option value="0.6">0.6×</option><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></label>
+<label class="option"><input id="autoVoice" type="checkbox" aria-describedby="autoHelp">自动语音播报</label>
+<button id="orientation" class="plain">朗读概况</button>
+</div>
+<p id="autoHelp">使用系统读屏时建议关闭自动播报。开启后会朗读识别概况和切换到的音符。</p>
 <p id="voiceNotice" role="status"></p>
+<div class="row controls">
+<button id="readAll" class="primary" data-icon="audio">从头连读</button><button id="readHere">从当前音连读</button><button id="pauseRead" aria-disabled="true">暂停</button><button id="stop">停止朗读</button>
+<span id="playing"></span></div>
 <div class="row controls">
 <button id="prevBar">上一小节</button><button id="prev" data-icon="prev">上一音</button>
 <button id="speak" class="soft" data-icon="audio">朗读本音</button><button id="next" data-icon="next">下一音</button><button id="nextBar">下一小节</button>
-<button id="speakBar">朗读本小节</button><button id="tone">试听音高</button><button id="stop">停止朗读</button>
+<button id="speakBar">朗读本小节</button><button id="tone">试听音高</button>
 </div>
+<details><summary>定位和练习</summary><div class="row ranges"><label>小节编号<input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
 <details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
-<details><summary>查看全部音名与时值</summary><div id="allNotes"></div><button id="saveNotes">导出中文音名</button></details>
+<details id="transcript"><summary>查看全部音名与时值</summary><div id="allNotes" tabindex="0"></div><button id="saveNotes">导出中文音名</button></details>
 </section>
 </div>
 <aside id="review" tabindex="-1"><h2><i data-icon="info"></i>转写提示</h2><ul id="warnings"></ul></aside>
-<footer><span>谱点 0.2 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
+<footer><span>谱点 0.3 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
 </main>
 <dialog id="manual" aria-labelledby="manualTitle"><div class="panelhead"><h2 id="manualTitle">使用帮助</h2><button id="close">关闭</button></div>
 <div id="how"><h3>导入和识别</h3><p>把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。</p>
 <h3>盲人模式</h3><p>第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab 或读屏手势在控件间移动。选择“上一音”“下一音”即可逐音检查。按 Esc 停止朗读。设备须有可用的中文语音，未安装也可直接使用系统读屏。</p>
+<h3>听读设置</h3><p>可以调整语速，选择“朗读概况”确认谱行、小节和需要核对的位置。打开“定位和练习”可直接跳到某小节，或记下当前音再跳回来。拍照前将纸放平，让镜头正对纸面，四边留白。识别结束后再听图像质量提示。</p>
+<h3>多行乐谱</h3><p>用“三行示例”试读。“从头连读”会按从上到下的顺序报出谱行、小节和音符。暂停后从本段开头继续。可跳至指定行，展开“查看全部音名与时值”逐行核对。多行按同一旋律处理，钢琴双手谱或总谱请使用 MusicXML。</p>
+<p>图像处理可自动比较原图与增强图。若有漏行，可选择“增强锐化”后重新识别，或分行拍摄。请核对拍号、谱号和升降记号。</p>
 <h3>练习音高</h3><p>用“试听音高”听当前单音，按书面音高、标准音 A4 为 440 赫兹发声。可在“进阶示例”中练习辨认带符梁、附点或和弦的音符。和弦内的音会依次列出。</p>
 <h3>校对与导出</h3><p>图片识别适合清晰单旋律。选中音符可改音名、八度和时值。“更多操作”可添加、删除或调整小节。复杂曲谱建议使用 Audiveris 先识别并校对，导出 MusicXML 后导入。盲文为国际音乐盲文草稿，请由熟悉盲谱的人核校后使用。</p>
 <p>“导出盲文”保存 Unicode 文本，BRF 使用北美六点盲文 ASCII。请按点显器或刻印机的行宽选择方数，避免设备再次翻译。点位模式给出每方凸起的点号。</p></div>

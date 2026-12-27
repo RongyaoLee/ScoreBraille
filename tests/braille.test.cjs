@@ -155,3 +155,64 @@ test('unsupported elements trigger warnings and unusable or unsafe inputs fail c
   }
   assert.throws(() => convert(score(c), {width:0}));
 });
+
+test('inclusive measure range uses part positions, preserves octaves and does not invent a final barline', () => {
+  const xml = doc(measure(attrs(time(1,4)) + c, '0') + measure(c, '1a') + measure(c, '1b'));
+  const full = convert(xml);
+  assert.deepEqual(convert(xml, {fromBar:1, toBar:3}), full);
+  assert.equal(full.isExcerpt, false);
+  assert.equal(full.brf, '#A4\r\n"? ? ?<K');
+  const mid = convert(xml,{fromBar:2,toBar:2});
+  assert.equal(mid.brf, '#A4\r\n"?');
+  assert.deepEqual([mid.measures,mid.totalMeasures,mid.fromBar,mid.toBar,mid.isExcerpt], [1,3,2,2,true]);
+  assert.equal(mid.warnings.length,1);
+  assert.match(mid.warnings[0],/节选/);
+  assert.equal(convert(xml,{toBar:2}).brf, '#A4\r\n"? ?');
+  assert.equal(convert(xml,{fromBar:'2'}).brf, '#A4\r\n"? ?<K');
+});
+
+test('selection restores staff-specific key, meter, divisions and bass chord direction', () => {
+  const first = attrs('<divisions>8</divisions><staves>2</staves>' +
+    '<key number="1"><fifths>-3</fifths></key><key number="2"><fifths>1</fifths></key>' +
+    '<time number="1"><beats>3</beats><beat-type>4</beat-type></time>' +
+    '<time number="2"><beats>2</beats><beat-type>4</beat-type></time>' +
+    '<clef number="1"><sign>G</sign></clef><clef number="2"><sign>F</sign></clef>') +
+    note('F3','quarter','<staff>2</staff><lyric/>');
+  const target = note('C3','','<duration>16</duration><staff>2</staff>') +
+    note('E3','','<chord/><duration>16</duration><staff>2</staff>');
+  const xml = '<score-partwise><part id="P1">' + measure(c) + '</part><part id="P2">' +
+    measure(first) + measure(target) + measure(first) + '</part></score-partwise>';
+  const chosen = convert(xml,{part:1,staff:2,fromBar:2,toBar:2});
+  assert.equal(chosen.brf, '%#B4\r\n_N+');
+  assert.equal(chosen.totalMeasures,3);
+  assert.equal(chosen.warnings.length,1); // no lyrics or mismatched meter from unselected bars
+  assert.equal(convert(xml,{part:0}).totalMeasures,1);
+  assert.throws(()=>convert(xml,{part:0,fromBar:2}),/小节范围/);
+});
+
+test('changes at the selection boundary supersede old signatures without duplicate or cancellation signs', () => {
+  const fSharp = note('F4','quarter','',1);
+  const xml = score(attrs(time(2,4)+key(-4)) + note(null,'half'),
+    attrs(key(1)+time(1,4)) + fSharp, fSharp, attrs(key(0)) + c);
+  assert.equal(convert(xml,{fromBar:2,toBar:3}).brf, '%#A4\r\n"] ]');
+  assert.equal(convert(xml,{fromBar:3}).brf, '%#A4\r\n"]\r\n*\r\n"?<K');
+  assert.equal(convert(xml,{fromBar:4}).brf, '#A4\r\n"?<K');
+});
+
+test('selection counts source measures before rest grouping and retains printed repeat endings', () => {
+  const silence = '<note><rest measure="yes"/></note>';
+  const out = convert(score(silence,silence,silence,silence,silence),{fromBar:2,toBar:4});
+  assert.equal(out.brf,'MMM');
+  assert.equal(out.measures,3);
+  assert.equal(out.totalMeasures,5);
+  const end = '<barline><repeat direction="backward"/></barline>';
+  assert.equal(convert(score(c,c+end,c),{fromBar:2,toBar:2}).brf,'"?<2');
+});
+
+test('invalid or empty ranges fail explicitly instead of exporting a different selection', () => {
+  const xml=score(c,'',c);
+  for (const [fromBar,toBar] of [[0,1],[1,4],[3,1],[-1,3],[1.2,2],[null,2],[1,''],[true,1],['abc',3]]) {
+    assert.throws(()=>convert(xml,{fromBar,toBar}),/小节范围/);
+  }
+  assert.throws(()=>convert(xml,{fromBar:2,toBar:2}),/所选小节没有/);
+});
