@@ -15,11 +15,11 @@
     return locate(image, []);
   }
 
-  function locate(image, rejected, narrow = false) {
+  function locate(image, rejected, probe = 0) {
     const { width: w, height: h, data } = image;
     if (h < 64 || h < 0.10 * w || h * w > 6000000) return [];
     const stride = Math.max(1, Math.ceil(w / 78));
-    const radius = narrow ? 2 : Math.min(9, Math.max(2, round(w / 225)));
+    const radius = probe || Math.min(9, Math.max(2, round(w / 225)));
     const cols = [];
     const at = j => data[j] + data[j + 1] * 2 + data[j + 2];
     for (let x = Math.floor(stride / 2); x < w; x += stride) {
@@ -60,7 +60,7 @@
       for (let i = 0; i + 4 < peaks.length; i++) {
         for (let j = i + 4; j < peaks.length && j <= i + 6; j++) {
           const g = (peaks[j].y - peaks[i].y) / 4;
-          if (g < (narrow ? 3.5 : 3.8) || g > Math.min(160, w / 9)) continue;
+          if (g < (probe ? 3.5 : 3.8) || g > Math.min(160, w / 9)) continue;
           let weight = peaks[i].v + peaks[j].v;
           let p = i + 1;
           const tolerance = Math.max(1.4, 0.15 * g);
@@ -311,15 +311,16 @@
     // the next dark line. Look closer to the ridge and require many distinct
     // systems at a common scale. The independent layout check is not a
     // source of rows or notes. All recovered notes still require a scan.
-    const dense = locations.length > 24 || (image.height >= 360 &&
-      (locations.length >= 7 || !full || full.result.staves.length >= 7 ||
-       layoutRisk(image, full.result.staves, full.image.height)));
+    const initialRows = full ? full.result.staves.length : 0;
+    const dense = locations.length >= 7 || initialRows >= 7 || (image.height >= 360 &&
+      (!full || layoutRisk(image, full.result.staves, full.image.height)));
     if (dense && image.width > 560) {
-      const fine = locate(image, [], true);
-      if (fine.length >= 7 && fine.length <= 48) {
+      for (const radius of [2, image.width < 1350 ? 3 : 4]) {
+        const fine = locate(image, [], radius);
+        if (fine.length < 7 || fine.length > 48) continue;
         const typical = fine.map(r=>r.gap).sort((a,b)=>a-b)[Math.floor(fine.length/2)];
         const strong = fine.filter(r=>Math.abs(r.gap - typical) < .2 * typical &&
-          r.weight >= 2 * image.width / Math.ceil(image.width / 78));
+          r.weight >= 1.6 * image.width / Math.ceil(image.width / 78));
         if (strong.length >= 7) {
           for (const row of strong) {
             if (!locations.some(r=>Math.abs(r.mid-row.mid) < 2.6*(row.gap+r.gap)))
@@ -388,13 +389,17 @@
     }
     if (!improvements && !missing) return fallback();
     rows.sort((a, b) => a.staff.lines[2] - b.staff.lines[2]);
-    return merge(image, rows, options || {}, disagreement);
+    return { ...merge(image, rows, options || {}, disagreement), initialRows };
   }
 
   // A second, note-independent check. Never insert, delete or renumber staves.
   // A score with a missing stave can still have a multiple of the group size.
   // Compare the middle lines of repeated 5-line groups in *source* coordinates.
-  function layoutRisk(image, staves, outputHeight) {
+  function layoutRisk(image, staves, outputHeight, initialRows) {
+    // A second scan can still miss the same rows as the darkness profile.
+    // Preserve a warning when the actual two readings disagree substantially.
+    if (Array.isArray(staves) && staves.length >= 12 && Number.isInteger(initialRows) &&
+        staves.length - initialRows >= Math.max(2, .1 * staves.length)) return true;
     const {width:w, height:h, data} = image;
     if (w < 280 || h < 360 || w*h > 6000000 || !data || data.length !== 4*w*h ||
         !(outputHeight > 0) || !Array.isArray(staves)) return false;
