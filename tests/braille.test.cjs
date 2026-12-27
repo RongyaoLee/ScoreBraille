@@ -216,3 +216,73 @@ test('invalid or empty ranges fail explicitly instead of exporting a different s
   }
   assert.throws(()=>convert(xml,{fromBar:2,toBar:2}),/所选小节没有/);
 });
+
+test('pivot slurs, chord sub-note slurs, and grace-note slurs resolve cleanly', () => {
+  const pivot = note('D4', 'quarter', '<notations><slur type="start" number="1"/><slur type="stop" number="1"/></notations>');
+  const s1 = note('C4', 'quarter', '<notations><slur type="start" number="1"/></notations>');
+  const e2 = note('E4', 'quarter', '<notations><slur type="stop" number="1"/></notations>');
+  const out = convert(score(s1 + pivot + e2));
+  assert.equal(out.brf, '"?C:C$<K');
+  assert.deepEqual(out.warnings, []);
+  const chordSlur = c + note('E4', 'quarter', '<chord/><notations><slur type="start" number="1"/></notations>') +
+    note('D4', 'quarter', '<notations><slur type="stop" number="1"/></notations>');
+  const cOut = convert(score(chordSlur));
+  assert.equal(cOut.brf, '"$C+:<K');
+  assert.deepEqual(cOut.warnings, []);
+  const graceSlur = note('B4', 'eighth', '<grace/><notations><slur type="start" number="1"/></notations>') +
+    note('A4', 'quarter', '<notations><slur type="stop" number="1"/></notations>');
+  const gOut = convert(score(graceSlur));
+  assert.equal(gOut.brf, '"[<K');
+  assert.equal(gOut.warnings.length, 1);
+  assert.match(gOut.warnings[0], /倚音/);
+});
+
+test('forward inserts aligning rests on the active staff without polluting other staves', () => {
+  const m1 = attrs('<divisions>4</divisions>' + time(2, 4)) +
+    note('E5', 'half', '<voice>1</voice><staff>1</staff>') +
+    '<backup><duration>8</duration></backup>' +
+    '<forward><duration>4</duration><voice>2</voice><staff>1</staff></forward>' +
+    note('C4', 'quarter', '<voice>2</voice><staff>1</staff>');
+  const out1 = convert(score(m1));
+  assert.equal(out1.brf, '#B4\r\n.P<>V"?<K');
+  assert.ok(out1.warnings.some(w => w.includes('空拍')));
+  const m2 = attrs('<divisions>4</divisions><staves>2</staves>' + time(2, 4)) +
+    note('C4', 'half', '<voice>1</voice><staff>1</staff>') +
+    '<backup><duration>8</duration></backup>' +
+    '<forward><duration>4</duration></forward>' +
+    note('C3', 'quarter', '<voice>2</voice><staff>2</staff>');
+  const out2 = convert(score(m2), {staff: 1});
+  assert.equal(out2.brf, '#B4\r\n"N<K');
+  assert.deepEqual(out2.warnings, []);
+});
+
+test('key changes between sharps and flats emit natural cancellations, left barlines stay out of bar end, and light-heavy emits final bar', () => {
+  assert.equal(brf(attrs(key(2)) + note('D4'), attrs(key(-1)) + c), '%%\r\n":\r\n**<\r\n"?<K');
+  const left = '<barline location="left"><bar-style>light-light</bar-style></barline>';
+  assert.equal(brf(left + c, c), '"? ?<K');
+  const heavy = '<barline location="right"><bar-style>light-heavy</bar-style></barline>';
+  assert.equal(brf(c + heavy, c), '"?<K "?<K');
+});
+
+test('accidentals tied across a barline are suppressed on continuation without carrying to later untied notes', () => {
+  const fSharpTie = note('F4', 'quarter', '<tie type="start"/>', 1);
+  const fSharpCont = note('F4', 'quarter', '<tie type="stop"/>', 1);
+  const fSharpUntied = note('F4', 'quarter', '', 1);
+  const fNat = note('F4', 'quarter', '', 0);
+  assert.equal(brf(fSharpTie, fSharpCont + fSharpUntied), '%"]@C ]%]<K');
+  assert.equal(brf(fSharpTie, fSharpCont + fNat), '%"]@C ]]<K');
+});
+
+test('small-value distinction carries across measures on the same line and barRanges map exact cell slices', () => {
+  assert.equal(brf(note('C4', '16th').repeat(2), note('C4', 'quarter')), ',<1"YY ^<1?<K');
+  assert.equal(brf(note('C4', '16th').repeat(2), note('C4', '16th')), ',<1"YY Y<K');
+  const wrapped = convert(score(note('C4', '16th').repeat(2), note('C4', 'quarter')), {width: 8});
+  assert.equal(wrapped.brf, ',<1"YY\r\n"?<K');
+  const flat = wrapped.unicode.replace(/\n/g, '');
+  assert.equal(wrapped.barRanges.length, 2);
+  assert.equal(flat.slice(wrapped.barRanges[0].start, wrapped.barRanges[0].end), wrapped.barRanges[0].unicode);
+  assert.equal(flat.slice(wrapped.barRanges[1].start, wrapped.barRanges[1].end), wrapped.barRanges[1].unicode);
+  const dyn = '<direction><direction-type><dynamics><other-dynamics>sfz</other-dynamics></dynamics></direction-type></direction>';
+  assert.equal(convert(score(dyn + c)).brf, '>SFZ"?<K');
+  assert.deepEqual(convert(score(dyn + c)).warnings, []);
+});
