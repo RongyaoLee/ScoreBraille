@@ -27,11 +27,19 @@
     const beats = Number(o.beats == null ? 4 : o.beats);
     const beatType = Number(o.beatType == null ? 4 : o.beatType);
     const clef = o.clef || 'G';
+    const fifths = o.fifths == null ? 0 : o.fifths;
+    if (!Number.isInteger(fifths) || Math.abs(fifths) > 7) throw translatedError('请检查调号。');
     if (!Number.isInteger(beats) || beats < 1 || beats > 64 || ![1, 2, 4, 8, 16].includes(beatType)) {
       throw translatedError('请检查拍号。');
     }
     if (clef !== 'G' && clef !== 'F') throw translatedError('仅支持高音谱号和低音谱号。');
-    return { beats, beatType, clef, capacity: beats * 4 / beatType };
+    return { beats, beatType, clef, fifths, capacity: beats * 4 / beatType };
+  }
+
+  // Written key signatures apply across all octaves, unlike a local accidental.
+  function keyAlter(step, fifths) {
+    const order = fifths < 0 ? 'BEADGCF' : 'FCGDAEB';
+    return order.slice(0, Math.abs(fifths)).includes(step) ? Math.sign(fifths) : 0;
   }
 
   // Alpha-composite over white. A moving mean compensates for slow changes
@@ -72,7 +80,7 @@
 
   // Find the shear with the sharpest horizontal projections. Only sampled
   // columns are needed for estimation. Keep the inverse mapping for overlays.
-  function straighten(ink, w, h) {
+  function straighten(ink, w, h, wide = false) {
     const stride = Math.max(1, Math.ceil(w / 144));
     const samples = [];
     for (let x = 0; x < w; x += stride) {
@@ -97,14 +105,46 @@
       for (const n of hist) if (n > samples.length * 0.18) score += n * n * n;
       if (score > best) { best = score; slope = d / w; }
     }
-    evaluate(0);
-    for (let d = increment; d <= limit; d += increment) { evaluate(d); evaluate(-d); }
-    if (increment > 1) {
+    if (wide) {
+      // Search wider angles only on failure. Restrict work for dense pages
+      // and demand coherent line peaks before spending a second full raster.
+      const stop = Math.ceil(w * 0.235);
+      const step = Math.max(3, Math.ceil(w / 540));
+      const density = samples.reduce((a, b) => a + b.ys.length, 0) / (samples.length * h);
+      if (density > 0.32 || density * h < 1) return null;
+      for (let d = limit; d <= stop; d += step) { evaluate(d); evaluate(-d); }
+      if (!slope) return null;
+      const d = round(slope * w);
+      for (let i = 1; i < step; i++) { evaluate(d + i); evaluate(d - i); }
+      if (best < .32 * samples.length ** 3) return null;
+    } else {
+      evaluate(0);
+      for (let d = increment; d <= limit; d += increment) { evaluate(d); evaluate(-d); }
+    }
+    if (!wide && increment > 1) {
       const d = round(slope * w);
       for (let i = 1; i < increment; i++) { evaluate(d + i); evaluate(d - i); }
     }
     if (!slope) return { ink, slope };
     const flat = new Uint8Array(w * h);
+    if (wide) {
+      const cos = 1 / Math.hypot(1, slope), sin = slope * cos;
+      for (let y = 0; y < h; y++) {
+        let ox = w/2 * (1-cos) - (y-h/2) * sin;
+        let oy = h/2 + (y-h/2) * cos - w/2 * sin;
+        for (let x = 0; x < w; x++, ox += cos, oy += sin) {
+          const px = Math.floor(ox), py = Math.floor(oy);
+          // Preserve fine strokes split between adjacent pixels by a camera
+          // rotation. Treat off-page pixels as white, never wrap at row ends.
+          if (ox < 0 || oy < 0 || ox >= w-1 || oy >= h-1) continue;
+          const sx = ox-px, sy = oy-py, j = py*w + px;
+          const top = ink[j]*(1-sx) + ink[j+1]*sx;
+          const bottom = ink[j+w]*(1-sx) + ink[j+w+1]*sx;
+          flat[y*w+x] = top*(1-sy) + bottom*sy >= 0.30 ? 1 : 0;
+        }
+      }
+      return { ink: flat, slope, cos };
+    }
     const offsets = Int16Array.from({ length: w }, (_, x) => round((x - w / 2) * slope));
     for (let y = 0; y < h; y++) {
       const shift = round((y - h / 2) * slope);
@@ -443,6 +483,51 @@
     return 0;
   }
 
+  // A soft scan can fuse the two beams of a sixteenth with each other
+  // or with a thin staff line. Measure repeated vertical cross-sections
+  // between the two stems instead of relying solely on their tips.
+  function doubleBeamAcrossStems(ink,w,h,staff,a,b) {
+    const g=staff.g, p=a.heads[0], q=b.heads[0], dir=p.dir;
+    if (!dir || dir!==q.dir || p.type!=='quarter' || q.type!=='quarter' || g<7 ||
+        a.heads.length!==1 || b.heads.length!==1) return false;
+    const span=q.stemX-p.stemX;
+    if (span<1.7*g || span>9*g || Math.abs(p.y-q.y)>3*g) return false;
+    const lineWidth=staff.rows.reduce((n,r)=>n+r.end-r.start+1,0)/5;
+    const minWidth=Math.max(2,round(.25*g),lineWidth+.45);
+    const cols=[];
+    for(let j=0;j<17;j++){
+      const t=.09+.82*j/16, x=round(p.stemX+t*span), y=round(p.y+(q.y-p.y)*t);
+      let start=-1, prev=-Infinity;
+      for(let k=round(g*1.7);k<=Math.ceil(g*5.6);k++){
+        const yy=y+dir*k;
+        if(yy>=0 && yy<h && ink[yy*w+x]){
+          if(start<0) start=k;
+          continue;
+        }
+        if(start<0) continue;
+        const height=k-start, mid=(start+k-1)/2;
+        start=-1;
+        if(height<minWidth) continue;
+        const merged=height>=.99*g && height<=1.78*g;
+        if(merged || (mid-prev>=.55*g && mid-prev<=1.12*g)){
+          const center=merged?mid:(mid+prev)/2;
+          cols.push({t,y:y+dir*center});
+          break;
+        }
+        prev=mid;
+      }
+    }
+    if(cols.length<13 || cols[0].t>.20 || cols[cols.length-1].t<.8) return false;
+    const first=cols[0], last=cols[cols.length-1];
+    const delta=(last.y-first.y)/(last.t-first.t);
+    const y=first.y-first.t*delta;
+    if(Math.abs(delta)>.4*span) return false;
+    if(Math.min((y-p.y)*dir,(y+delta-q.y)*dir)<2.1*g) return false;
+    // Two detached parallel strokes higher on the page are not beams.
+    if((!a.tip || Math.abs(a.tip.y-y)>g) && (!b.tip || Math.abs(b.tip.y-y-delta)>g)) return false;
+    return cols.filter(c=>Math.abs(c.y-y-c.t*delta)<.30*g).length>=13;
+  }
+
   function stemTip(ink, w, h, g, n) {
     if (!n.dir) return null;
     let longest = 0, best = null;
@@ -466,6 +551,37 @@
 
   // Find compact isolated blobs in the space to the right of a note. A dot
   // goes in the adjacent space if a staff line passes through the head.
+  // A blurred augmentation dot can touch the staff line above or below.
+  // Inspect the isolated core in the space, then check both sides beyond
+  // the lines to rule out vertical strokes and adjacent noteheads.
+  function mergedDot(ink,w,h,s,n,cy,limit) {
+    const g=s.g;
+    if (g<10 || n.type!=='quarter' || cy>n.y || cy<g || cy>=h-g ||
+        !s.rows.some(r=>r.end-r.start+1>.18*g)) return false;
+    const start=round(n.x+.72*g), end=Math.min(w-1,Math.floor(limit),round(n.x+2.55*g));
+    const mid=round(cy), r=Math.max(1,round(.12*g));
+    let a=-1;
+    for(let x=start;x<=end;x++){
+      if (ink[mid*w+x]) { if(a<0) a=x; continue; }
+      if(a<0)continue;
+      const left=a, width=x-a, center=(a+x-1)/2;
+      a=-1;
+      if(left<=start || width<.28*g || width>.65*g || center-n.x>2.12*g)continue;
+      let supported=true;
+      for(const dir of [-1,1]){
+        const y=mid+dir*r;
+        let core=0, fringe=0;
+        for(let xx=left;xx<x;xx++){
+          core+=ink[y*w+xx];
+          fringe+=ink[round(cy+dir*.78*g)*w+xx];
+        }
+        if(core<.62*width || fringe>.18*width || ink[y*w+left-r] || ink[y*w+x+r-1])supported=false;
+      }
+      if(supported)return true;
+    }
+    return false;
+  }
+
   function dotCount(ink, w, h, s, n, limit) {
     const g = s.g;
     const line = (round((n.y - s.rows[0].y) * 2 / g) & 1) === 0;
@@ -513,6 +629,7 @@
           left = -1; minY = bottom; maxY = top; area = 0;
         }
       }
+      if(!dots && !best && mergedDot(ink,w,h,s,n,cy,limit)) dots=1;
       best = Math.max(best, dots);
     }
     return best;
@@ -525,7 +642,10 @@
     const g=staff.g, dir=head.dir, x=head.stemX;
     if (!dir || head.type!=='quarter' || g<5 || x+1.65*g>=w) return 0;
     const height=tip ? Math.abs(head.y-tip.y)/g : 0;
-    const lengths=height>=2.35 && height<5.5 ? [height] : [3,3.5,4,4.5];
+    // A washed-out tip can terminate at a staff line. Retry a shorter
+    // measured stem at plausible extensions before rejecting the flag.
+    const lengths=height<2.35 || height>=5.5 ? [3,3.5,4,4.5] :
+      height<2.8 ? [height,height+.6,height+1.1] : [height];
     for(const length of lengths) {
       const end=round(head.y+dir*g*length);
       if(end<0 || end>=h) continue;
@@ -557,7 +677,13 @@
         if (right>=.38*g) visible++;
       }
       if(shoulder<Math.max(2,g*.14) || earliest>.79 || middle<.29*g ||
-        distal<Math.max(2,g*.23) || visible<.87*g || outer/distal < Math.max(.71,inner/shoulder-.05)) continue;
+        distal<Math.max(2,g*.23) || visible<.87*g) continue;
+      // An inward curl or one-pixel blur can make the outer edge of the
+      // tail narrower than the shoulder. Only tolerate that when the arc
+      // itself is well supported, with a clear gap from the stem.
+      const arc=distal>=.45*g && middle>=.54*g && visible>=1.15*g;
+      if(outer/distal < (arc ? Math.max(.64,inner/shoulder-.18) :
+        Math.max(.71,inner/shoulder-.05))) continue;
       // Two flags need two distinct shoulders on several adjacent columns.
       // Staff-line crossings alone do not qualify as a second shoulder.
       let doubled=0;
@@ -612,8 +738,12 @@
       const limit = next ? next.x - 0.72 * g : s.x2;
       e.dots = Math.max(...e.heads.map(n => dotCount(ink, w, h, s, n, limit)));
       const prev = accepted[i - 1];
-      e.left = prev && !cleanBars.some(x => prev.x < x && x < e.x)
-        ? beamCount(ink, w, g, prev.tip, e.tip) || bridgeBeam(ink, w, h, s, prev, e) : 0;
+      e.left = 0;
+      if (prev && !cleanBars.some(x => prev.x < x && x < e.x)) {
+        e.left = beamCount(ink, w, g, prev.tip, e.tip);
+        if (e.left<2 && doubleBeamAcrossStems(ink,w,h,s,prev,e)) e.left=2;
+        if (!e.left) e.left=bridgeBeam(ink,w,h,s,prev,e);
+      }
     }
     const notes = [];
     for (const [i, e] of accepted.entries()) {
@@ -654,9 +784,12 @@
     }
     // The looser head matching in advanced mode also picks up small clefs.
     const extension = (advanced ? 0.75 : 1.2) * g;
-    if (covered(rows[0].y-extension,rows[0].y-0.25*g)>0.72 &&
-        covered(rows[4].y+0.25*g,rows[4].y+extension)>0.72 &&
-        covered(rows[0].y,rows[4].y)>0.88) first=Math.max(first,right);
+    const above=covered(rows[0].y-extension,rows[0].y-0.25*g);
+    const below=covered(rows[4].y+0.25*g,rows[4].y+extension);
+    // The clef's lower curl can be separated by a narrow gap in a light scan.
+    const clefSeen = above>.72 && (below>.72 || (advanced && above>.9 && below>.42)) &&
+      covered(rows[0].y,rows[4].y)>.88;
+    if (clefSeen) first=Math.max(first,right);
     const last = Math.min(w - Math.ceil(g * 1.1) - 1, round(x2 - 0.68 * g));
     // Blurring broadens the staff lines and can break the thinner stems.
     const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
@@ -702,6 +835,26 @@
         const clutter = !slur && (outside > (stem ? 0.20 : 0.12) || verticalClutter(ink, w, x, y, s));
         if (clutter && !advanced) continue;
         const type = solid ? 'quarter' : stem ? 'half' : 'whole';
+        // A stroke running exactly from the top to the bottom line can be
+        // a barline or the edge of a stacked time signature. A hollow head
+        // in the staff interior needs a stem that really ends at that head.
+        if (advanced && type==='half' && pitch>0 && pitch<8 &&
+            bars.some(xb=>Math.abs(xb-stemX)<.24*g)) {
+          const opposite=round(y-dir*.36*g);
+          const reach=round(y-dir*.60*g);
+          let beyond=0;
+          for (let j=Math.min(opposite,reach); j<=Math.max(opposite,reach); j++) {
+            if (ink[j*w+stemX-1] || ink[j*w+stemX] || ink[j*w+stemX+1]) beyond++;
+          }
+          // A shared chord stem can pass several hollow heads and continue
+          // past the outside line. Retain it for the chord grouping step.
+          let continues=false;
+          for (const pad of [.30,.40,.50]) {
+            const yEdge=round(dir>0 ? rows[4].y+pad*g : rows[0].y-pad*g);
+            if (ink[yEdge*w+stemX-1] || ink[yEdge*w+stemX] || ink[yEdge*w+stemX+1]) continues=true;
+          }
+          if (!continues && beyond>.18*g && (score<.76 || (clefSeen && x<x1+7*g))) continue;
+        }
         // The open common-time C immediately after a clef has an oval
         // top, but lacks the long vertical stem of a half note.
         if (advanced && type==='half' && first>=right && x<x1+7*g &&
@@ -739,7 +892,7 @@
   }
 
   function toMusicXML(notes, options) {
-    const { beats, beatType, clef, capacity } = settings(options);
+    const { beats, beatType, clef, fifths, capacity } = settings(options);
     if (!Array.isArray(notes) || notes.length === 0) throw translatedError('没有可转换的音符。');
     const groups = [];
     let previous, total = 0, divisions = 4;
@@ -761,7 +914,7 @@
       while (!Number.isInteger(durationOf(n) * divisions)) divisions *= 2;
       previous = n;
     }
-    const attrs = '<attributes><divisions>' + divisions + '</divisions><key><fifths>0</fifths></key>' +
+    const attrs = '<attributes><divisions>' + divisions + '</divisions><key><fifths>' + fifths + '</fifths></key>' +
       '<time><beats>' + beats + '</beats><beat-type>' + beatType + '</beat-type></time>' +
       '<clef><sign>' + clef + '</sign><line>' + (clef === 'G' ? 2 : 4) + '</line></clef></attributes>';
     function writeMeasure(group, i) {
@@ -772,10 +925,11 @@
         let body = '<rest/>', accidental = '';
         if (!n.rest) {
           const key = n.step + n.octave;
-          const alter = n.alter || 0;
+          const signature = keyAlter(n.step, fifths);
+          const alter = n.alter ?? (n.accidental === 'natural' ? 0 : signature);
           body = '<pitch><step>' + n.step + '</step>' + (alter ? '<alter>' + alter + '</alter>' : '') +
             '<octave>' + n.octave + '</octave></pitch>';
-          if (alter !== (alters.get(key) || 0) || (alter === 0 && n.accidental === 'natural')) {
+          if (alter !== (alters.get(key) ?? signature) || (alter === 0 && n.accidental === 'natural')) {
             accidental = '<accidental>' + ['flat', 'natural', 'sharp'][alter + 1] + '</accidental>';
           }
           alters.set(key, alter);
@@ -807,41 +961,124 @@
       '<part id="P1">\n' + groups.map(writeMeasure).join('\n') + '\n</part>\n</score-partwise>';
   }
 
+  // A treble-clef hint only. Look for upright stems and hollow bowls at
+  // successive signature positions. Ignore incomplete or ambiguous groups.
+  // A review hint only. Search for the ordered flat signs of a treble
+  // signature. Neither the score nor the selected key is modified here.
+  function suggestFlats(ink,w,h,s,clef) {
+    const {g,rows,x1,x2}=s;
+    if (clef!=='G' || g<8 || rows.length!==5) return 0;
+    const pitches=[2,.5,2.5,1,3,1.5,3.5];
+    const at=(x,y)=>x>=0 && x<w && y>=0 && y<h && ink[y*w+x];
+    const onLine=y=>rows.some(r=>y>=r.start-.04*g && y<=r.end+.04*g);
+    // Require a thin isolated stem above a right-facing hollow bowl.
+    // Ignore staff intersections; stems that pass below the bowl and
+    // filled noteheads are strong negative evidence.
+    function glyph(x,cy) {
+      const fuzz=Math.max(1,Math.round(.07*g));
+      function dark(l,r,y) {
+        for(let i=Math.round(l*g);i<=Math.round(r*g);i++) if(at(x+i,y)) return true;
+        return false;
+      }
+      let height=0, hits=0, free=0, top=0, bottom=0, left=0;
+      let bowl=0, base=0, outside=0, hole=0, shape=0;
+      for(let y=Math.round(cy-2.60*g);y<=cy+1.10*g;y++) {
+        if(onLine(y)) continue;
+        const d=(y-cy)/g;
+        const stem=at(x,y) || at(x-fuzz,y) || at(x+fuzz,y);
+        if(d< -2.30 && stem) top++;
+        if(d> .80 && stem) bottom++;
+        if(d>=-1.68 && d<=-.30) {
+          height++;
+          if(stem) hits++;
+          if(d<-.81 && stem && !dark(-.50,-.27,y) && !dark(.28,.51,y)) free++;
+        }
+        if(d<-.68 || d>.61) continue;
+        shape++;
+        if(dark(-.49,-.27,y)) left++;
+        if(dark(.48,.92,y) && d<=.15) bowl++;
+        if(dark(.12,.55,y) && d>=.13) base++;
+        if(dark(.93,.99,y)) outside++;
+        if(d>=-.32 && d<=.26 && !at(x+Math.round(g*.28),y)) hole++;
+      }
+      if(height<.66*g || hits<.76*height || free<.27*g || top>.15*g ||
+          bottom>.18*g || left>.22*g || shape<.62*g || bowl<.21*g || base<.07*g) return 0;
+      if(hits>=.82*height && free>=.32*g && top<=.12*g && bottom<=.14*g &&
+          left<=.18*g && outside<=.23*g && shape>=.68*g &&
+          bowl>=.27*g && base>=.1*g && hole>=.07*g) return 2;
+      return 1;
+    }
+    let last=0,count=0;
+    for(const pitch of pitches){
+      const cy=rows[0].y+pitch*g;
+      const start=last?last+.83*g:x1+2.4*g;
+      const end=Math.min(x2-g,last?last+1.94*g:x1+7*g);
+      let found=0,partial=false;
+      for(let x=Math.ceil(start);x<=end;x++){
+        const quality=glyph(x,cy);
+        if(quality===2){found=x;break;}
+        if(quality===1)partial=true;
+      }
+      // An ambiguous next sign could change the key. Prefer no hint over
+      // presenting a shorter signature as a confident count.
+      if(!found && partial)return 0;
+      if(!found)break;
+      count++;
+      last=found;
+    }
+    return count>=2?count:0;
+  }
+
   function recognize(image, options) {
     const opts = settings(options);
     const advanced = !!options && options.advanced === true;
     const bitmap = binarize(image);
     const { width: w, height: h } = image;
-    const { ink, slope } = straighten(bitmap, w, h);
-    const rows = findStaves(ink, w, h);
+    let { ink, slope, cos = 1 } = straighten(bitmap, w, h);
+    let rows = findStaves(ink, w, h);
+    if (!rows.length) {
+      const retry = straighten(bitmap, w, h, true);
+      if (retry) {
+        ({ ink, slope, cos } = retry);
+        rows = findStaves(ink, w, h);
+      }
+    }
     if (!rows.length) throw translatedError('没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。');
     const warnings = advanced ? [
       '进阶识谱尝试读取独立符尾、符梁、附点与同一时值的和弦。请核对音高和时值。',
       '独立符尾、休止符、升降记号、连音、多声部和跨谱表记号可能漏读或误读。复杂谱请导入 MusicXML。'
     ] : [
-      '图片识别仅适合单声部的全、二分和四分音符。谱号与拍号采用手动设置，按无升降号处理。请逐音核对。',
+      '当前使用基础识谱，支持单旋律的全、二分和四分音符。要读八分音符，请开启进阶识谱后重新识别。',
       '休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。'
     ];
     const notes = [], staves = [], totals = [];
     for (const [staff, raw] of rows.entries()) {
       const aligned = alignStaff(ink, w, h, raw);
       const s = aligned.staff;
-      const lines = s.rows.map(r => r.y + aligned.offset);
-      const dx = (lines[2] - h / 2) * slope;
-      staves.push({ x1: round(s.x1 - dx), x2: round(s.x2 - dx), lines, gap: s.g, slope: slope + aligned.slope });
+      const lines = s.rows.map(r => h/2 + (r.y + aligned.offset - h/2) / cos);
+      const dx = (lines[2] - h / 2) * slope * cos;
+      const pageX = x => round(w/2 + cos * (x - w/2 - dx));
+      // Keep physical bar lengths separate from fallback meter-based splits.
+      const barLengths = [];
+      const flats = advanced ? suggestFlats(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
+      staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats });
       const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced);
       if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
       let previous = null;
       for (const n of result.notes) {
         if (!n.chord) {
-          if (!previous || result.bars.some(x => x > previous.x && x < n.x) ||
-              totals[totals.length - 1] >= opts.capacity) totals.push(0);
+          const boundary = !previous || result.bars.some(x => x > previous.x && x < n.x);
+          if (boundary) barLengths.push(0);
+          barLengths[barLengths.length-1] += n.duration;
+          if (boundary || totals[totals.length - 1] >= opts.capacity) totals.push(0);
           totals[totals.length - 1] += n.duration;
         }
         const { step, octave, type, duration } = n;
         const y = n.y + aligned.offset + (n.x - w / 2) * aligned.slope;
-        notes.push({ x: round(n.x - (y - h / 2) * slope), y: round(y + (n.x - w / 2) * slope),
+        notes.push({ x: round(w/2 + cos * (n.x - w/2 - (y - h/2) * slope)),
+          y: round(h/2 + cos * (y - h/2 + (n.x - w/2) * slope)),
           step, octave, type, duration, staff, measure: totals.length,
+          ...(opts.fifths ? { alter: keyAlter(step, opts.fifths) } : {}),
           ...(advanced ? { chord: n.chord, dots: n.dots, beams: n.beams } : {}) });
         previous = n;
       }
@@ -855,5 +1092,22 @@
     return { xml: toMusicXML(notes, opts), warnings:warnings.map(localize), notes, staves };
   }
 
-  return { recognize, toMusicXML, durationOf };
+  // Inform the reader only. Totals alone cannot distinguish 3/4 from 6/8
+  // (or 2/2 from 4/4), and we never silently override a confirmed setting.
+  function suggestions(staves, options) {
+    const {fifths,capacity} = settings(options);
+    const hints = {};
+    const flats = staves[0]?.flats;
+    if (flats >= 2 && !fifths && staves.every(s=>!s.flats || s.flats===flats)) hints.fifths=-flats;
+    const bars = staves.flatMap(s=>s.barLengths?.length>1 ? s.barLengths : []);
+    if (bars.length>=3) {
+      for (const [length,meter] of [[4.5,'9/8'],[1.5,'3/8'],[5,'5/4']]) {
+        if (length !== capacity && bars.filter(n=>n===length).length >= .75*bars.length)
+          hints.meter=meter;
+      }
+    }
+    return hints;
+  }
+
+  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats };
 });

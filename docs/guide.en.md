@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.2). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.3). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -21,7 +21,8 @@ Try **Three-line demo**. Each line has seven notes. Choose **Next line** twice t
 
 ## Working with a score
 
-- Open a clear PNG, JPG or WebP image of a single melody. Choose the clef and meter. **Rescan** applies your settings and discards manual corrections.
+- Open a clear PNG, JPG or WebP image of a single melody. Choose the clef, meter and key signature for the whole image. The scanner can correct different angles across lines. Check each line against the score. **Rescan** applies your settings and discards manual corrections.
+- **Read overview** announces the current settings and any suggestions. Check the score before choosing **Rescan with**. A suggestion only takes effect once you apply it. The app can suggest 2 to 7 flats on some treble staves and meters of 3/8, 9/8 or 5/4. You can set up to seven sharps or flats manually. Check accidentals and naturals note by note.
 - Try **Advanced demo**. Its two bars contain ten pitches. The first two notes share a beam. Notes 8 and 9 have separate flags, one with the stem up and one down. Read overview should report four eighth notes. The count excludes dotted notes.
 - Advanced scan is on by default for image imports. Uncheck it and choose Rescan for basic mode. Your choice lasts for this session. Use clear staff lines at least 12 pixels apart. Accidentals, flags, independent voices, rests and ornaments may be missed. Use proofread MusicXML for piano or ensemble music.
 - In **Edit notes** use the arrow keys on the note buttons or the reader controls. Set pitch, octave and duration. **More options** lets you change dots, simultaneous notes and bar boundaries. Use **Undo** to reverse an edit. Save your MusicXML before closing the app.
@@ -32,4 +33,4 @@ Try **Three-line demo**. Each line has seven notes. Choose **Next line** twice t
 
 Which step prevented you from studying independently? Feedback at the foot of the app lets you copy a note and reply privately to the person who invited you. [GitHub issues](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) are public. Omit personal details, medical information and private scores.
 
-Ask a music braille reader to proofread output before using it for a lesson, exam or performance. Android 0.3.2 uses a release signing key. Export your work and uninstall any older debug build before installing ScoreBraille-release.apk. Unzip the complete Windows package before opening ScoreBraille.exe. For a portable offline copy, unzip the web package and open index.html in a modern browser.
+Ask a music braille reader to proofread output before using it for a lesson, exam or performance. You can upgrade directly from Android 0.3.2. Export your work and uninstall any older debug build before installing ScoreBraille-release.apk. Unzip the complete Windows package before opening ScoreBraille.exe. For a portable offline copy, unzip the web package and open index.html in a modern browser.

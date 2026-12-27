@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/checks/bulk*", ".github/workflows/page-coverage.yml"]
+    paths: ["VERSION", ".github/checks/bulk*", ".github/workflows/page-coverage.yml"]
 
 permissions:
   contents: read

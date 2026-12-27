@@ -11,9 +11,13 @@
   // Look for narrow horizontal dark ridges with lighter pixels on BOTH
   // sides. A broad shadow or a straight page boundary gets few votes.
   // Sampling columns limits the search cost even on a full phone photo.
-  function bands(image, local = false) {
+  function bands(image) {
+    return locate(image, []);
+  }
+
+  function locate(image, rejected) {
     const { width: w, height: h, data } = image;
-    if (h < 64 || (!local && (h < 98 || h < 0.30 * w)) || h * w > 6000000) return [];
+    if (h < 64 || h < 0.10 * w || h * w > 6000000) return [];
     const stride = Math.max(1, Math.ceil(w / 78));
     const radius = Math.min(9, Math.max(2, round(w / 225)));
     const cols = [];
@@ -32,8 +36,9 @@
       }
       cols.push({ x, points });
     }
-    const votes = new Uint16Array(h), best = new Uint16Array(h);
-    let top = 0, slope = 0;
+    const votes = new Uint16Array(h), groups = new Array(2 * h);
+    // Perspective changes the angle of each system. Score each matched
+    // five-line group independently instead of selecting one page slope.
     function project(d) {
       votes.fill(0);
       for (const col of cols) {
@@ -43,63 +48,88 @@
           if (index >= 0 && index < h) votes[index]++;
         }
       }
-      let score = 0;
-      for (const v of votes) if (v > cols.length * 0.21) score += v * v * v;
-      if (score > top) { top = score; slope = d / w; best.set(votes); }
+      const slope = d / w;
+      const peaks = [];
+      for (let y = 1; y < h - 1; y++) {
+        if (votes[y] < 0.17 * cols.length || votes[y] < votes[y - 1] || votes[y] < votes[y + 1]) continue;
+        const last = peaks[peaks.length - 1];
+        if (last && y - last.y < 3) {
+          if (votes[y] > last.v) { last.y = y; last.v = votes[y]; }
+        } else peaks.push({ y, v: votes[y] });
+      }
+      for (let i = 0; i + 4 < peaks.length; i++) {
+        for (let j = i + 4; j < peaks.length && j <= i + 6; j++) {
+          const g = (peaks[j].y - peaks[i].y) / 4;
+          if (g < 3.8 || g > Math.min(160, w / 9)) continue;
+          let weight = peaks[i].v + peaks[j].v;
+          let p = i + 1;
+          const tolerance = Math.max(1.4, 0.15 * g);
+          for (let k = 1; k <= 3; k++) {
+            const target = peaks[i].y + k * g;
+            while (p < j && peaks[p].y < target - tolerance) p++;
+            if (p >= j || peaks[p].y > target + tolerance) { weight = 0; break; }
+            weight += peaks[p++].v;
+          }
+          // Keep one candidate per half pixel, bounding memory even if
+          // dense text produces many coincidental alignments.
+          const key = peaks[i].y + peaks[j].y;
+          if (weight > 1.08 * cols.length && (!groups[key] || weight > groups[key].weight))
+            groups[key] = { mid: key / 2, gap: g, slope, weight };
+        }
+      }
     }
     project(0);
     const step = Math.max(1, Math.ceil(w / 1200));
     for (let d = step; d <= Math.ceil(0.055 * w); d += step) { project(d); project(-d); }
-    const center = round(slope * w);
-    for (let i = 1; i < step; i++) { project(center + i); project(center - i); }
-    const peaks = [];
-    for (let y = 1; y < h - 1; y++) {
-      if (best[y] < 0.20 * cols.length || best[y] < best[y - 1] || best[y] < best[y + 1]) continue;
-      const last = peaks[peaks.length - 1];
-      if (last && y - last.y < 3) {
-        if (best[y] > last.v) { last.y = y; last.v = best[y]; }
-      } else peaks.push({ y, v: best[y] });
-    }
-    const groups = [];
-    for (let i = 0; i + 4 < peaks.length; i++) {
-      for (let j = i + 4; j < peaks.length && j <= i + 6; j++) {
-        const g = (peaks[j].y - peaks[i].y) / 4;
-        if (g < 3.8 || g > Math.min(160, w / 9)) continue;
-        let weight = peaks[i].v + peaks[j].v;
-        for (let k = 1; k <= 3; k++) {
-          const at = peaks[i].y + k * g;
-          const p = peaks.slice(i + 1, j).find(p => Math.abs(p.y - at) <= Math.max(1.4, 0.15 * g));
-          if (!p) { weight = 0; break; }
-          weight += p.v;
-        }
-        if (weight > 1.35 * cols.length) groups.push({ mid: peaks[i].y + 2 * g, gap: g, slope, weight });
+    function distinct() {
+      const result = [];
+      for (const s of groups.filter(Boolean).sort((a, b) => b.weight - a.weight || a.gap - b.gap)) {
+        if (result.length > 24) break;
+        if (!result.some(b => Math.abs(s.mid - b.mid) < 2.8 * (s.gap + b.gap))) result.push(s);
       }
+      return result;
     }
-    const result = [];
-    for (const s of groups.sort((a, b) => b.weight - a.weight || a.gap - b.gap)) {
-      if (!result.some(b => Math.abs(s.mid - b.mid) < 2.8 * (s.gap + b.gap))) result.push(s);
+    let result = distinct();
+    if (step > 1) {
+      const fine = new Set();
+      for (const row of result) {
+        const d = round(row.slope * w);
+        for (let i = 1; i < step; i++) { fine.add(d - i); fine.add(d + i); }
+      }
+      for (const d of fine) project(d);
+      result = distinct();
     }
-    return result.sort((a, b) => a.mid - b.mid);
+    return result.filter(s => {
+      if (continuous(image, s)) return true;
+      if (s.weight > 2 * cols.length) rejected.push(s);
+      return false;
+    }).sort((a, b) => a.mid - b.mid);
   }
 
-  // A warped print can have a different slope on each system. Resample
-  // only unusually wide gaps between known staves, fitting a local slope.
-  // A crop is a view of the original buffer, not another full page.
-  function recoverGaps(image, known) {
-    const combined = known.slice(), width = image.width;
-    for (let i=1; i<known.length && combined.length<24; i++) {
-      const a=known[i-1], b=known[i], g=(a.gap+b.gap)/2;
-      if (b.mid-a.mid<16*g || Math.abs(a.gap-b.gap)>.22*g) continue;
-      const top=round(a.mid+4*g), bottom=round(b.mid-4*g);
-      const data=image.data.subarray(top*width*4,bottom*width*4);
-      for (const candidate of bands({width,height:bottom-top,data},true)) {
-        if (combined.length>=24 || Math.abs(candidate.gap-g)>.20*g ||
-            candidate.weight<1.65*width/Math.ceil(width/78)) continue;
-        const mid=top+candidate.mid;
-        if (mid-a.mid>6*g && b.mid-mid>6*g) combined.push({...candidate,mid});
+  // Five rows of small print can produce the same peaks. Require a
+  // horizontal run of three or more actual strokes in the source pixels.
+  function continuous({ width, height, data }, { mid, gap, slope }) {
+    const step = Math.max(1, Math.floor(gap / 7));
+    const pad = Math.max(1, round(0.12 * gap)), side = Math.ceil(0.36 * gap);
+    const lum = p => 255 - (255 - (data[p] + 2 * data[p + 1] + data[p + 2]) / 4) * data[p + 3] / 255;
+    let run = 0;
+    for (let x = 0; x < width; x += step) {
+      let strokes = 0;
+      const y = mid + round((x - width / 2) * slope);
+      for (let line = -2; line <= 2; line++) {
+        const cy = round(y + line * gap);
+        if (cy < side || cy >= height - side) continue;
+        const p = (cy * width + x) * 4;
+        const paper = Math.min(lum(p - side * width * 4), lum(p + side * width * 4));
+        for (let dy = -pad; dy <= pad; dy++) {
+          if (lum(p + dy * width * 4) < paper - 2) { strokes++; break; }
+        }
+        if (strokes >= 3) break;
       }
+      run = strokes >= 3 ? run + step : 0;
+      if (run > 1.5 * gap) return true;
     }
-    return combined.sort((a,b)=>a.mid-b.mid);
+    return false;
   }
 
   // Column-wise paper estimation keeps a horizontal light gradient from
@@ -148,7 +178,7 @@
     const scale = scan.image.width / width;
     const s = scan.result.staves[idx];
     const transform = x => (x + 0.5) / scale - 0.5;
-    const staff = { gap: s.gap / scale, slope: s.slope + slope,
+    const staff = { gap: s.gap / scale, slope: s.slope + slope, barLengths: s.barLengths, flats: s.flats,
       x1: round(transform(s.x1)), x2: round(transform(s.x2)),
       lines: s.lines.map(y => transform(y) + offset) };
     const notes = scan.result.notes.filter(n => n.staff === idx).map(n => {
@@ -255,9 +285,17 @@
         !Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 48 ||
         image.height > 10000 || image.data.length !== 4 * image.width * image.height)
       return fallback();
-    let locations = bands(image);
-    if (locations.length < 2 || locations.length > 24) return fallback();
-    if (options && options.advanced && image.data.subarray) locations = recoverGaps(image,locations);
+    const rejected = [];
+    const locations = locate(image, rejected);
+    if (!locations.length || locations.length > 24) return fallback();
+    // Strong interrupted strokes can skew a sparse single-staff reading.
+    // Retry just the confirmed staff, never adding the heading to the score.
+    if (locations.length === 1) {
+      const { gap } = locations[0];
+      if (!full || full.result.staves.length !== 1 ||
+          !rejected.some(s => Math.abs(s.gap - gap) < gap * 0.25) ||
+          merit(recover(full, 0, image.width)) >= 0.95) return fallback();
+    }
     const rows = full ? full.result.staves.map((_, i) => recover(full, i, image.width)) : [];
     let improvements = 0, disagreement = false;
     for (const [i, location] of locations.entries()) {

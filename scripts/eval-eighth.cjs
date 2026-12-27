@@ -166,15 +166,16 @@ function check({ total: t, degraded: d }) {
       errors.push(label + ' ' + pct(hits, count) + ' (minimum ' + threshold + '%)');
     }
   }
-  minimum('Eighth-note F1', 2 * t.hit8, t.eighth + t.out8, 92);
+  minimum('Eighth-note F1', 2 * t.hit8, t.eighth + t.out8, 95);
+  if (t.out8 - t.hit8 > 15) errors.push('More than 15 false eighth notes');
   minimum('Up-stem flag recall', t.upHits, t.up, 88);
   minimum('Down-stem flag recall', t.downHits, t.down, 88);
-  minimum('Degraded eighth-note F1', 2 * d.hit8, d.eighth + d.out8, 84);
+  minimum('Degraded eighth-note F1', 2 * d.hit8, d.eighth + d.out8, 90);
   if (!(t.controls > 0 && t.false8Control <= 4)) {
     errors.push('Control-page false positives ' + t.false8Control + ' (maximum 4)');
   }
   minimum('All-note F1', 2 * t.hits, t.expected + t.predicted, 89);
-  minimum('Sixteenth-note recall', t.sixteenthHits, t.sixteenth, 75);
+  minimum('Sixteenth-note recall', t.sixteenthHits, t.sixteenth, 88);
   if (errors.length) throw new Error('Eighth-note quality check failed\n' + errors.join('\n'));
 }
 

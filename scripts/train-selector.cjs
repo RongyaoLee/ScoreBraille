@@ -37,7 +37,7 @@ function exercise(seed) {
     const x = Math.round(pos * g), y = Math.round((9 - k / 2) * g);
     const value = 0.65 * rand() + 0.35 * fill;
     const type = value < 0.54 ? 'quarter' : value < 0.84 ? 'half' : 'whole';
-    label.push({ x: x - tilt * (y - height / 2), type,
+    label.push({ x: x - tilt * (y - height / 2), y: y + tilt * (x - width / 2), type,
       step: 'CDEFGAB'[(30 + k) % 7], octave: Math.floor((30 + k) / 7) });
     if (k === -2 || k === 10) pixels.fill(1, y * width + x - g, y * width + x + g);
     const wide = type === 'whole', angle = wide ? 0 : 0.2 + rand() * 0.21;

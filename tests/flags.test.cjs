@@ -55,14 +55,17 @@ test('Plain and dotted quarters and sixteenths do not turn into eighths', () => 
 });
 
 test('Each eighth-note benchmark guard accepts its boundary and rejects a regression', () => {
-  const total = { hit8: 92, eighth: 100, out8: 100, upHits: 88, up: 100, downHits: 88, down: 100,
-    controls: 72, false8Control: 4, hits: 89, expected: 100, predicted: 100, sixteenthHits: 75, sixteenth: 100 };
-  const degraded = { hit8: 84, eighth: 100, out8: 100 };
+  const total = { hit8: 95, eighth: 100, out8: 100, upHits: 88, up: 100, downHits: 88, down: 100,
+    controls: 72, false8Control: 4, hits: 89, expected: 100, predicted: 100, sixteenthHits: 88, sixteenth: 100 };
+  const degraded = { hit8: 90, eighth: 100, out8: 100 };
   assert.doesNotThrow(() => check({ total, degraded }));
   for (const [key, error] of [['hit8', /Eighth-note F1/], ['upHits', /Up-stem/], ['downHits', /Down-stem/],
     ['false8Control', /Control-page/], ['hits', /All-note/], ['sixteenthHits', /Sixteenth-note/]]) {
     const bad = { ...total, [key]: total[key] + (key === 'false8Control' ? 1 : -1) };
     assert.throws(() => check({ total: bad, degraded }), error);
   }
-  assert.throws(() => check({ total, degraded: { ...degraded, hit8: 83 } }), /Degraded eighth-note/);
+  assert.throws(() => check({ total, degraded: { ...degraded, hit8: 89 } }), /Degraded eighth-note/);
+  const more={ ...total, hit8: 985, eighth: 1000, out8: 1000 };
+  assert.doesNotThrow(() => check({total:more,degraded}));
+  assert.throws(() => check({total:{...more,hit8:984},degraded}), /15 false/);
 });

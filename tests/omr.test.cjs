@@ -79,6 +79,20 @@ function page(g, systems, { rotate = 0, shaded = false, transparent = false, bea
 const symbols = [[9, -2], [14, 1], [20, 6, 'half'], [26, 0, 'bar'], [33, 8, 'whole']];
 const expected = ['C4-quarter', 'F4-quarter', 'D5-half', 'F5-whole'];
 const titles = notes => notes.map(n => n.step + n.octave + '-' + n.type);
+test('Physical staff pitches take the selected signature on every row',()=>{
+  const image=page(16,[[[10,0],[17,4],[31,5]],[[12,4],[23,7]]]);
+  const r=recognize(image,{advanced:true,fifths:-2});
+  assert.deepEqual(r.notes.map(n=>n.alter),[-1,-1,0,-1,-1]);
+  assert.equal((r.xml.match(/<alter>-1/g)||[]).length,4);
+  assert.doesNotMatch(r.xml,/<accidental>/);
+});
+test('Deskew works clockwise and counterclockwise well beyond three degrees',()=>{
+  for (const rotate of [-.15,.14]) {
+    const r=recognize(page(18,[symbols],{rotate,shaded:true}),{advanced:true});
+    assert.deepEqual(titles(r.notes),expected);
+    assert.ok(Math.abs(r.staves[0].slope-rotate)<.006);
+  }
+});
 
 for (const g of [8, 12, 20, 31]) {
   test('Detect isolated noteheads, ledger lines, both stem directions and barlines at ' + g + ' px spacing', () => {

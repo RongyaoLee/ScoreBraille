@@ -23,6 +23,8 @@ jobs:
           node scripts/quality.cjs
           node scripts/eval-multiline.cjs --multiscan --check
           node scripts/eval-eighth.cjs --check
+          node scripts/eval-tilt.cjs --check
+          node scripts/eval-lines33.cjs --check
       - run: python3 scripts/pack.py
       - uses: actions/upload-artifact@v4
         with:

@@ -197,7 +197,13 @@
     $(id).replaceChildren(...array.map(([val,label])=>new Option(label,String(val))));
     if (value!==undefined) $(id).value=String(value);
   }
+  function keyName(n) {
+    if (!n) return tr('无升降号','No sharps or flats');
+    const count=Math.abs(n);
+    return tr(count+' 个'+(n<0?'降':'升')+'号', count+(n<0?' flat':' sharp')+(count>1?'s':''));
+  }
   function localizedMenus(){
+    setOptions('fifths',[0,-1,-2,-3,-4,-5,-6,-7,1,2,3,4,5,6,7].map(k=>[k,keyName(k)]),$('fifths').value || 0);
     setOptions('pitch',[...'CDEFGAB'].flatMap(k=>[[k,k], [k+'#',tr('升 '+k,k+' sharp')],[k+'b',tr('降 '+k,k+' flat')]]).concat([['rest',tr('休止符','Rest')]]));
   setOptions('octave',Array.from({length:10},(_,i)=>[i,i]));
   setOptions('duration',Score.types.slice(0,5).map(t=>[t,Score.lengths[t]]));
@@ -208,7 +214,7 @@
   const xmlOptions = () => ({part:+$('part').value,staff:+$('staff').value||1,width:+$('width').value});
   const scanOptions = () => {
     const [beats,beatType]=$('meter').value.split('/').map(Number);
-    return {beats,beatType,clef:$('clef').value,advanced:$('advanced').checked};
+    return {beats,beatType,clef:$('clef').value,fifths:+$('fifths').value,advanced:$('advanced').checked};
   };
   function draw() {
     if (!state.canvas) return;
@@ -233,6 +239,10 @@
       if (dist<d) {best=i; d=dist;} });
     if (best>=0) select(best);
   });
+  function settingsPending() {
+    return $('enhancement').value!==state.scanMode ||
+      Object.entries(scanOptions()).some(([key,value])=>value!==state.options[key]);
+  }
   function scanSummary() {
     if (!state.canvas) { $('linesNav').hidden=true; return ''; }
     const rows=state.rows=state.staves.map(()=>({first:-1,count:0}));
@@ -257,7 +267,20 @@
     const eighths=state.notes.filter(n=>n.type==='eighth' && !n.rest && !n.dots).length;
     const rhythm=state.options.advanced ? tr(eighths+' 个八分音符（不含附点）',
       eighths+(eighths===1?' eighth note':' eighth notes')+' (excluding dotted notes)') : '';
-    const info=[summary,rhythm].filter(Boolean).join(' · ');
+    const sixteenths=state.notes.filter(n=>n.type==='16th' && !n.rest && !n.dots).length;
+    const short=sixteenths ? tr(sixteenths+' 个十六分音符（不含附点）',
+      sixteenths+(sixteenths===1?' sixteenth note':' sixteenth notes')+' (excluding dotted notes)') : '';
+    const {clef,beats,beatType,fifths}=state.options;
+    const settings=[clef==='F'?tr('低音谱号','Bass clef'):tr('高音谱号','Treble clef'),
+      beats+'/'+beatType, keyName(fifths)].join(tr('，',', '));
+    const pending=settingsPending();
+    const hints=state.hints=state.undo.length || pending ? {} : StaffOMR.suggestions(state.staves,state.options);
+    const suggested=[hints.fifths?keyName(hints.fifths):'',hints.meter].filter(Boolean).join(tr('，',', '));
+    const hint=pending ? tr('新设置尚未应用。','New settings not yet applied.') : suggested ? tr('可能是 '+suggested+'，尚未应用，请核对。',
+      'Possible match, '+suggested+'. Check before applying.') : '';
+    $('tryHints').hidden=!suggested;
+    $('tryHints').textContent=tr('按建议重新识别 · ','Rescan with ')+suggested;
+    const info=[summary,rhythm,short,tr('当前设置为','Current settings, ')+settings,hint].filter(Boolean).join(' · ');
     $('scanInfo').textContent=[method,info,quality,edges].filter(Boolean).join(' · ');
     return info+' · ';
   }
@@ -454,6 +477,10 @@
     cell(Math.min(state.cell,state.cells.length-1),true);
   }
   for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
+  function refreshScanSummary() {
+    $('summary').textContent=scanSummary()+tr(state.result.measures+' 小节 · '+state.notes.length+' 个音符',state.result.measures+(state.result.measures===1?' bar':' bars')+' · '+state.notes.length+(state.notes.length===1?' note':' notes'));
+    if (state.canvas) $('line').value=now().staff;
+  }
   function render(reset=true) {
     stop();
     lockOutput(false);
@@ -467,7 +494,7 @@
     $('filename').textContent=displayName(); $('picture').hidden=!img; $('xml').hidden=img;
     $('edit').hidden=!img; $('morebox').hidden=!img || $('more').getAttribute('aria-expanded')!=='true';
     $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
-    $('summary').textContent=scanSummary()+tr(state.result.measures+' 小节 · '+state.notes.length+' 个音符',state.result.measures+(state.result.measures===1?' bar':' bars')+' · '+state.notes.length+(state.notes.length===1?' note':' notes'));
+    refreshScanSummary();
     delete $('chips').dataset.start;
     measureSummary(); select(state.index,true); state.cell=0; output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
@@ -501,13 +528,13 @@
       canvas.getContext('2d').putImageData(new ImageData(processed.data,canvas.width,canvas.height),0,0);
     }
     const result=BrailleMusic.convert(detected.xml,{width:+$('width').value});
-    Object.assign(state,detected,{result,original,canvas,filename,options:opts,demo,scan});
+    Object.assign(state,detected,{result,original,canvas,filename,options:opts,demo,scan,scanMode:$('enhancement').value});
     render();
   }
   function demo(advanced=false,multi=false) {
     ++state.request;
     stop();
-    $('clef').value='G';$('meter').value='4/4';
+    $('clef').value='G';$('meter').value='4/4';$('fifths').value='0';
     $('advanced').checked=advanced;
     $('enhancement').value='auto';
     try {
@@ -518,8 +545,24 @@
   action('advancedDemo',()=>demo(true));
   action('linesDemo',()=>demo(false,true));
   action('scan',()=>{ stop(); try {recognize(state.original,state.filename,state.demo);} catch(e) {error(e);} });
+  action('tryHints',()=>{
+    if (!state.canvas || state.undo.length || !state.hints || $('tryHints').hidden || settingsPending()) return;
+    const key=$('fifths').value, meter=$('meter').value;
+    if (state.hints.fifths) $('fifths').value=String(state.hints.fifths);
+    if (state.hints.meter) $('meter').value=state.hints.meter;
+    $('scan').focus();
+    stop();
+    try { recognize(state.original,state.filename,state.demo); }
+    catch(e) {
+      $('fifths').value=key; $('meter').value=meter;
+      error(e);
+    }
+  });
   $('advanced').addEventListener('change',()=>{ advancedImports=$('advanced').checked; });
-  for (const id of ['clef','meter','advanced','enhancement']) $(id).onchange=()=>announce(tr('点击重新识别应用设置，将重置手动修改。','Rescan to apply. Manual edits will be reset.'));
+  for (const id of ['clef','meter','fifths','advanced','enhancement']) $(id).onchange=()=>{
+    if (state.canvas) refreshScanSummary();
+    announce(tr('点击重新识别应用设置，将重置手动修改。','Rescan to apply. Manual edits will be reset.'));
+  };
   function xmlView(xml,filename,parts,opts) {
     const result=BrailleMusic.convert(xml,opts);
     const notes=Score.readNotes(xml,opts.part,opts.staff).filter(n=>n.measure>=result.fromBar && n.measure<=result.toBar);
@@ -627,8 +670,16 @@
     state.notes=prior.notes.map(n=>({...n}));
     try {
       change();
+      const alterations=new Map();
       state.notes.forEach((n,i)=>{
         const prev=state.notes[i-1];
+        if (!prev || prev.measure!==n.measure) alterations.clear();
+        if (!n.rest) {
+          const key=n.step+n.octave;
+          const before=alterations.get(key) ?? StaffOMR.keyAlter(n.step,state.options.fifths);
+          n.natural=!!before && !n.alter;
+          alterations.set(key,n.alter ?? 0);
+        }
         if (!prev || n.rest || prev.rest || prev.measure!==n.measure) n.chord=false;
         if (n.chord) { n.type=prev.type; n.dots=prev.dots; }
       });

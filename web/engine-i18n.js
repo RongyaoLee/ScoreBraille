@@ -77,13 +77,14 @@
 
     // Optical music recognition.
     ['请检查拍号。','Check the time signature.'],
+    ['请检查调号。','Check the key signature.'],
     ['仅支持高音谱号和低音谱号。','Only treble and bass clefs are supported.'],
     ['请提供清晰的五线谱图片。','Choose a clear image of a music staff.'],
     ['图片尺寸过大，请裁剪到单行或几行五线谱后重试。','The image is too large. Crop it to one or a few staves and try again.'],
     ['没有可转换的音符。','There are no notes to convert.'],
     ['请检查音高和音符时值。','Check the pitches and note values.'],
     ['没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。','No staff with five evenly spaced lines was found. Crop the margins, straighten the image and leave at least 6 pixels between staff lines.'],
-    ['图片识别仅适合单声部的全、二分和四分音符。谱号与拍号采用手动设置，按无升降号处理。请逐音核对。','Image recognition supports single melodies with whole, half and quarter notes. Set the clef and meter manually. The scan assumes no sharps or flats. Check every note.'],
+    ['当前使用基础识谱，支持单旋律的全、二分和四分音符。要读八分音符，请开启进阶识谱后重新识别。','Basic scan reads whole, half and quarter notes in one melody. For eighth notes, turn on Advanced scan and rescan.'],
     ['进阶识谱尝试读取独立符尾、符梁、附点与同一时值的和弦。请核对音高和时值。','Advanced scan looks for flags, beams, dots and chords of equal length. Check the pitches and durations.'],
     ['独立符尾、休止符、升降记号、连音、多声部和跨谱表记号可能漏读或误读。复杂谱请导入 MusicXML。','The scan can miss or misread flags, rests, accidentals, ties, slurs, multiple voices and cross-staff symbols. Use MusicXML for complex scores.'],
     ['休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。','The scan can miss or misread rests, accidentals, dots, ties, slurs, flags, chords and multiple voices. Use MusicXML for complex scores.'],
