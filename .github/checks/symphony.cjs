@@ -105,6 +105,7 @@ if (require.main === module) {
   const a=read(input), b=read(low), c=halves(low);
   const pair=compare(a,b), tile=compare(a,c);
   delete tile.large;
+  pair.positions=[a,b].map(r=>r.rows.map(s=>[Math.round(s.y*input.height), Math.round(s.gap*input.height*10)/10]));
   if (inspect==='audit' && input) {
     const d=halves(null,high);
     pair.high=summary(d);

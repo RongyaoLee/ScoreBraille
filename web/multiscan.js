@@ -330,6 +330,7 @@
         }
       }
     }
+    const conflict = dense && completeGrid(image, locations, full);
     if (!locations.length || locations.length > 48) return fallback();
     // Strong interrupted strokes can skew a sparse single-staff reading.
     // Retry just the confirmed staff, never adding the heading to the score.
@@ -340,6 +341,9 @@
           merit(recover(full, 0, image.width)) >= 0.95) return fallback();
     }
     const rows = full ? full.result.staves.map((_, i) => recover(full, i, image.width)) : [];
+    if (conflict) for (let i=rows.length-1;i>=0;i--) {
+      if (conflict(rows[i].staff.lines[2],rows[i].staff.gap)) rows.splice(i,1);
+    }
     let improvements = 0, disagreement = false;
     for (const [i, location] of locations.entries()) {
       const { mid, gap, slope } = location;
@@ -375,12 +379,12 @@
       else rows.push(candidate);
       improvements++;
     }
-    if (!rows.length) return fallback();
+    if (!rows.some(r=>r.notes.length)) return fallback();
     // Retain clearly detected but unreadable staves in the navigation UI.
     // A missing row must be visible to readers and must not invent events.
     let missing = 0;
-    for (const { mid, gap, slope, weight } of locations) {
-      if (weight < 2.0 * image.width / Math.ceil(image.width / 78) ||
+    for (const { mid, gap, slope, weight, confirmed } of locations) {
+      if ((!confirmed && weight < 2.0 * image.width / Math.ceil(image.width / 78)) ||
           rows.some(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap)) continue;
       rows.push({ staff: { gap, slope, x1: 0, x2: image.width - 1,
         lines: [-2, -1, 0, 1, 2].map(i => mid + i * gap) }, notes: [],
@@ -400,11 +404,18 @@
     // Preserve a warning when the actual two readings disagree substantially.
     if (Array.isArray(staves) && staves.length >= 12 && Number.isInteger(initialRows) &&
         staves.length - initialRows >= Math.max(2, .1 * staves.length)) return true;
+    if (!(outputHeight>0) || !Array.isArray(staves)) return false;
+    const regular=gridPeaks(image,.2,.8), h=image.height;
+    const centers=staves.map(s=>s.lines[2]*h/outputHeight);
+    const missing=regular.filter(t=>!centers.some(y=>Math.abs(y-t.mid)<1.25*t.g));
+    return missing.length>=2 || (regular.length>=12 && missing.length===1);
+  }
+
+  function gridPeaks(image, a, b) {
     const {width:w, height:h, data} = image;
-    if (w < 280 || h < 360 || w*h > 6000000 || !data || data.length !== 4*w*h ||
-        !(outputHeight > 0) || !Array.isArray(staves)) return false;
+    if (w < 280 || h < 360 || w*h > 6000000 || !data || data.length !== 4*w*h) return [];
     const columns = [];
-    for (let x=round(.2*w); x<.8*w; x+=Math.ceil(.6*w/128)) {
+    for (let x=round(a*w); x<b*w; x+=Math.ceil((b-a)*w/128)) {
       const col = new Uint8Array(h);
       for (let y=0, i=x*4; y<h; y++,i+=4*w) {
         col[y] = (255-((data[i]+2*data[i+1]+data[i+2])>>2))*data[i+3]/255;
@@ -412,7 +423,7 @@
       columns.push({col, dx:x/w-.5});
     }
     const v = new Uint16Array(h);
-    let best = 0, profile;
+    let best = 0, profile, slope = 0;
     const limit = Math.min(26, Math.ceil(w*.016));
     for (let d=-limit; d<=limit; d++) {
       v.fill(0);
@@ -422,9 +433,9 @@
       }
       let score=0;
       for (let y=0; y<h; y++) score+=v[y]*v[y];
-      if (score>best) { profile=v.slice(); best=score; }
+      if (score>best) { profile=v.slice(); best=score; slope=d/w; }
     }
-    if (!profile) return false;
+    if (!profile) return [];
     const norm=columns.length*255;
     const peaks=[];
     for (let y=1; y<h-1; y++) {
@@ -457,20 +468,54 @@
           const p=round(mid+t*g);
           return Math.max(profile[p-1]||0,profile[p]||0,profile[p+1]||0)>.75*strength/5;
         })) continue;
-        candidates.push({mid,g,contrast});
+        candidates.push({mid,g,contrast,slope});
       }
     }
     const groups=[];
     for (const c of candidates.sort((a,b)=>b.contrast-a.contrast)) {
       if (groups.every(t=>Math.abs(t.mid-c.mid)>2.2*(t.g+c.g))) groups.push(c);
     }
-    if (groups.length<7) return false;
+    if (groups.length<7) return [];
     const typical=groups.map(t=>t.g).sort((a,b)=>a-b)[Math.floor(groups.length/2)];
     const regular=groups.filter(t=>Math.abs(t.g-typical)<.2*typical);
-    if (regular.length<7) return false;
-    const centers=staves.map(s=>s.lines[2]*h/outputHeight);
-    const missing=regular.filter(t=>!centers.some(y=>Math.abs(y-t.mid)<1.25*t.g));
-    return missing.length>=2 || (regular.length>=12 && missing.length===1);
+    if (regular.length<7) return [];
+    return regular;
+  }
+
+  // A narrow, central slice tolerates faded margins and page curl. Require
+  // five separate ridges with clear gaps on multiple parts of the page.
+  // Empty (but confirmed) staves must keep a slot in the instrument order.
+  function completeGrid(image, locations, full) {
+    const {width:w,height:h}=image;
+    if (w<360 || h<360 || w*h>6000000) return null;
+    const base = gridPeaks(image,.17,.83);
+    if (base.length < 7 || base.length>48) return null;
+    const typical = base.map(t=>t.g).sort((a,b)=>a-b)[Math.floor(base.length/2)];
+    const left=gridPeaks(image,.15,.48), right=gridPeaks(image,.52,.85);
+    const slots=[];
+    for (const r of [...base,...left,...right]) {
+      if (Math.abs(r.g-typical) > .19*typical) continue;
+      if (slots.some(s=>Math.abs(s.mid-r.mid)<4.6*typical)) continue;
+      const agree = a=>a.find(p=>Math.abs(p.mid-r.mid)<.8*typical && Math.abs(p.g-typical)<.2*typical);
+      if (!agree(left) && !agree(right)) continue;
+      if (!agree(base) && !(agree(left) && agree(right))) continue;
+      const slot={mid:r.mid,gap:r.g,slope:r.slope,weight:0,extra:true,confirmed:true};
+      if (!continuous(image,slot)) continue;
+      slots.push(slot);
+    }
+    if (slots.length<7 || slots.length>48) return null;
+    const overlaps = (y,g)=>slots.some(r=>Math.abs(y-r.mid)<2.2*(r.gap+g));
+    const conflict = (y,g)=>Math.abs(g-typical)>.38*typical && overlaps(y,g);
+    for (let i=locations.length-1;i>=0;i--) {
+      if (conflict(locations[i].mid,locations[i].gap)) locations.splice(i,1);
+    }
+    for (const r of slots) {
+      const existing = locations.find(t=>Math.abs(t.mid-r.mid)<2.25*(r.gap+t.gap));
+      if (!existing) locations.push(r);
+      else if (Math.abs(existing.mid-r.mid)<.85*typical) existing.confirmed=true;
+    }
+    locations.sort((a,b)=>a.mid-b.mid);
+    return conflict;
   }
 
   return { recognize, bands, layoutRisk };
