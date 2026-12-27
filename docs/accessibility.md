@@ -19,10 +19,14 @@
 
 ## 验证边界
 
+[0.3.1 安装包验证](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52121763990)使用发布页的文件并校验摘要。Android 15 模拟器安装后进入盲人模式，在无障碍树中找到进阶示例的 4 个八分音符、2 小节、10 个音符，再切到三行练习，逐行走到第 3 行第 5 小节，并找到“从头连读”。Windows 测试启动 WebView2 并转换一个测试音符。两项测试都没有验证真实语音或摄像头。
+
 自动化检查覆盖三行示例、朗读队列、停止和重入、Android 回调以及没有离线语音时的文字回退。原生检查使用 Windows WebView2 和 Android 模拟器的无障碍树。仍需要使用 TalkBack、VoiceOver、NVDA、点显器和刻印设备的学习者逐项验证。
 
 如果遇到困难，请告诉我们设备、读屏名称、所在按钮、原本希望听到什么和实际听到什么。可以只用示例复现，反馈不需要真实姓名、医疗信息或私人乐谱。
 
 ## For testers
+
+For a short rhythm check, select **Advanced demo**. The summary should say four eighth notes, two bars and ten notes. The first two eighth notes share a beam. Notes 8 and 9 in the full exercise have separate flags. Use **Next bar** to reach the second bar, then check those two durations with your screen reader.
 
 Choose **Blind mode**, **Three-line demo** and **Go to reader**. Mark the first note. Jump to bar six and verify that line three is announced. Return to your mark. Test pause, resume, speech rate and the complete transcript. Check the first braille cell using **Explore braille cells**. Leave automatic speech off when using a screen reader. Feedback about missing labels, double announcements or lost focus is especially useful. Please keep private scores and personal details out of public issues.
