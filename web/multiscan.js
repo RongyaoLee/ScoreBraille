@@ -301,6 +301,47 @@
       multi: true, rows: rows.length };
   }
 
+  // Locate the middle line in narrow strips on the left and right
+  // of the page centre. Require five contrasting ridges in each strip.
+  // A bent staff can be one space away from a page-wide projection.
+  function refineEmpty({width:w,height:h,data},mid,g,slope) {
+    if (g<4.7 || g>18 || mid<5*g || mid>h-5*g) return mid;
+    const size=Math.ceil(5*g), side=round(.48*g);
+    const offsets=[];
+    for (let k=-3;k<=3;k++) {
+      const cx=round((.5+k*.044)*w);
+      const profile=new Float64Array(2*size+1);
+      for (let j=-12;j<=12;j++) {
+        const x=cx+round(j*w*.0016);
+        const y0=round(mid+(x-w/2)*slope)-size;
+        if(y0<0 || y0+2*size>=h) return mid;
+        for (let d=0,i=(y0*w+x)*4;d<=2*size;d++,i+=w*4)
+          profile[d]+=(255-((data[i]+2*data[i+1]+data[i+2])>>2))*data[i+3]/(255*25);
+      }
+      let score=0, best;
+      for(let dy=-round(g*1.55);dy<=round(g*1.55);dy++) {
+        let contrast=0, min=255;
+        for(let line=-2;line<=2;line++) {
+          const m=size+dy+round(line*g);
+          const v=Math.max(profile[m-1],profile[m],profile[m+1])-
+            (profile[m-side]+profile[m+side])/2;
+          contrast+=v;
+          min=Math.min(min,v);
+        }
+        if(min<18) continue;
+        const value=contrast+2*min-6*Math.abs(dy);
+        if(value>score) { score=value; best=dy; }
+      }
+      if (best!==undefined) offsets.push([k,best]);
+    }
+    if (global.__rows) (global.__rows.strips ||= []).push([mid,g,offsets]);
+    if (offsets.length<4 || !offsets.some(t=>t[0]<0) || !offsets.some(t=>t[0]>0)) return mid;
+    const shifts=offsets.map(t=>t[1]).sort((a,b)=>a-b);
+    const shift=shifts[Math.floor(shifts.length/2)];
+    if(Math.abs(shift)<.42*g || shifts.filter(s=>Math.abs(s-shift)<.45*g).length<4) return mid;
+    return mid+shift;
+  }
+
   function recognize(image, options = {}, mode = 'auto') {
     let full, failure;
     try { full = selector.recognize(image, options, mode); } catch (e) { failure = e; }
@@ -338,7 +379,6 @@
       }
     }
     const conflict = dense && completeGrid(image, locations);
-    if (global.__rows) global.__rows.locations=locations.map(r=>[r.mid,r.gap,r.confirmed||false,Math.round(r.weight)]);
     if (!locations.length || locations.length > 48) return fallback();
     // Strong interrupted strokes can skew a sparse single-staff reading.
     // Retry just the confirmed staff, never adding the heading to the score.
@@ -394,8 +434,9 @@
     for (const { mid, gap, slope, weight, confirmed } of locations) {
       if ((!confirmed && weight < 2.0 * image.width / Math.ceil(image.width / 78)) ||
           rows.some(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap)) continue;
-      rows.push({ staff: { gap, slope, x1: 0, x2: image.width - 1,
-        lines: [-2, -1, 0, 1, 2].map(i => mid + i * gap) }, notes: [],
+      const center=dense ? refineEmpty(image,mid,gap,slope) : mid;
+      rows.push({ staff: { gap, slope, placeholder:true, x1: 0, x2: image.width - 1,
+        lines: [-2, -1, 0, 1, 2].map(i => center + i * gap) }, notes: [],
         scan: { used: 'original', quality: 'normal', disagreement: false, result: { warnings: [] } } });
       missing++;
     }
@@ -513,7 +554,6 @@
       }
       samples.push({dx:x/w-.5,ridge});
     }
-    if(global.__rows) global.__rows.initial=[g,slots.map(s=>s.mid)];
     const peaks=[], offsets=[-2,-1,0,1,2].map(k=>round(k*g));
     // Only relax the column count inside a single missing slot, bounded
     // by three independently measured spacings. Never infer a blank row
@@ -542,7 +582,6 @@
         }
         if (full>=4 && a>=sideMin && b>=sideMin && a+b>best) { best=a+b; slope=d/w; }
       }
-      if(global.__rows && inside) (global.__rows.slots ||= []).push([y,best]);
       if (best>=(inside?12:18)) peaks.push({mid:y,gap:g,slope,weight:0,extra:true,confirmed:true,best});
     }
     for (const t of peaks.sort((a,b)=>b.best-a.best)) {

@@ -126,7 +126,7 @@ def measure(task):
 
 
 def main():
-    focus={"Beethoven9":[49],"Bruckner8":[124,129,133]}
+    focus={"Beethoven9":[8,49],"Berlioz":[23,144],"Bruckner8":[124,129,133]}
     for key in list(SCORES):
         if key not in focus:
             del SCORES[key]
