@@ -1,4 +1,5 @@
-"""Verify the installed release through Android's accessibility tree."""
+"""Exercise the published APK through accessible labels, without playing audio or taking a photo."""
+from pathlib import Path
 import re
 import subprocess
 import time
@@ -14,48 +15,104 @@ def adb(*args, timeout=15):
                                    errors="replace", timeout=timeout).strip()
 
 
-def labels(root):
+BLIND = r"^(?:盲人模式|Blind mode)"
+CAMERA = r"^(?:拍照识谱|Scan with camera)"
+DEMO = r"^(?:三行示例|Three[- ]line demo)"
+GUIDE = r"盲人模式已开启|Blind mode is on|跳至听读|Go to reader"
+NEXT = r"^(?:下一行|Next line)"
+READ = r"^(?:从头连读|Read all)\b"
+
+
+def visible(root, width, height):
+    """Ignore offscreen WebView nodes and clip partially visible controls."""
     for node in root.iter("node"):
         if node.get("package") != PACKAGE:
             continue
-        label = " ".join(node.get(key, "") for key in ("text", "content-desc")).strip()
-        if label:
-            yield label
+        coords = list(map(int, re.findall(r"-?\d+", node.get("bounds", ""))))
+        if len(coords) != 4:
+            continue
+        x1, y1, x2, y2 = coords
+        x1, x2 = max(0, x1), min(width, x2)
+        y1, y2 = max(0, y1), min(height, y2)
+        if x2 - x1 < 8 or y2 - y1 < 8:
+            continue
+        for key in ("text", "content-desc"):
+            label = " ".join(node.get(key, "").split())
+            if label:
+                yield label, ((x1 + x2) // 2, (y1 + y2) // 2), node.get("enabled") != "false"
+
+
+def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
+    """Re-read the tree after each action and target only an observed control."""
+    deadline = time.monotonic() + timeout
+    width, height = screen
+    last = "No readable accessibility tree"
+    misses = 0
+    while time.monotonic() < deadline:
+        time.sleep(0.7)
+        try:
+            report = adb("shell", "uiautomator", "dump", TREE)
+            if "ERROR" in report.upper():
+                last = report
+                continue
+            root = ET.fromstring(adb("exec-out", "cat", TREE))
+            items = list(visible(root, width, height))
+            if not items:
+                continue
+            last = " | ".join(label[:100] for label, _, _ in items[:24])
+            for label, (x, y), enabled in items:
+                if not re.search(pattern, label, re.I) or (tap and not enabled):
+                    continue
+                print("Tap" if tap else "Found", label[:100], flush=True)
+                if tap:
+                    adb("shell", "input", "tap", str(x), str(y))
+                return
+            misses += 1
+            if scrolls and misses >= 2:
+                # Short, overlapping swipes avoid skipping past the reader controls.
+                x = str(width * 4 // 5)
+                adb("shell", "input", "swipe", x, str(height * 3 // 4),
+                    x, str(height * 2 // 5), "550")
+                scrolls -= 1
+                misses = 0
+        except (ET.ParseError, subprocess.SubprocessError) as exc:
+            last = str(exc)
+    raise SystemExit(f"Missing accessible control or text {pattern!r}. Last screen: {last}")
+
+
+def row(number):
+    # Match the selected line's count or the current note description, not a generic button.
+    return (rf"(?:第\s*{number}\s*行\s*[，,]\s*(?:第|\d+\s*个音符)"
+            rf"|Line\s+{number}\s*,\s*(?:Bar\b|\d+\s+notes\b))")
 
 
 def check():
     print(adb("install", "-r", "ScoreBraille-debug.apk", timeout=60))
+    version = Path("VERSION").read_text(encoding="utf-8").strip().removeprefix("v").split("-")[0]
+    package = adb("shell", "dumpsys", "package", PACKAGE)
+    if not re.search(r"(?m)^\s*versionName=" + re.escape(version) + r"\s*$", package):
+        raise SystemExit(f"Installed package does not match the requested release {version}")
+    print("Verified installed version", version)
+    size = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    screen = tuple(map(int, size[-1]))
     adb("shell", "wm", "dismiss-keyguard")
     print(adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45))
-    deadline = time.monotonic() + 65
-    last = "No readable accessibility tree"
-    while time.monotonic() < deadline:
-        time.sleep(2)
-        try:
-            adb("shell", "uiautomator", "dump", TREE)
-            root = ET.fromstring(adb("exec-out", "cat", TREE))
-            names = list(labels(root))
-            last = " | ".join(names[:20])
-            button = next((name for name in names if re.search(
-                r"盲人模式|blind (?:user )?mode|screen[- ]reader mode|accessibility mode",
-                name, re.I)), None)
-            if not button or not any(re.search(
-                    r"谱点|五线谱|导入乐谱|ScoreBraille|import score|sheet music", name, re.I)
-                    for name in names):
-                continue
-            pid = adb("shell", "pidof", PACKAGE)
-            time.sleep(2)
-            activities = adb("shell", "dumpsys", "activity", "activities")
-            foreground = any("resumedactivity" in line.lower() and PACKAGE in line
-                             for line in activities.splitlines())
-            if foreground and pid and adb("shell", "pidof", PACKAGE) == pid:
-                print(f"Release remained in foreground (PID {pid}). Accessible control: {button}")
-                print(last)
-                return
-            last = "MainActivity did not stay in the foreground"
-        except (ET.ParseError, subprocess.SubprocessError) as exc:
-            last = str(exc)
-    raise SystemExit("Android UI check failed. " + last)
+    find(BLIND, screen, timeout=65, tap=True)
+    pid = adb("shell", "pidof", PACKAGE)
+    find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
+    find(DEMO, screen, tap=True)
+    find(GUIDE, screen, scrolls=3)
+    find(row(1), screen, scrolls=4, timeout=45)
+    for number in (2, 3):
+        find(NEXT, screen, scrolls=1, tap=True)
+        find(row(number), screen, scrolls=1)
+    find(READ, screen, scrolls=3)  # TTS availability varies across emulator images.
+    activities = adb("shell", "dumpsys", "activity", "activities")
+    foreground = any("resumedactivity" in line.lower() and PACKAGE in line
+                     for line in activities.splitlines())
+    if not foreground or not pid or adb("shell", "pidof", PACKAGE) != pid:
+        raise SystemExit("MainActivity did not remain in the foreground")
+    print(f"Blind mode and all three lines verified in the same app process (PID {pid}).")
 
 
 if __name__ == "__main__":
