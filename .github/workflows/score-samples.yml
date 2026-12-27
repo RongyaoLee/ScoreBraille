@@ -1,0 +1,38 @@
+name: Check historical scores
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/score-samples.yml", ".github/checks/install-audiveris.sh", ".github/checks/pages.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install verified Audiveris and local OCR
+        run: bash .github/checks/install-audiveris.sh
+      - name: Prepare public-domain scans
+        run: |
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          python3 .github/checks/pages.py
+      - name: Check recognition and braille coverage
+        run: |
+          python3 scripts/benchmark.py --timeout 200 samples/*.png
+          python3 -c 'import json; d=json.load(open("results.json")); [print({k:v for k,v in p.items() if k not in ("movements","staff_results")}) for p in d["pages"]]'
+          test "$(find samples -name '*.png' | wc -l)" -eq 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recognition-counts
+          path: results.json
+          if-no-files-found: warn

@@ -2,7 +2,7 @@ name: Build ScoreBraille
 on:
   push:
     branches: [main]
-    paths: ["VERSION", "web/**", "desktop/**", "android/**", "scripts/**", "tests/**"]
+    paths: ["VERSION", "web/**", "desktop/**", "android/**", "scripts/pack.py", "scripts/convert.py", "tests/**"]
   workflow_dispatch:
   pull_request:
 

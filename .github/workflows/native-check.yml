@@ -1,0 +1,76 @@
+name: Check published native apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/native-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the published Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/checks/download.py ScoreBraille-win-x64.zip
+      - name: Start the published app and exercise its WebView2 conversion
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtime = 'Microsoft\EdgeWebView\Application\*\msedgewebview2.exe'
+          if (!(Test-Path -Path (Join-Path ${env:ProgramFiles(x86)} $runtime)) -and
+              !(Test-Path -Path (Join-Path $env:LOCALAPPDATA $runtime))) {
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer -TimeoutSec 60
+            $signature = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+              throw 'WebView2 installer signature check failed.'
+            }
+            $setup = Start-Process -FilePath $installer -ArgumentList '/silent','/install' -WindowStyle Hidden -PassThru
+            if (!$setup.WaitForExit(120000)) { throw 'WebView2 setup timed out.' }
+          }
+          $app = Join-Path $env:RUNNER_TEMP 'ScoreBraille-release'
+          Expand-Archive -LiteralPath 'ScoreBraille-win-x64.zip' -DestinationPath $app
+          $exe = Join-Path $app 'ScoreBraille.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -WorkingDirectory $app -WindowStyle Hidden -PassThru
+          if (!$process.WaitForExit(60000)) { throw 'Native startup timed out.' }
+          if ($process.ExitCode -ne 0) {
+            $log = Join-Path $app 'smoke-error.txt'
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Encoding UTF8 }
+            throw "Windows smoke test failed ($($process.ExitCode))."
+          }
+          Write-Host 'Windows WebView2 loaded the bundled page and converted a test note.'
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the published Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/checks/download.py ScoreBraille-debug.apk
+      - name: Enable KVM for the runner
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Install the APK and inspect its accessibility tree
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-boot-timeout: 200
+          disable-animations: true
+          script: python3 .github/checks/android_ui.py
