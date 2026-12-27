@@ -1,0 +1,157 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const {convert, inspect, unicodeFromBrf} = require('../web/braille.js');
+
+// Small synthetic symbols and intervals exercise the notation rules. No
+// external score, XML parser, network request, or test framework is needed.
+const measure = (content, n = 1) => '<measure number="' + n + '">' + content + '</measure>';
+const doc = bars => '<score-partwise><part id="P1">' + bars + '</part></score-partwise>';
+const score = (...bars) => doc(bars.map((notes, i) => measure(notes, i + 1)).join(''));
+const attrs = items => '<attributes>' + items + '</attributes>';
+const key = n => '<key><fifths>' + n + '</fifths></key>';
+const time = (beats, type) => '<time><beats>' + beats + '</beats><beat-type>' + type + '</beat-type></time>';
+const note = (name, type = 'quarter', extra = '', delta = '') => {
+  const pitch = name ? '<pitch><step>' + name[0] + '</step>' +
+    (delta !== '' ? '<alter>' + delta + '</alter>' : '') +
+    '<octave>' + name[1] + '</octave></pitch>' : '<rest/>';
+  return '<note>' + pitch + (type ? '<type>' + type + '</type>' : '') + extra + '</note>';
+};
+const brf = (...bars) => convert(score(...bars)).brf;
+const c = note('C4');
+
+test('CommonJS and browser builds expose the same offline functions', () => {
+  const env = {self: {}};
+  vm.runInNewContext(readFileSync(require.resolve('../web/braille.js'), 'utf8'), env);
+  assert.equal(env.self.BrailleMusic.convert(score(c)).unicode, '⠐⠹⠣⠅');
+  assert.equal(env.self.BrailleMusic.inspect(score(c))[0].staves, 1);
+});
+
+test('BRF six-dot ASCII is bijective and blank cells and newlines are distinct', () => {
+  const alphabet = Array.from({length:64}, (_, i) => String.fromCharCode(32 + i)).join('');
+  const mapped = unicodeFromBrf(alphabet);
+  assert.match(mapped, /^[\u2800-\u283f]{64}$/);
+  assert.equal(new Set(mapped).size, 64);
+  assert.equal(unicodeFromBrf(' #D4\r\n%"?'), '⠀⠼⠙⠲\n⠩⠐⠹');
+  assert.throws(() => unicodeFromBrf('非 BRF'));
+});
+
+test('NIM Table 1A note and rest signs, each as an isolated symbol', () => {
+  const rows = ['YZ&=(!)M', 'NOPQRSTU', '?:$]\\[WV', 'DEFGHIJX'];
+  const types = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th', '128th'];
+  for (const [i, type] of types.entries()) {
+    for (const [j, pitch] of [...'CDEFGAB', null].entries()) {
+      const value = (i >= 4 ? ',<1' : '') + (pitch ? '"' : '') + rows[i % 4][j];
+      assert.equal(brf(note(pitch && pitch + '4', type)), value + '<K');
+    }
+  }
+});
+
+test('octave marks follow diatonic distance including jumps across C', () => {
+  assert.equal(brf(note('B4') + note('C5')), '"W?<K');
+  assert.equal(brf(note('B4') + note('E5')), '"W.$<K');
+  assert.equal(brf(c + note('G4')), '"?\\<K');
+  assert.equal(brf(c + note('A4')), '"?"[<K');
+  assert.equal(brf(note('A0') + note('C8')), '@@[,,?<K');
+});
+
+test('signature, dots, ties, inferred duration and whole-bar rest', () => {
+  const input = attrs('<divisions>8</divisions>' + key(-4) + time(3, 4)) +
+    note('C4', '', '<duration>24</duration><tie type="start"/>');
+  const xml = score(input, '<note><rest measure="yes"/><duration>24</duration></note>');
+  const out = convert(xml);
+  assert.equal(out.brf, '#D<#C4\r\n"N\'@C M<K');
+  assert.equal(out.unicode, '⠼⠙⠣⠼⠉⠲\n⠐⠝⠄⠈⠉⠀⠍⠣⠅');
+  assert.equal(out.measures, 2);
+  assert.deepEqual(out.warnings, []);
+  assert.equal(brf(note(null, 'eighth', '<dot/><dot/>')), "X''<K");
+  assert.equal(brf(attrs(time(12, 8)) + note('C4', 'half')), '#AB8\r\n"N<K');
+});
+
+test('whole-bar rest groups preserve the source count and stop at a time change', () => {
+  const m = '<note><rest measure="yes"/></note>';
+  const out = convert(score(attrs(time(3, 4)) + m, m, m, attrs(time(2, 4)) + m, m, m, m));
+  assert.equal(out.brf, '#C4\r\nMMM\r\n#B4\r\n#DM<K');
+  assert.equal(out.measures, 7);
+  assert.equal(brf(m, m), 'MM<K');
+  assert.equal(brf(m, m + '<barline><bar-style>light-light</bar-style></barline>', m), "MM<K' M<K");
+});
+
+test('accidentals tracked according to key, octave, measure, and cautionary signs', () => {
+  const fSharp = note('F4', 'quarter', '', 1);
+  const natural = note('F4');
+  assert.equal(brf(attrs(key(1)) + fSharp + natural + natural + fSharp, fSharp),
+    '%\r\n"]*]]%] ]<K');
+  assert.equal(brf(fSharp + fSharp, fSharp), '%"]] %]<K');
+  assert.equal(brf(note('A5', 'half', '<accidental>flat-flat</accidental>', -2)), '<<.S<K');
+  assert.equal(brf(note('C4', 'quarter', '<accidental>natural</accidental>')), '*"?<K');
+  assert.equal(brf(attrs(key(1)) + c, attrs(key(0)) + c), '%\r\n"?\r\n*\r\n"?<K');
+});
+
+test('NIM chord intervals descend on upper staff and ascend on bass staff', () => {
+  const triad = c + note('E4', 'quarter', '<chord/>') + note('G4', 'quarter', '<chord/>');
+  assert.equal(brf(triad), '"\\+9<K');
+  assert.equal(brf(attrs('<clef><sign>F</sign></clef>') + triad), '"?+9<K');
+  assert.equal(brf(c + note('E5', 'quarter', '<chord/>')), '.$"+<K');
+  assert.equal(brf(c + note('C4', 'quarter', '<chord/>')), '"?"-<K');
+});
+
+test('in-accords keep simultaneous voices separate and reset next octave', () => {
+  const upper = note('E5', 'whole', '<voice>1</voice>');
+  const lower = note('C4', 'whole', '<voice>2</voice>');
+  const backup = '<backup><duration>4</duration></backup>';
+  assert.equal(brf(lower + backup + upper, c), '.&<>"Y "?<K');
+  const out = convert(score(upper + backup + note('C4', 'half', '<voice>2</voice>')));
+  assert.ok(out.warnings.some(w => w.includes('时值不齐')));
+});
+
+test('basic triplets, slurs, staccato, dynamics and bar repeats', () => {
+  const triplet = '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
+  assert.equal(brf(note('D4', 'eighth', triplet).repeat(3)), '2"EEE<K');
+  const slur = type => note('C4', 'quarter', '<notations><slur type="' + type + '"/></notations>');
+  assert.equal(brf(slur('start') + c + slur('stop')), '"?C?C?<K');
+  assert.equal(brf(slur('start') + c.repeat(3) + slur('stop')), ';B"?????^2<K');
+  const dynamics = '<direction><direction-type><dynamics><mf/></dynamics></direction-type></direction>';
+  const staccato = note('D4', 'quarter', '<notations><articulations><staccato/></articulations></notations>');
+  assert.equal(brf(c + dynamics + staccato), '"?>MF\'8":<K');
+  const repeat = dir => '<barline><repeat direction="' + dir + '"/></barline>';
+  assert.equal(brf(repeat('forward') + c + repeat('backward')), '<7"?<2');
+});
+
+test('part and staff selection handles namespaces, CDATA, escaped names and a DTD URL without fetching it', () => {
+  const xml = '\ufeff<?xml version="1.0"?><!DOCTYPE score-partwise SYSTEM "https://example.invalid/test.dtd">' +
+    '<m:score-partwise xmlns:m="urn:musicxml"><part-list><!--comment-->' +
+    '<score-part id="P1"><part-name>Voice &amp; Co. &#x266F;</part-name></score-part>' +
+    '<score-part id="P2"><part-name><![CDATA[琴 <下>]]></part-name></score-part></part-list>' +
+    '<part id="P1">' + measure(c) + '</part><part id="P2">' +
+    measure(attrs('<staves>2</staves>') + c + note('A2', 'whole', '<staff>2</staff>')) +
+    '</part></m:score-partwise>';
+  assert.deepEqual(inspect(xml), [{name:'Voice & Co. ♯', staves:1}, {name:'琴 <下>', staves:2}]);
+  assert.equal(convert(xml, {part:1, staff:2}).brf, '^!<K');
+  assert.throws(() => convert(xml, {part:0, staff:2}));
+  assert.throws(() => convert(xml, {part:2}));
+});
+
+test('wrapping resets the octave mark and splits long measures only between complete notes', () => {
+  const page = convert(score(c.repeat(4), c.repeat(4)), {width:8});
+  assert.equal(page.brf, '"????\r\n"????<K');
+  const long = convert(score(c.repeat(15)), {width:8});
+  assert.equal(long.brf, '"??????"\r\n"??????"\r\n"???<K');
+  for (const line of long.unicode.split('\n')) assert.ok(line.length <= 8);
+  const fast = convert(score(note('D4', '16th').repeat(16)), {width:12});
+  for (const line of fast.brf.split('\r\n')) assert.ok(line.startsWith(',<1"Z'));
+});
+
+test('unsupported elements trigger warnings and unusable or unsafe inputs fail closed', () => {
+  const xml = score(c + note('C4', 'quarter', '<grace/>') + '<note><unpitched/><type>eighth</type></note>');
+  assert.equal(convert(xml).warnings.length, 2);
+  for (const bad of ['', 'PK...', '<score-timewise/>', '<score-partwise/>', score(''),
+    '<!DOCTYPE score-partwise [<!ENTITY x "data">]>' + score(c),
+    score(c).replace('C</step>', '&unresolved;</step>'),
+    score(c).replace('</note>', '</bad>'), '<x>'.repeat(100), score(c) + score(c)]) {
+    assert.throws(() => convert(bad));
+  }
+  assert.throws(() => convert(score(c), {width:0}));
+});

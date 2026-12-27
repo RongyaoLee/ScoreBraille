@@ -1,0 +1,582 @@
+/**
+ * Offline transcription of a selected MusicXML part and staff.
+ * NIM = New International Manual of Braille Music Notation (WBU).
+ * https://www.rnib.org.uk/documents/497/New_International_Manual.pdf
+ * MusicXML semantics: https://www.w3.org/2021/06/musicxml40/
+ *
+ * This is a reading draft, not a proofread embosser edition.
+ * The core never executes XML, resolves a DTD, or makes network requests.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BrailleMusic = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // North American six-dot Braille ASCII indexed by Unicode's dot bitmask.
+  const BRF = " A1B'K2L@CIF/MSP\"E3H9O6R^DJG>NTQ,*5<-U8V.%[$+X!&;:4\\0Z7(_?W]#Y)=";
+  const STEPS = 'CDEFGAB';
+  const VALUES = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th', '128th'];
+  // Rows of NIM Table 1A. Last column is a rest.
+  const CELLS = ['YZ&=(!)M', 'NOPQRSTU', '?:$]\\[WV', 'DEFGHIJX'];
+  const OCTAVES = ['@@', '@', '^', '_', '"', '.', ';', ',', ',,', ',,,'];
+  const ACCIDENTALS = ['<<', '<', '*', '%', '%%'];
+  const ALTER = new Map([
+    ['flat-flat', -2], ['double-flat', -2], ['flat', -1], ['natural-flat', -1],
+    ['natural', 0], ['sharp', 1], ['natural-sharp', 1], ['sharp-sharp', 2], ['double-sharp', 2]
+  ]);
+  const ARTICULATION = new Map([
+    ['staccato', '8'], ['staccatissimo', ',8'], ['detached-legato', '"8'],
+    ['tenuto', '_8'], ['accent', '.8'], ['strong-accent', ';8']
+  ]);
+
+  function unicodeFromBrf(input) {
+    return input.replace(/\r\n?/g, '\n').replace(/[^\n]/g, ch => {
+      const mask = BRF.indexOf(ch);
+      if (mask < 0) throw Error('遇到不支持的 BRF 字符。');
+      return String.fromCharCode(0x2800 + mask);
+    });
+  }
+
+  // Only built-in XML entities and numeric character references are recognized.
+  const xmlEntities = {amp: '&', apos: "'", quot: '"', lt: '<', gt: '>'};
+  function unescapeXML(text) {
+    return text.replace(/&(?:(amp|apos|quot|lt|gt)|#(\d{1,7})|#x([0-9a-fA-F]{1,6}));|&/g,
+      (_, name, dec, hex) => {
+        if (name) return xmlEntities[name];
+        const num = dec ? Number(dec) : parseInt(hex, 16);
+        if (!(num > 0 && num <= 0x10ffff) || (num >= 0xd800 && num <= 0xdfff))
+          throw Error('MusicXML 含有无效或自定义实体。');
+        return String.fromCodePoint(num);
+      });
+  }
+
+  // A bounded subset reader shared by browsers, WebView and Node. No eval,
+  // no XML/HTML injection, no entity expansion. Ignore standard DOCTYPE links.
+  function parse(xml) {
+    if (typeof xml !== 'string' || !xml.trim()) throw Error('请先导入 MusicXML。');
+    if (xml.length > 12 * 1024 * 1024) throw Error('乐谱过大，请分段导出 MusicXML。');
+    if (xml.startsWith('PK')) throw Error('请先把 MXL 解压或导出为未压缩的 MusicXML。');
+    const doc = {children: [], text: ''}, stack = [doc];
+    const tag = /<(\/?)([A-Za-z_][\w.:-]*)/y;
+    const attr = /\s+([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
+    const end = /\s*(\/?)>/y;
+    const syntax = () => { throw Error('MusicXML 结构不完整或标签不匹配，请检查文件。'); };
+    let pos = 0, count = 0;
+    while (pos < xml.length) {
+      const parent = stack[stack.length - 1];
+      if (xml[pos] !== '<') {
+        let next = xml.indexOf('<', pos);
+        if (next === -1) next = xml.length;
+        const s = xml.slice(pos, next);
+        if (s.trim()) {
+          if (parent === doc) syntax();
+          parent.text += unescapeXML(s);
+        }
+        pos = next;
+        continue;
+      }
+      const cdata = xml.startsWith('<![CDATA[', pos);
+      const delimiter = cdata ? ']]>' : xml.startsWith('<!--', pos) ? '-->' : xml.startsWith('<?', pos) ? '?>' : '';
+      if (delimiter) {
+        const start = pos + (cdata ? 9 : delimiter === '-->' ? 4 : 2);
+        const close = xml.indexOf(delimiter, start);
+        if (close < 0 || (cdata && parent === doc)) syntax();
+        if (cdata) parent.text += xml.slice(start, close);
+        pos = close + delimiter.length;
+        continue;
+      }
+      if (xml.startsWith('<!DOCTYPE', pos)) {
+        const close = xml.indexOf('>', pos);
+        if (close < 0 || parent !== doc || doc.children.length ||
+            /[<\[]/.test(xml.slice(pos + 9, close))) throw Error('不支持带内部实体声明的 MusicXML。');
+        pos = close + 1;
+        continue;
+      }
+      tag.lastIndex = pos;
+      const m = tag.exec(xml);
+      if (!m) syntax();
+      pos = tag.lastIndex;
+      if (m[1]) {
+        end.lastIndex = pos;
+        const close = end.exec(xml);
+        if (!close || close[1] || parent.fullName !== m[2]) syntax();
+        stack.pop();
+        pos = end.lastIndex;
+        continue;
+      }
+      if (++count > 300000 || stack.length > 96) throw Error('MusicXML 结构过大或嵌套过深。');
+      const node = {fullName: m[2], name: m[2].split(':').pop(), attrs: Object.create(null), children: [], text: ''};
+      parent.children.push(node);
+      attr.lastIndex = pos;
+      let a;
+      while ((a = attr.exec(xml))) {
+        if (a[1] in node.attrs) syntax();
+        node.attrs[a[1]] = unescapeXML(a[2] !== undefined ? a[2] : a[3]);
+        pos = attr.lastIndex;
+      }
+      end.lastIndex = pos;
+      const close = end.exec(xml);
+      if (!close) syntax();
+      pos = end.lastIndex;
+      if (!close[1]) stack.push(node);
+    }
+    if (stack.length !== 1 || doc.children.length !== 1) syntax();
+    const score = doc.children[0];
+    if (score.name !== 'score-partwise') throw Error('请导出按声部组织的 MusicXML（score-partwise）。');
+    return score;
+  }
+
+  const children = (node, name) => node ? node.children.filter(n => n.name === name) : [];
+  const child = (node, name) => node && node.children.find(n => n.name === name);
+  const get = (node, name) => ((child(node, name) || {}).text || '').trim();
+  const onStaff = (node, staff) => Number(get(node, 'staff') || 1) === staff;
+  const ownStaff = (node, staff) => !node.attrs.number || Number(node.attrs.number) === staff;
+
+  function readScore(xml) {
+    const root = parse(xml);
+    const names = new Map(children(child(root, 'part-list'), 'score-part')
+      .map(n => [n.attrs.id, get(n, 'part-name')]));
+    const nodes = children(root, 'part');
+    if (!nodes.length) throw Error('MusicXML 中没有声部。');
+    const parts = nodes.map((part, i) => {
+      let staves = 1;
+      for (const m of children(part, 'measure')) {
+        for (const n of m.children) {
+          if (n.name !== 'note' && n.name !== 'attributes') continue;
+          const count = Number(get(n, n.name === 'note' ? 'staff' : 'staves') || 1);
+          if (!Number.isInteger(count) || count < 1 || count > 128) throw Error('谱表编号无效或超出范围。');
+          staves = Math.max(staves, count);
+        }
+      }
+      return {name: names.get(part.attrs.id) || ('声部 ' + (i + 1)), staves};
+    });
+    return {nodes, parts};
+  }
+
+  const upper = n => '#' + String(n).replace(/\d/g, ch => 'JABCDEFGHI'[Number(ch)]);
+  const counted = (n, sign) => n < 4 ? sign.repeat(n) : upper(n) + sign;
+
+  // NIM §3. Ignore repeated layout attributes on new print systems.
+  function attributes(node, state, staff, warn) {
+    const divisions = Number(get(node, 'divisions'));
+    if (divisions > 0 && isFinite(divisions)) state.divisions = divisions;
+    let result = '';
+    for (const item of node.children) {
+      if (!ownStaff(item, staff)) continue;
+      if (item.name === 'clef' && state.ascending === undefined) {
+        const sign = get(item, 'sign');
+        state.ascending = sign === 'F' || (sign === 'C' && Number(get(item, 'line')) >= 4);
+      }
+      if (item.name === 'key') {
+        const f = Number(get(item, 'fifths'));
+        if (!child(item, 'fifths') || !Number.isInteger(f) || Math.abs(f) > 7) {
+          warn('非常规调号未转写，请核对临时升降号。');
+          continue;
+        }
+        if (f !== state.fifths) {
+          const cancel = Math.abs(Number(get(item, 'cancel')));
+          if (Number.isInteger(cancel) && cancel > 0 && cancel <= 7) result += counted(cancel, '*');
+          else if (!f) result += counted(Math.abs(state.fifths), '*');
+          result += counted(Math.abs(f), f > 0 ? '%' : '<');
+          state.fifths = f;
+        }
+      }
+      if (item.name === 'time') {
+        const b = get(item, 'beats'), d = get(item, 'beat-type');
+        if (!/^[1-9]\d{0,2}$/.test(b) || !/^[1-9]\d{0,2}$/.test(d) || children(item, 'beats').length !== 1) {
+          warn('复合或自由拍号未转写，请核对拍号。');
+          state.meter = 0;
+          state.time = '';
+          continue;
+        }
+        const symbol = item.attrs.symbol;
+        const signature = symbol === 'common' ? '.C' : symbol === 'cut' ? '_C'
+          : upper(b) + (symbol === 'single-number' ? '' : d);
+        if (signature !== state.time) result += signature;
+        state.time = signature;
+        state.meter = Number(b) * 4 / Number(d);
+      }
+      if (item.name === 'transpose') warn('移调乐器按记谱音高转写。');
+      if (item.name === 'measure-style') warn('省略记谱或多小节记号请与原谱核对。');
+    }
+    return result;
+  }
+
+  function readPitch(node, voice, state, warn) {
+    const p = child(node, 'pitch'), step = get(p, 'step'), octave = Number(get(p, 'octave'));
+    const index = STEPS.indexOf(step);
+    if (!/^[A-G]$/.test(step) || !/^[0-9]$/.test(get(p, 'octave'))) {
+      warn('缺少有效音高，已跳过该音。');
+      return null;
+    }
+    const position = octave * 7 + index;
+    const marked = get(node, 'accidental');
+    const delta = get(p, 'alter');
+    const alter = delta ? Number(delta) : (ALTER.get(marked) || 0);
+    const order = state.fifths > 0 ? 'FCGDAEB' : 'BEADGCF';
+    const key = order.slice(0, Math.abs(state.fifths)).includes(step) ? Math.sign(state.fifths) : 0;
+    const previous = voice.alters.has(position) ? voice.alters.get(position) : key;
+    let accidental = '';
+    if (!Number.isInteger(alter) || Math.abs(alter) > 2 || (marked && !ALTER.has(marked))) {
+      warn('微分音或特殊变音记号无法可靠表达，请核对音高。');
+    } else {
+      if (marked && ALTER.get(marked) !== alter) warn('临时记号和音高冲突，按音高数值转写。');
+      if (marked || alter !== previous) {
+        accidental = (marked.startsWith('natural-') ? '*' : '') + ACCIDENTALS[alter + 2];
+      }
+      voice.alters.set(position, alter);
+    }
+    const ties = children(node, 'tie').concat(children(child(node, 'notations'), 'tied'));
+    const tie = ties.some(t => t.attrs.type === 'start' || t.attrs.type === 'continue');
+    return {index, position, octave, accidental, tie};
+  }
+
+  function readValue(node, state, warn) {
+    const rest = child(node, 'rest'), type = get(node, 'type');
+    const duration = Number(get(node, 'duration')) / state.divisions;
+    const modification = child(node, 'time-modification');
+    const actual = Number(get(modification, 'actual-notes'));
+    const normal = Number(get(modification, 'normal-notes'));
+    const ratio = actual > 0 && normal > 0 ? normal / actual : 1;
+    const full = rest && (rest.attrs.measure === 'yes' ||
+      (rest.attrs.measure !== 'no' && !type && state.meter > 0 && Math.abs(duration - state.meter) < 1e-6));
+    if (full) return {value: 0, dots: 0, beats: state.meter || duration || 4, full: true};
+    let value = VALUES.indexOf(type), dots = children(node, 'dot').length;
+    if (dots > 4) { warn('超过四个附点，已截为四个。'); dots = 4; }
+    const beats = (v, d) => (4 / Math.pow(2, v)) * (2 - 1 / Math.pow(2, d)) * ratio;
+    if (value < 0 && duration > 0) {
+      for (let d = dots; d <= 4 && value < 0; d++) {
+        value = VALUES.findIndex((_, v) => Math.abs(beats(v, d) - duration) < 1e-6);
+        if (value >= 0) dots = d;
+      }
+    }
+    if (value < 0) { warn('音符时值缺失或超出全音符至 128 分音符范围，已跳过。'); return null; }
+    const n = beats(value, dots);
+    if (duration && Math.abs(n - duration) > 1e-4) warn('音符类型与时长不一致，优先采用谱面类型。');
+    return {value, dots, beats: n, actual, modification};
+  }
+
+  function readBarline(node, bar, warn) {
+    const repeat = child(node, 'repeat'), ending = child(node, 'ending');
+    const style = get(node, 'bar-style');
+    if (repeat) {
+      if (repeat.attrs.direction === 'forward') bar.start += '<7';
+      else if (repeat.attrs.direction === 'backward') bar.end = '<2';
+      if (repeat.attrs.times && repeat.attrs.times !== '2') warn('特殊反复次数未标出。');
+    } else if (style === 'light-light' || style === 'light-heavy') bar.end = "<K'";
+    else if (style === 'dotted' || style === 'dashed') bar.end = 'K';
+    if (ending && ending.attrs.type === 'start') {
+      if (/^\d{1,3}$/.test(ending.attrs.number)) bar.ending = '#' + ending.attrs.number;
+      else warn('复杂反复房号未标出。');
+    }
+    if (child(node, 'segno') || child(node, 'coda')) warn('跳转与尾声标记未转写。');
+  }
+
+  function notation(node, event, voice, warn) {
+    const marks = child(node, 'notations');
+    if (child(node, 'lyric')) warn('歌词未转写，仅输出音乐符号。');
+    if (marks) {
+      for (const item of marks.children) {
+        if (item.name === 'articulations') {
+          for (const art of item.children) {
+            if (ARTICULATION.has(art.name)) event.before += ARTICULATION.get(art.name);
+            else warn('部分奏法记号未转写。');
+          }
+        } else if (item.name === 'slur') event.slurs.push(item.attrs);
+        else if (item.name === 'fermata') event.after = '<L';
+        else if (!['tied', 'tuplet'].includes(item.name))
+          warn('指法、装饰音或其他附加记号未完整转写。');
+      }
+    }
+    if (event.modification) {
+      const tuples = children(marks, 'tuplet');
+      const count = event.actual;
+      if (!Number.isInteger(count) || count < 2 || count > 99 || tuples.length > 2) {
+        warn('复杂连音组未转写。');
+      } else {
+        const start = tuples.some(t => t.attrs.type === 'start');
+        if (start || !voice.group) {
+          event.group = count === 3 ? '2' : '_' + count + "'";
+          voice.group = count;
+        }
+        voice.group--;
+        if (tuples.some(t => t.attrs.type === 'stop')) voice.group = 0;
+      }
+    } else voice.group = 0;
+  }
+
+  function readBar(measure, state, staff, index, warn) {
+    const bar = {signature: '', start: '', end: '', ending: '', voices: []};
+    const voices = new Map();
+    let dynamic = '';
+    for (const node of measure.children) {
+      if (node.name === 'attributes') {
+        const signature = attributes(node, state, staff, warn);
+        if (voices.size && signature) warn('小节中途的拍号或调号变化已移至小节开头。');
+        bar.signature += signature;
+        continue;
+      }
+      if (node.name === 'barline') { readBarline(node, bar, warn); continue; }
+      if (node.name === 'forward' && onStaff(node, staff)) warn('存在未记谱的空拍，需校对各声部节奏。');
+      if (node.name === 'harmony' || node.name === 'figured-bass') warn('和弦文字或数字低音标记未转写。');
+      if (node.name === 'direction' && onStaff(node, staff)) {
+        for (const t of children(node, 'direction-type')) {
+          for (const d of t.children) {
+            if (d.name !== 'dynamics' || Number(get(node, 'offset'))) {
+              warn('速度、文字、踏板或其他演奏指示未完整转写。');
+              continue;
+            }
+            for (const mark of d.children) {
+              if (/^(?:p{1,6}|f{1,6}|mp|mf|sf|sfp|sfpp|fp|rf|rfz|sfz|sffz|fz)$/.test(mark.name))
+                dynamic += '>' + mark.name.toUpperCase();
+              else warn('部分力度记号未转写。');
+            }
+          }
+        }
+      }
+      if (node.name !== 'note' || !onStaff(node, staff)) continue;
+      if (child(node, 'grace')) { warn('倚音暂未转写。'); continue; }
+      if (child(node, 'unpitched')) { warn('无固定音高的打击乐音符已跳过。'); continue; }
+      if (child(node, 'cue')) warn('提示音已按普通音符转写。');
+      const id = get(node, 'voice') || '1';
+      if (!voices.has(id)) voices.set(id, {id, events: [], alters: new Map(), beats: 0, group: 0});
+      const voice = voices.get(id);
+      const rest = child(node, 'rest');
+      const value = readValue(node, state, warn);
+      if (!value) continue;
+      const pitch = rest ? null : readPitch(node, voice, state, warn);
+      if (!rest && !pitch) continue;
+      if (child(node, 'chord')) {
+        const head = voice.events[voice.events.length - 1];
+        if (head && head.pitches.length && pitch) {
+          if (value.value !== head.value || value.dots !== head.dots)
+            warn('不等时值和弦按首音时值处理。');
+          head.pitches.push(pitch);
+          if (child(node, 'notations') && child(node, 'notations').children.some(n => n.name !== 'tied'))
+            warn('和弦附属音的表情及连线请人工核对。');
+          continue;
+        }
+        warn('和弦缺少首音，已按单音处理。');
+      }
+      const event = Object.assign(value, {
+        pitches: pitch ? [pitch] : [], dynamic, slurs: [], before: '', after: '', group: '', slur: ''
+      });
+      dynamic = '';
+      notation(node, event, voice, warn);
+      voice.events.push(event);
+      voice.beats += value.beats;
+    }
+    if (dynamic) warn('小节末尾的力度标记未附到音符。');
+    const ascending = state.ascending === undefined ? staff > 1 : state.ascending;
+    const order = ascending ? 1 : -1;
+    for (const voice of voices.values()) {
+      if (!voice.events.length) continue;
+      let sum = 0, count = 0;
+      for (const e of voice.events) {
+        e.pitches.sort((a, b) => order * (a.position - b.position));
+        if (e.pitches.length) { sum += e.pitches[0].position; count++; }
+      }
+      voice.height = count ? sum / count : 0;
+      bar.voices.push(voice);
+    }
+    if (bar.voices.length > 1) {
+      bar.voices.sort((a, b) => order * (a.height - b.height));
+      if (bar.voices.some(v => Math.abs(v.beats - bar.voices[0].beats) > 1e-4))
+        warn('不同声部时值不齐，已用整小节并行记法，请校对空拍和起始位置。');
+    }
+    if (state.meter && measure.attrs.implicit !== 'yes' && bar.voices.some(v =>
+      Math.abs(v.beats - state.meter) > 1e-4 && (index > 0 || v.beats > state.meter)))
+      warn('有小节总时值与拍号不一致，请检查漏音或弱起。');
+    return bar;
+  }
+
+  // NIM §§6-2/3. Resolve slurs only within the same voice and staff.
+  function markSlurs(bars, warn) {
+    const streams = new Map();
+    for (const bar of bars) for (const v of bar.voices) {
+      if (!streams.has(v.id)) streams.set(v.id, {notes: [], open: new Map()});
+      const {notes, open} = streams.get(v.id);
+      for (const e of v.events) {
+        if (!e.pitches.length) continue;
+        const i = notes.push(e) - 1;
+        for (const s of e.slurs) {
+          const id = s.number || '1';
+          if (s.type === 'start') open.set(id, i);
+          if (s.type === 'stop') {
+            const first = open.get(id);
+            if (first === undefined || first === i) { warn('未能匹配的连奏线已略过。'); continue; }
+            if (i - first < 4) {
+              for (let n = first; n < i; n++) notes[n].slur += 'C';
+            } else {
+              notes[first].before = ';B' + notes[first].before;
+              e.slur += '^2';
+            }
+            open.delete(id);
+          }
+        }
+      }
+    }
+    for (const v of streams.values()) if (v.open.size) warn('未能匹配的连奏线已略过。');
+  }
+
+  // NIM §§1-10, 5-1 to 5-7 and 6-13 to 6-16.
+  function octaveRequired(previous, pitch) {
+    if (!previous) return true;
+    const distance = Math.abs(previous.position - pitch.position);
+    return distance >= 5 || (distance >= 3 && previous.octave !== pitch.octave);
+  }
+  function eventCells(event, previous, change) {
+    const pitches = event.pitches, head = pitches[0];
+    const chordTie = pitches.length > 1 && pitches.every(n => n.tie);
+    let cells = change + event.group + event.before;
+    if (head) {
+      cells += head.accidental;
+      if (octaveRequired(previous, head)) cells += OCTAVES[head.octave];
+    }
+    cells += CELLS[event.value % 4][head ? head.index : 7] + "'".repeat(event.dots);
+    cells += event.slur;
+    if (head && head.tie && !chordTie) cells += '@C';
+    for (let j = 1; j < pitches.length; j++) {
+      const next = pitches[j];
+      const delta = Math.abs(next.position - head.position);
+      const gap = Math.abs(next.position - pitches[j - 1].position);
+      cells += next.accidental;
+      if (!gap || (j === 1 ? gap > 7 : gap >= 7)) cells += OCTAVES[next.octave];
+      cells += '-/+#903'[delta % 7];
+      if (next.tie && !chordTie) cells += '@C';
+    }
+    return cells + (chordTie ? '.C' : '') + event.after;
+  }
+
+  const dotAfter = (prefix, next) => prefix && (BRF.indexOf(next[0]) & 7) ? prefix + "'" : prefix;
+
+  // NIM §1-7: consecutive full bars of silence use MM, MMM, then #DM,
+  // #EM, ... . Do not combine through a repeat, key change, dynamic or rest
+  // with a fermata. Keep the source measure count for the caller.
+  function combineRests(bars) {
+    const groups = [];
+    for (const bar of bars) {
+      const events = bar.voices.length === 1 && bar.voices[0].events;
+      const e = events && events.length === 1 && events[0];
+      if (!e || !e.full || e.dynamic || e.before || e.after || bar.start || bar.ending) {
+        groups.push(bar);
+        continue;
+      }
+      const prev = groups[groups.length - 1];
+      if (prev && prev.restCount && !prev.end && !bar.signature) {
+        prev.restCount++;
+        prev.end = bar.end;
+      } else groups.push(Object.assign({restCount: 1}, bar));
+    }
+    return groups;
+  }
+
+  // Keep pitch context until an actual line break is chosen. Each indivisible
+  // token is one rest, note or chord, including its signs.
+  function tokensForBar(bar) {
+    if (bar.restCount > 1) {
+      const s = counted(bar.restCount, 'M');
+      return [{render: () => ({s, pitch: null})}];
+    }
+    const tokens = [];
+    for (const voice of bar.voices) {
+      let small = false;
+      for (let i = 0; i < voice.events.length; i++) {
+        const e = voice.events[i];
+        const isSmall = e.value >= 4;
+        const change = small === isSmall ? '' : isSmall ? ',<1' : '^<1';
+        small = isSmall;
+        const initial = !tokens.length;
+        const reset = !i && (!initial || bar.signature || bar.start || bar.ending || bar.voices.length > 1);
+        tokens.push({
+          render(prev, newLine) {
+            if (reset || e.dynamic) prev = null;
+            let s = eventCells(e, prev, newLine && isSmall ? ',<1' : change);
+            s = dotAfter(e.dynamic, s) + s;
+            if (initial) s = bar.start + dotAfter(bar.ending, s) + s;
+            else if (!i) s = '<>' + s;
+            return {s, pitch: e.pitches[0] || prev};
+          }
+        });
+      }
+    }
+    return tokens;
+  }
+
+  function layout(bars, width, warn) {
+    const lines = [];
+    let line = '', pitch = null;
+    const flush = () => { if (line) lines.push(line); line = ''; pitch = null; };
+    for (let k = 0; k < bars.length; k++) {
+      const bar = bars[k];
+      if (bar.signature) {
+        flush();
+        if (bar.signature.length > width) warn('调号和拍号组合超过行宽，请调大每行方数。');
+        lines.push(bar.signature);
+      }
+      const tokens = tokensForBar(bar);
+      if (!tokens.length) {
+        warn('所选谱表有小节缺少可转写内容，已跳过，请与原谱核对。');
+        pitch = null;
+        continue;
+      }
+      const suffix = bar.end;
+      if (line) {
+        // Try adding the complete measure before choosing an earlier break.
+        let probe = line + ' ', p = pitch;
+        for (const token of tokens) {
+          const part = token.render(p);
+          probe += part.s;
+          p = part.pitch;
+          if (probe.length + suffix.length > width) break;
+        }
+        if (probe.length + suffix.length <= width) {
+          line = probe + suffix;
+          pitch = p;
+          if (suffix || bar.voices.length > 1) pitch = null;
+          continue;
+        }
+        flush();
+      }
+      for (let j = 0; j < tokens.length; j++) {
+        const tail = j === tokens.length - 1 ? suffix : '"';
+        let part = tokens[j].render(pitch);
+        if (line && line.length + part.s.length + tail.length > width) {
+          line += '"'; // dot 5, unfinished measure, NIM §14-8
+          flush();
+          part = tokens[j].render(null, true);
+        }
+        if (part.s.length + tail.length > width) warn('个别符号组合超过行宽，为保持完整未拆分。');
+        line += part.s;
+        pitch = part.pitch;
+      }
+      line += suffix;
+      if (suffix || bar.voices.length > 1) pitch = null;
+    }
+    flush();
+    return lines.join('\r\n');
+  }
+
+  function convert(xml, options) {
+    const {part = 0, staff = 1, width = 32} = options || {};
+    const {nodes, parts} = readScore(xml);
+    const index = Number(part), selected = Number(staff);
+    if (!Number.isInteger(index) || !nodes[index]) throw Error('请选择有效声部。');
+    if (!Number.isInteger(selected) || selected < 1 || selected > parts[index].staves)
+      throw Error('请选择有效谱表。');
+    if (!Number.isInteger(Number(width)) || width < 8 || width > 200) throw Error('每行方数应为 8 至 200 的整数。');
+    const state = {divisions: 1, fifths: 0, time: '', meter: 0};
+    const warnings = new Set();
+    const warn = msg => warnings.add(msg);
+    const bars = children(nodes[index], 'measure').map((m, i) => readBar(m, state, selected, i, warn));
+    const last = bars.slice().reverse().find(b => b.voices.length);
+    if (!last) throw Error('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
+    if (last.end !== '<2') last.end = '<K';
+    markSlurs(bars, warn);
+    const brf = layout(combineRests(bars), Number(width), warn);
+    return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings), parts, measures: bars.length};
+  }
+
+  return Object.freeze({convert, inspect: xml => readScore(xml).parts, unicodeFromBrf});
+});

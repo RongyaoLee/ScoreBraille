@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">谱点 · ScoreBraille</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#4937B9</item>
+        <item name="android:windowBackground">#FAFAFF</item>
+        <item name="android:statusBarColor">#FAFAFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

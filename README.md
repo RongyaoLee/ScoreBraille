@@ -1,2 +1,56 @@
-# ScoreBraille
-谱点 · 从五线谱图片和 MusicXML 转写音乐盲文，支持逐音校对、Unicode 和 BRF 导出。Offline sheet music recognition and music braille for Android, Windows and the web.
+# 谱点 · ScoreBraille
+
+把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。打开后第一个按钮就是**盲人模式**。
+
+Offline music braille for Android, Windows and the web. Read music by note, bar or braille cell. Export Unicode braille, BRF and MusicXML.
+
+[下载试用版](https://github.com/RongyaoLee/ScoreBraille/releases) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
+
+## 先试两小节
+
+打开应用会先绘制一段原创练习，再识别这张图。正确结果是 2 小节、7 个音符。打开“盲人模式”，选择“跳至听读”，按“下一小节”会定位到 B4 四分音符。展开“逐方读点”可核对每一方的行列和凸点。无需先上传自己的乐谱。
+
+| 平台 | 使用方法 |
+| --- | --- |
+| Android | 下载 [ScoreBraille-debug.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.1.0/ScoreBraille-debug.apk)。建议更新系统 WebView 并安装离线中文语音。临时签名，仅供试用。 |
+| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.1.0/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
+| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.1.0/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
+| 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
+
+## 适用范围
+
+- **图片识谱**。内置轻量 OMR 对灰度图进行局部二值化、倾斜校正、五线定位和符头匹配。适合清晰、谱线近乎水平的单声部印刷谱。选高音或低音谱号和拍号，点击重新识别。自动识别全音符、二分和四分音符，默认无升降号。拍号、调号、符尾、休止符、装饰音与和弦不可靠，请逐音校对或改用已核对的 MusicXML。
+- **校对**。从图片识别后可以修改音高、升降、时值和小节，手动补音、休止或删除误识别结果。支持撤销，校对后可导出 MusicXML。原图始终保持原样。
+- **MusicXML**。直接读取 UTF-8 score-partwise XML 和 MXL，可选择声部与谱表。浏览器解压 MXL 需要支持 deflate-raw 的 DecompressionStream。Android 旧版 WebView 推荐导入未压缩文件。
+- **音乐盲文**。根据音高、八度、时值、拍号、调号、休止等信息转写。支持部分和弦、整小节复调和连线。输出 Unicode 与北美六点 BRF，行宽可选。尚未覆盖复杂跨谱表对位、歌词和所有演奏法，输出不能直接作为出版或考试定稿。
+- **无障碍**。盲人模式把听读放到最前，支持跳转链接、键盘、状态播报、逐音和逐小节定位、逐方读点、导出中文音名。大字、高对比度、离线中文朗读均可选。尚需真实读屏用户和盲文校对员试用。
+
+应用只记录显示模式，乐谱和反馈不会由应用自动上传。关闭页面前请导出。点击外部链接会离开应用，GitHub Issues 中的内容公开可见。欢迎通过[需求交流指引](docs/community.md)参与。
+
+## 开发与验证
+
+使用 Node.js 22 及 Python 3.9+，网页核心无 npm 依赖。进入仓库根目录执行以下命令。
+
+```sh
+node --test tests/*.test.cjs
+python scripts/pack.py
+python -m http.server 8080 --bind 127.0.0.1 --directory web
+```
+
+本地访问 http://127.0.0.1:8080/ 。[Android 构建与签名](android/README.md)和 [Windows 构建说明](desktop/README.md)列出了原生依赖。主分支的应用变更会触发 GitHub Actions，测试和两端打包均通过后按 VERSION 创建新试用版，不覆盖已发布的同名版本。
+
+### 命令行与复杂扫描件
+
+```sh
+python scripts/convert.py score.mxl --list-parts
+python scripts/convert.py score.mxl --part 1 --staff 1 --width 32 -o out
+python scripts/convert.py scan.pdf --audiveris /path/to/audiveris -o out
+```
+
+声部和谱表均从 1 开始。命令行可以调用独立安装的 [Audiveris](https://github.com/Audiveris/audiveris) 识别 PDF 和图片。按其[命令行文档](https://audiveris.github.io/audiveris/_pages/guides/advanced/cli/)导出 MusicXML 后再转写。对于复杂谱，建议先在 Audiveris 中人工校对。APK 和网页没有打包 Audiveris，也不直接导入 PDF。
+
+## 参考与许可证
+
+音乐盲文规则参考世界盲人联盟的 [New International Manual of Braille Music Notation](https://www.rnib.org.uk/documents/497/New_International_Manual.pdf)，乐谱容器参考 [W3C MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/)。本项目为独立实现，尚未经过专业机构认证。
+
+项目源码采用 [MIT 许可证](LICENSE)。Windows 安装包中 WebView2 SDK 组件按随附的 Microsoft 许可分发。可选外部程序 Audiveris 按其自身许可单独安装。

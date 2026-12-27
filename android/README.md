@@ -1,0 +1,38 @@
+# 谱点 Android 版
+
+应用将仓库中的 `web/` 直接打包到 APK。支持 Android 6.0（API 23）及以上，建议使用更新过的 Android 系统 WebView。部分旧版 WebView 可能不支持压缩乐谱或新版网页功能，遇到这种情况可先将 MXL 转为未压缩的 MusicXML。
+
+## 在手机上使用
+
+1. 首次启动后试用示例。点“盲人模式”，用 TalkBack 左右滑动，双击选择。可以跳到逐音听读、盲文或校对区域。
+2. 点“导入乐谱”，在系统文件选择器中选一张谱图或一个 MusicXML、MXL 文件。拍摄前请把纸张铺平，让谱线尽量水平。
+3. 用“上一音”“下一音”检查音高与时值，再听本小节。若听不到朗读，请在系统文字转语音设置里启用中文离线语音并检查媒体音量。未安装离线语音也可用读屏软件阅读文字与点号。
+4. 导出盲文、BRF 或 MusicXML 时，选择保存位置并确认。用文件管理器核对文件名和后缀。应用退出后当前编辑可能丢失，建议先导出。
+
+应用未声明联网、相机或存储权限。系统文件选择器只向应用提供选定的文件。选择云盘可能触发相应文件服务同步。朗读会调用手机所选语音引擎中已安装、标为无需网络的中文语音。点击 GitHub 链接可复制地址到其他浏览器。
+
+## 构建
+
+使用 JDK 17、Python 3.9 或更高版本和 Android SDK 命令行工具。设置 `ANDROID_HOME`，将 JDK 和 `sdkmanager` 放入 PATH，在仓库根目录运行以下命令。Windows 可将 `python3` 改为 `python`。
+
+```sh
+sdkmanager "platforms;android-35" "build-tools;35.0.0"
+python3 android/build.py
+```
+
+脚本使用 AAPT2、javac、D8、zipalign 和 apksigner。生成后会核对签名、ZIP 对齐和每个网页文件的内容。输出为 `.build/android/ScoreBraille-debug.apk`。安装了 adb 时，可用 `adb install -r .build/android/ScoreBraille-debug.apk` 在已授权的测试机上安装。
+
+### 签名和更新
+
+默认构建使用 `.build/android/debug.p12` 中的本地测试密钥。不同的 CI 运行会生成不同密钥，可能需要先导出资料，再卸载旧版才能安装新版。请勿提交密钥或发布整个构建目录。
+
+正式分发时，在安全的构建环境中设置 `SB_KEYSTORE`（密钥库路径）、`SB_KEY_ALIAS`、`SB_STORE_PASS` 和 `SB_KEY_PASS`。递增清单中的 `versionCode`、更新 `versionName`，运行 `python3 android/build.py --release`。输出为 `.build/android/ScoreBraille-release.apk`。保管好签名密钥以便后续覆盖更新。
+
+## 真机验收清单
+
+- 在飞行模式下冷启动，查看示例和盲文。关闭、重开，确认无白屏。
+- 在导入窗口取消一次，再分别导入图片、XML 和 MXL。尝试错误文件并确认能继续操作。
+- 开启 TalkBack 和大字模式，检查焦点顺序、逐音听读、停止、切换小节和点号朗读。切到后台应停止朗读。
+- 旋转屏幕，检查内容是否保留。Android 15 及以上额外检查状态栏、刘海、软键盘和底部手势区。
+- 分别导出 UTF-8 盲文、BRF 和 MusicXML。重新导入导出的 MusicXML，核对音符，检查 BRF 换行及扩展名。
+- 点击 GitHub 反馈地址，确认弹出复制窗口，应用内不会打开远程网页。

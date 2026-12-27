@@ -35,10 +35,11 @@ jobs:
           java-version: 17
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
       - run: python3 android/build.py
+      - run: cp .build/android/ScoreBraille-debug.apk ScoreBraille-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: .build/android/ScoreBraille-debug.apk
+          path: ScoreBraille-debug.apk
           if-no-files-found: error
   windows:
     needs: check

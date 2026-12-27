@@ -1,0 +1,402 @@
+/*
+ * Offline OMR for isolated, unflagged notes on a single melodic staff.
+ * No network, DOM, model weights or native dependencies are required.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.StaffOMR = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const lengths = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25 };
+  const names = 'CDEFGAB';
+  const round = Math.round;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function settings(options) {
+    const o = options || {};
+    const beats = Number(o.beats == null ? 4 : o.beats);
+    const beatType = Number(o.beatType == null ? 4 : o.beatType);
+    const clef = o.clef || 'G';
+    if (!Number.isInteger(beats) || beats < 1 || beats > 64 || ![1, 2, 4, 8, 16].includes(beatType)) {
+      throw new Error('请检查拍号。');
+    }
+    if (clef !== 'G' && clef !== 'F') throw new Error('仅支持高音谱号和低音谱号。');
+    return { beats, beatType, clef, capacity: beats * 4 / beatType };
+  }
+
+  // Alpha-composite over white. A moving mean compensates for slow changes
+  // in illumination across a page without allocating a full integral image.
+  function binarize(image) {
+    const { width: w, height: h, data } = image || {};
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 48 || h < 32 ||
+        !data || data.length !== w * h * 4) throw new Error('请提供清晰的五线谱图片。');
+    if (w * h > 12000000 || w > 10000 || h > 10000) {
+      throw new Error('图片尺寸过大，请裁剪到单行或几行五线谱后重试。');
+    }
+    const grey = new Uint8Array(w * h);
+    const ink = new Uint8Array(w * h);
+    for (let p = 0, i = 0; i < grey.length; p += 4, i++) {
+      const lum = (77 * data[p] + 150 * data[p + 1] + 29 * data[p + 2]) >> 8;
+      grey[i] = 255 - (255 - lum) * data[p + 3] / 255;
+    }
+    const r = clamp(round(w / 36), 14, 85);
+    const columns = new Uint32Array(w);
+    for (let i = 0; i < Math.min(r, h) * w; i++) columns[i % w] += grey[i];
+    for (let y = 0; y < h; y++) {
+      const rows = Math.min(h - 1, y + r) - Math.max(0, y - r) + 1;
+      for (let x = 0; x < w; x++) {
+        if (y + r < h) columns[x] += grey[(y + r) * w + x];
+        if (y > r) columns[x] -= grey[(y - r - 1) * w + x];
+      }
+      let sum = 0;
+      for (let x = 0; x < Math.min(r, w); x++) sum += columns[x];
+      for (let x = 0, i = y * w; x < w; x++, i++) {
+        if (x + r < w) sum += columns[x + r];
+        if (x > r) sum -= columns[x - r - 1];
+        const area = rows * (Math.min(w - 1, x + r) - Math.max(0, x - r) + 1);
+        ink[i] = grey[i] < 60 || grey[i] * area < 0.87 * sum ? 1 : 0;
+      }
+    }
+    return ink;
+  }
+
+  // Find the shear with the sharpest horizontal projections. Only sampled
+  // columns are needed for estimation. Keep the inverse mapping for overlays.
+  function straighten(ink, w, h) {
+    const stride = Math.max(1, Math.ceil(w / 144));
+    const samples = [];
+    for (let x = 0; x < w; x += stride) {
+      const ys = [];
+      for (let i = x; i < ink.length; i += w) if (ink[i]) ys.push((i - x) / w);
+      samples.push({ x, ys });
+    }
+    const hist = new Uint16Array(h);
+    let best = 0, slope = 0;
+    const limit = Math.min(195, Math.ceil(0.055 * w));
+    const increment = Math.max(1, round(w / 2100));
+    function evaluate(d) {
+      hist.fill(0);
+      for (const sample of samples) {
+        const dy = round((sample.x - w / 2) * d / w);
+        for (let k = 0; k < sample.ys.length; k++) {
+          const y = sample.ys[k] - dy;
+          if (y >= 0 && y < h) hist[y]++;
+        }
+      }
+      let score = 0;
+      for (const n of hist) if (n > samples.length * 0.18) score += n * n * n;
+      if (score > best) { best = score; slope = d / w; }
+    }
+    evaluate(0);
+    for (let d = increment; d <= limit; d += increment) { evaluate(d); evaluate(-d); }
+    if (increment > 1) {
+      const d = round(slope * w);
+      for (let i = 1; i < increment; i++) { evaluate(d + i); evaluate(d - i); }
+    }
+    if (!slope) return { ink, slope };
+    const flat = new Uint8Array(w * h);
+    const offsets = Int16Array.from({ length: w }, (_, x) => round((x - w / 2) * slope));
+    for (let y = 0; y < h; y++) {
+      const shift = round((y - h / 2) * slope);
+      for (let x = 0; x < w; x++) {
+        const ox = x - shift, oy = y + offsets[x];
+        if (ox >= 0 && ox < w && oy >= 0 && oy < h) flat[y * w + x] = ink[oy * w + ox];
+      }
+    }
+    return { ink: flat, slope };
+  }
+
+  function findStaves(ink, w, h) {
+    const peaks = [];
+    for (let y = 0; y < h; y++) {
+      let n = 0;
+      for (let i = y * w; i < (y + 1) * w; i++) n += ink[i];
+      if (n < w * 0.24) continue;
+      let p = peaks[peaks.length - 1];
+      if (!p || p.end < y - 1) {
+        p = { start: y, end: y, sum: 0, moment: 0, strength: 0 };
+        peaks.push(p);
+      }
+      p.end = y;
+      p.sum += n;
+      p.moment += n * y;
+      p.y = p.moment / p.sum;
+      p.strength = Math.max(n, p.strength);
+    }
+    // Fit five almost equidistant peaks, tolerating extra rows from text.
+    const candidates = [];
+    for (let a = 0; a + 4 < peaks.length; a++) {
+      // Don't synthesize a staff by skipping across whole intervening systems.
+      for (let b = a + 4; b < peaks.length && b <= a + 8; b++) {
+        const g = (peaks[b].y - peaks[a].y) / 4;
+        if (g > Math.min(w / 7, 180)) break;
+        if (g < 4.8) continue;
+        let k = a + 1, score = -0.35 * (b - a - 4);
+        const rows = [peaks[a]];
+        for (let j = 1; j <= 3 && k < b; j++) {
+          const target = peaks[a].y + j * g;
+          while (k + 1 < b && Math.abs(peaks[k + 1].y - target) < Math.abs(peaks[k].y - target)) k++;
+          const residual = Math.abs(peaks[k].y - target);
+          if (residual > Math.max(1.1, 0.13 * g)) break;
+          score -= residual / g;
+          rows.push(peaks[k++]);
+        }
+        if (rows.length !== 4) continue;
+        rows.push(peaks[b]);
+        if (rows.some(r => r.end - r.start + 1 > Math.max(2, 0.36 * g))) continue;
+        for (const r of rows) score += r.strength / w;
+        candidates.push({ g, rows, score });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score || a.g - b.g);
+    const staves = [];
+    for (const staff of candidates) {
+      const { g, rows } = staff;
+      if (staves.some(s => rows[0].y <= s.rows[4].y && rows[4].y >= s.rows[0].y)) continue;
+      // A common horizontal extent rejects chance alignments of text rows.
+      let x1 = w, x2 = -1, run = 0;
+      const minRun = Math.ceil(g);
+      for (let x = 0; x < w; x++) {
+        let n = 0;
+        for (const r of rows) {
+          for (let y = r.start; y <= r.end; y++) {
+            if (ink[y * w + x]) { n++; break; }
+          }
+        }
+        run = n >= 3 ? run + 1 : 0;
+        if (run >= minRun) { x1 = Math.min(x1, x - run + 1); x2 = x; }
+      }
+      if (x2 - x1 >= Math.max(g * 7, 0.21 * w)) staves.push({ g, rows, x1, x2 });
+    }
+    return staves.sort((a, b) => a.rows[0].y - b.rows[0].y);
+  }
+
+  function barlines(ink, w, staff) {
+    const { rows, x1, x2, g } = staff;
+    const top = Math.ceil(rows[0].y), bottom = Math.floor(rows[4].y);
+    const bars = [];
+    for (let x = x1; x <= x2; x++) {
+      let hits = 0;
+      for (let i = top * w + x; i <= bottom * w + x; i += w) hits += ink[i];
+      if (hits < (bottom - top + 1) * 0.93) continue;
+      if (!bars.length || x - bars[bars.length - 1] >= g * 0.55) bars.push(x);
+    }
+    return bars;
+  }
+
+  // Match the rim, interior and clear space around an oval separately. Omit
+  // staff-line pixels and possible ledger lines from all three measurements.
+  function masks(staff, y, w, whole) {
+    const { g, rows } = staff;
+    const rim = [], center = [], outside = [];
+    const stride = Math.max(1, Math.floor(g / 14));
+    const xMax = Math.ceil((whole ? 1.08 : 0.96) * g);
+    const yMax = Math.ceil(g * 0.86);
+    const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
+    for (let py = round(y) - yMax; py <= round(y) + yMax; py += stride) {
+      if (rows.some(r => py >= r.start && py <= r.end)) continue;
+      const nearest = round((py - rows[0].y) / g);
+      if ((nearest < 0 || nearest > 4) && Math.abs(py - rows[0].y - nearest * g) <= thickness / 2) continue;
+      for (let dx = -xMax; dx <= xMax; dx += stride) {
+        const a = dx / g, b = (py - y) / g;
+        const u = whole ? a : 0.936 * a - 0.352 * b;
+        const v = whole ? b : 0.352 * a + 0.936 * b;
+        const outer = (u / (whole ? 0.78 : 0.585)) ** 2 + (v / 0.46) ** 2;
+        const inner = whole ? (u / 0.32) ** 2 + (v / 0.36) ** 2
+          : (u / 0.39) ** 2 + (v / 0.215) ** 2;
+        const index = py * w + dx;
+        if (inner < 0.8) center.push(index);
+        if (inner >= 1.25 && outer < 0.97) rim.push(index);
+        if (outer > 1.64 && (whole || a * b >= 0 || Math.abs(a) < 0.37 || Math.abs(a) > 0.76)) {
+          outside.push(index);
+        }
+      }
+    }
+    return { rim, center, outside };
+  }
+
+  function density(ink, indices, x) {
+    let n = 0;
+    for (let i = 0; i < indices.length; i++) n += ink[indices[i] + x] || 0;
+    return n / Math.max(1, indices.length);
+  }
+
+  // The center column of a single note is clear beyond the head. The extra
+  // ink here often belongs to two stacked time-signature digits or a clef.
+  function verticalClutter(ink, w, x, y, staff) {
+    const { g, rows } = staff;
+    const radius = Math.floor(0.22 * g);
+    for (const sign of [-1, 1]) {
+      let hits = 0, count = 0;
+      for (let dy = Math.ceil(0.68 * g); dy < 1.7 * g; dy++) {
+        const py = round(y + sign * dy);
+        if (rows.some(r => r.start <= py && py <= r.end)) continue;
+        for (let i = -radius; i <= radius; i++) hits += ink[py * w + x + i] || 0;
+        count += 2 * radius + 1;
+      }
+      if (hits > count * 0.25) return true;
+    }
+    return false;
+  }
+
+  // Test for a narrow stem adjoining either the upper right or lower left.
+  function stemColumns(ink, w, h, y, g, x1, x2, sign) {
+    const stems = new Uint8Array(w);
+    const near = round(y + sign * 0.33 * g), far = round(y + sign * 2.03 * g);
+    if (far < 0 || far >= h) return stems;
+    for (let x = x1; x <= x2; x++) {
+      let missing = 0;
+      for (let py = near; py !== far; py += sign) {
+        if (!ink[py * w + x] && ++missing > 0.20 * g) break;
+      }
+      if (missing <= 0.20 * g) stems[x] = 1;
+    }
+    return stems;
+  }
+
+  function scanStaff(ink, w, h, s, clef) {
+    const { g, rows, x1, x2 } = s;
+    const found = [], bars = barlines(ink, w, s);
+    // A treble clef crosses all five lines and extends beyond both ends.
+    // Its curled foot can otherwise look like a C4 with an upward stem.
+    // Do not mask the left edge unconditionally: some scans omit the clef.
+    let first = Math.max(Math.ceil(g * 1.1), round(x1 + 0.68 * g));
+    const left = Math.max(0, round(x1 + 0.3*g));
+    const right = Math.min(w - 1, round(x1 + 3.4*g));
+    function covered(y1,y2) {
+      let hits=0;
+      for (let y=Math.max(0,round(y1));y<=Math.min(h-1,round(y2));y++) {
+        for(let x=left;x<=right;x++) if (ink[y*w+x]) { hits++; break; }
+      }
+      return hits / (y2-y1+1);
+    }
+    if (covered(rows[0].y-1.2*g,rows[0].y-0.25*g)>0.72 &&
+        covered(rows[4].y+0.25*g,rows[4].y+1.2*g)>0.72 &&
+        covered(rows[0].y,rows[4].y)>0.88) first=Math.max(first,right);
+    const last = Math.min(w - Math.ceil(g * 1.1) - 1, round(x2 - 0.68 * g));
+    for (let pitch = -6; pitch <= 14; pitch++) {
+      const y = rows[4].y - pitch * g / 2;
+      if (y < 0.85 * g || y >= h - 0.85 * g) continue;
+      const up = stemColumns(ink, w, h, y, g, x1, x2, -1);
+      const down = stemColumns(ink, w, h, y, g, x1, x2, 1);
+      const normal = masks(s, y, w, false);
+      const wide = masks(s, y, w, true);
+      for (let x = first; x <= last; x += Math.max(1, Math.floor(g / 12))) {
+        let stem = false;
+        for (let r = Math.floor(0.4 * g); r <= Math.ceil(0.73 * g); r++) {
+          if (up[x + r] || down[x - r]) { stem = true; break; }
+        }
+        const mask = stem ? normal : wide;
+        const rim = density(ink, mask.rim, x);
+        if (rim < (stem ? 0.47 : 0.49)) continue;
+        const center = density(ink, mask.center, x);
+        if (!stem && (center > 0.44 || !mask.center.length)) continue;
+        const outside = density(ink, mask.outside, x);
+        if (outside > (stem ? 0.20 : 0.12)) continue;
+        const solid = stem && (center >= 0.54 || !mask.center.length);
+        if (solid && rim < 0.63) continue;
+        const score = 0.5 * rim + 0.2 * (solid ? center : 1 - center) + 0.3 * (1 - outside);
+        if (score < (solid ? 0.74 : 0.67) || verticalClutter(ink, w, x, y, s)) continue;
+        const type = solid ? 'quarter' : stem ? 'half' : 'whole';
+        const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
+        found.push({ x, y, step: names[index % 7], octave: Math.floor(index / 7),
+          type, duration: lengths[type], score });
+      }
+    }
+    // One melody only. Non-maximum suppression also merges nearby scans of
+    // the same head, including scans on neighboring staff positions.
+    found.sort((a, b) => b.score - a.score);
+    const notes = [];
+    for (const n of found) {
+      if (!notes.some(p => Math.abs(p.x - n.x) < g * 1.16)) notes.push(n);
+    }
+    notes.sort((a, b) => a.x - b.x);
+    return { notes, bars: bars.filter(x => !notes.some(n => Math.abs(n.x - x) < g * 0.9)) };
+  }
+
+  function toMusicXML(notes, options) {
+    const { beats, beatType, clef, capacity } = settings(options);
+    if (!Array.isArray(notes) || notes.length === 0) throw new Error('没有可转换的音符。');
+    const groups = [];
+    let previous, total = 0;
+    for (const n of notes) {
+      if (!n || typeof n.type !== 'string' || !Object.prototype.hasOwnProperty.call(lengths, n.type) ||
+          (!n.rest && (typeof n.step !== 'string' || !/^[A-G]$/.test(n.step) ||
+            !Number.isInteger(n.octave) || n.octave < 0 || n.octave > 9 ||
+            (n.alter != null && ![-1, 0, 1].includes(n.alter))))) throw new Error('请检查音高和音符时值。');
+      if (!groups.length || (n.measure != null ? n.measure !== previous : total >= capacity)) {
+        groups.push([]);
+        total = 0;
+      }
+      groups[groups.length - 1].push(n);
+      total += lengths[n.type];
+      previous = n.measure;
+    }
+    const attrs = '<attributes><divisions>4</divisions><key><fifths>0</fifths></key>' +
+      '<time><beats>' + beats + '</beats><beat-type>' + beatType + '</beat-type></time>' +
+      '<clef><sign>' + clef + '</sign><line>' + (clef === 'G' ? 2 : 4) + '</line></clef></attributes>';
+    function writeMeasure(group, i) {
+      const alters = new Map();
+      const xml = group.map(n => {
+        let body = '<rest/>', accidental = '';
+        if (!n.rest) {
+          const key = n.step + n.octave;
+          const alter = n.alter || 0;
+          body = '<pitch><step>' + n.step + '</step>' + (alter ? '<alter>' + alter + '</alter>' : '') +
+            '<octave>' + n.octave + '</octave></pitch>';
+          if (alter !== (alters.get(key) || 0) || (alter === 0 && n.accidental === 'natural')) {
+            accidental = '<accidental>' + ['flat', 'natural', 'sharp'][alter + 1] + '</accidental>';
+          }
+          alters.set(key, alter);
+        }
+        return '<note>' + body + '<duration>' + (4 * lengths[n.type]) + '</duration>' +
+          '<type>' + n.type + '</type>' + accidental + '</note>';
+      }).join('\n');
+      return '<measure number="' + (i + 1) + '">' + (i ? '' : attrs) + '\n' + xml + '\n</measure>';
+    }
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0">\n' +
+      '<part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list>\n' +
+      '<part id="P1">\n' + groups.map(writeMeasure).join('\n') + '\n</part>\n</score-partwise>';
+  }
+
+  function recognize(image, options) {
+    const opts = settings(options);
+    const bitmap = binarize(image);
+    const { width: w, height: h } = image;
+    const { ink, slope } = straighten(bitmap, w, h);
+    const rows = findStaves(ink, w, h);
+    if (!rows.length) throw new Error('没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。');
+    const warnings = [
+      '图片识别仅适合单声部的全、二分和四分音符。谱号与拍号采用手动设置，按无升降号处理。请逐音核对。',
+      '休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。'
+    ];
+    const notes = [], staves = [], totals = [];
+    for (const [staff, s] of rows.entries()) {
+      const lines = s.rows.map(r => r.y);
+      const dx = (lines[2] - h / 2) * slope;
+      staves.push({ x1: round(s.x1 - dx), x2: round(s.x2 - dx), lines, gap: s.g, slope });
+      const result = scanStaff(ink, w, h, s, opts.clef);
+      if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
+      let previous = null;
+      for (const n of result.notes) {
+        if (!previous || result.bars.some(x => x > previous.x && x < n.x) ||
+            totals[totals.length - 1] >= opts.capacity) totals.push(0);
+        totals[totals.length - 1] += n.duration;
+        const { step, octave, type, duration } = n;
+        notes.push({ x: round(n.x - (n.y - h / 2) * slope), y: round(n.y + (n.x - w / 2) * slope),
+          step, octave, type, duration, staff, measure: totals.length });
+        previous = n;
+      }
+    }
+    if (!notes.length) throw new Error('找到谱线，但未识别出清晰的音符。请尝试放大裁剪或导入 MusicXML。');
+    if (rows.length > 1) warnings.push('各行按同一旋律从上到下依次读取。请勿将钢琴双谱表当作单旋律。');
+    if (rows.some(s => s.g < 9)) warnings.push('谱线间距较小，空心符头容易误识别，请检查时值。');
+    const unmatched = totals.flatMap((n, i) => n !== opts.capacity ? [i + 1] : []);
+    if (unmatched.length) warnings.push('第 ' + unmatched.slice(0, 12).join('、') +
+      (unmatched.length > 12 ? ' 等' : '') + ' 小节的时值与拍号不符，请核对分节、弱起或漏识别的音符。');
+    return { xml: toMusicXML(notes, opts), warnings, notes, staves };
+  }
+
+  return { recognize, toMusicXML };
+});
