@@ -1,4 +1,6 @@
 .build/
+.signing/
+*.dpapi
 work/
 outputs/
 node_modules/

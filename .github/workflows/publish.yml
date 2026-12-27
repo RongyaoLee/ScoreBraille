@@ -1,0 +1,32 @@
+name: Release signed packages
+on:
+  push:
+    branches: [main]
+    paths: [".github/release.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-scorebraille
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - name: Verify source, APK, certificate and desktop packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/checks/publish.py

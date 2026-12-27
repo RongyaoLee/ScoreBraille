@@ -41,9 +41,17 @@ python3 android/build.py
 
 ### 签名和更新
 
-默认构建使用 `.build/android/debug.p12` 中的本地测试密钥。不同的 CI 运行会生成不同密钥，可能需要先导出资料，再卸载旧版才能安装新版。请勿提交密钥或发布整个构建目录。
+从 v0.3.2 起，GitHub 正式版使用固定发布签名。请先导出并确认文件已保存，再卸载 v0.3.1 及以前的测试 APK，安装 `ScoreBraille-release.apk`。以后同签名且版本号递增的正式版可直接更新。默认本地调试构建仍使用 `.build/android/debug.p12`，与正式版签名不同。
 
-正式分发时，在安全的构建环境中设置 `SB_KEYSTORE`（密钥库路径）、`SB_KEY_ALIAS`、`SB_STORE_PASS` 和 `SB_KEY_PASS`。递增清单中的 `versionCode`、更新 `versionName`，运行 `python3 android/build.py --release`。输出为 `.build/android/ScoreBraille-release.apk`。保管好签名密钥以便后续覆盖更新。
+Release APKs from v0.3.2 use a persistent certificate. Export your work, check the saved files, then uninstall older debug builds before installing the release. Do not uninstall for routine updates with the same signing certificate.
+
+### 维护者离线签名
+
+1. 递增 Android 清单版本，更新 VERSION 和发布说明，等待主分支构建完成。下载并核对该次构建的 android-unsigned 和 offline-signing-library 产物及日志中的 SHA-256。仅使用来自 Google Maven 的已验证 apksig 库。
+2. 在原签名 Windows 用户下运行 `./android/sign-windows.ps1 -Apk PATH/ScoreBraille-unsigned.apk -ApkSig PATH/apksig.jar`。私钥和 DPAPI 文件只保存在本机。请提前规划加密的离线恢复备份，DPAPI 与 Windows 用户环境绑定。已有签名时不要重新初始化，切勿上传密钥、密码或整个构建目录。
+3. 确认输出证书与 `android/release-cert.sha256` 相符。将已签名的公开 APK 作为二进制 Git blob 上传至本仓库。更新 `.github/release.json` 中的标签、成功构建编号、对应源码提交、APK blob SHA 和 APK 的 SHA-256。合入 main 后，发布流程会比对签名前后的文件、证书及各平台网页资源，生成校验清单并发布到对应源码提交。
+
+若要独立分发自己的版本，可在安全的构建环境中设置 `SB_KEYSTORE`（密钥库路径）、`SB_KEY_ALIAS`、`SB_STORE_PASS` 和 `SB_KEY_PASS`，运行 `python3 android/build.py --release`。输出为 `.build/android/ScoreBraille-release.apk`。保管好签名密钥以便后续覆盖更新。
 
 ### 连续朗读
 
