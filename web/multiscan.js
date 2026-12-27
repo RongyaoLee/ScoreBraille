@@ -489,13 +489,11 @@
     return regular;
   }
 
-  // A narrow, central slice tolerates faded margins and page curl. Require
-  // five separate ridges with clear gaps on multiple parts of the page.
-  // Empty (but confirmed) staves must keep a slot in the instrument order.
   // An old scan can bend locally. A single page-wide skew then misses a
   // whole run of staves. Search only unoccupied bands at the consensus gap.
   // Four of five real ridges must coincide in each supporting column and
   // there must be support on both halves, not just a cluster of text.
+  // Require the complete five-line pattern in at least four columns.
   function localRidges({data,width:w,height:h}, g, slots) {
     if (g<4.7 || slots.length<10 || slots.length>47) return;
     const side=round(.47*g), pad=Math.max(1,round(g*.15));
@@ -519,15 +517,16 @@
       if (slots.some(t=>Math.abs(t.mid-y)<5*g)) continue;
       let best=0, slope=0;
       for (let d=-Math.ceil(w*.016);d<=w*.016;d+=Math.max(1,round(.25*g))) {
-        let a=0,b=0;
+        let a=0,b=0,full=0;
         for (const {dx,ridge} of samples) {
           const m=y+round(d*dx);
           const count=ridge[m+offsets[0]]+ridge[m+offsets[1]]+ridge[m]+ridge[m+offsets[3]]+ridge[m+offsets[4]];
           if (count>=4 && !ridge[m-round(3*g)] && !ridge[m+round(3*g)]) {
+            if (count===5) full++;
             if (dx<0) a++; else b++;
           }
         }
-        if (a>=6 && b>=6 && a+b>best) { best=a+b; slope=d/w; }
+        if (full>=4 && a>=6 && b>=6 && a+b>best) { best=a+b; slope=d/w; }
       }
       if (best>=18) peaks.push({mid:y,gap:g,slope,weight:0,extra:true,confirmed:true,best});
     }
@@ -538,6 +537,9 @@
     }
   }
 
+  // A narrow, central slice tolerates faded margins and page curl. Require
+  // five separate ridges with clear gaps on multiple parts of the page.
+  // Empty (but confirmed) staves must keep a slot in the instrument order.
   function completeGrid(image, locations) {
     const {width:w,height:h}=image;
     if (w<360 || h<360 || w*h>6000000) return null;
