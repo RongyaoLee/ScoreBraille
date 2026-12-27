@@ -12,6 +12,10 @@
   else root.BrailleMusic = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  const locale = typeof module === 'object' && module.exports && typeof require === 'function'
+    ? require('./engine-i18n.js') : globalThis.EngineI18n;
+  const localize = locale ? locale.text : message => message;
+  const translatedError = message => new Error(localize(message));
 
   // North American six-dot Braille ASCII indexed by Unicode's dot bitmask.
   const BRF = " A1B'K2L@CIF/MSP\"E3H9O6R^DJG>NTQ,*5<-U8V.%[$+X!&;:4\\0Z7(_?W]#Y)=";
@@ -33,7 +37,7 @@
   function unicodeFromBrf(input) {
     return input.replace(/\r\n?/g, '\n').replace(/[^\n]/g, ch => {
       const mask = BRF.indexOf(ch);
-      if (mask < 0) throw Error('遇到不支持的 BRF 字符。');
+      if (mask < 0) throw translatedError('遇到不支持的 BRF 字符。');
       return String.fromCharCode(0x2800 + mask);
     });
   }
@@ -46,7 +50,7 @@
         if (name) return xmlEntities[name];
         const num = dec ? Number(dec) : parseInt(hex, 16);
         if (!(num > 0 && num <= 0x10ffff) || (num >= 0xd800 && num <= 0xdfff))
-          throw Error('MusicXML 含有无效或自定义实体。');
+          throw translatedError('MusicXML 含有无效或自定义实体。');
         return String.fromCodePoint(num);
       });
   }
@@ -54,14 +58,14 @@
   // A bounded subset reader shared by browsers, WebView and Node. No eval,
   // no XML/HTML injection, no entity expansion. Ignore standard DOCTYPE links.
   function parse(xml) {
-    if (typeof xml !== 'string' || !xml.trim()) throw Error('请先导入 MusicXML。');
-    if (xml.length > 12 * 1024 * 1024) throw Error('乐谱过大，请分段导出 MusicXML。');
-    if (xml.startsWith('PK')) throw Error('请先把 MXL 解压或导出为未压缩的 MusicXML。');
+    if (typeof xml !== 'string' || !xml.trim()) throw translatedError('请先导入 MusicXML。');
+    if (xml.length > 12 * 1024 * 1024) throw translatedError('乐谱过大，请分段导出 MusicXML。');
+    if (xml.startsWith('PK')) throw translatedError('请先把 MXL 解压或导出为未压缩的 MusicXML。');
     const doc = {children: [], text: ''}, stack = [doc];
     const tag = /<(\/?)([A-Za-z_][\w.:-]*)/y;
     const attr = /\s+([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
     const end = /\s*(\/?)>/y;
-    const syntax = () => { throw Error('MusicXML 结构不完整或标签不匹配，请检查文件。'); };
+    const syntax = () => { throw translatedError('MusicXML 结构不完整或标签不匹配，请检查文件。'); };
     let pos = 0, count = 0;
     while (pos < xml.length) {
       const parent = stack[stack.length - 1];
@@ -89,7 +93,7 @@
       if (xml.startsWith('<!DOCTYPE', pos)) {
         const close = xml.indexOf('>', pos);
         if (close < 0 || parent !== doc || doc.children.length ||
-            /[<\[]/.test(xml.slice(pos + 9, close))) throw Error('不支持带内部实体声明的 MusicXML。');
+            /[<\[]/.test(xml.slice(pos + 9, close))) throw translatedError('不支持带内部实体声明的 MusicXML。');
         pos = close + 1;
         continue;
       }
@@ -105,7 +109,7 @@
         pos = end.lastIndex;
         continue;
       }
-      if (++count > 300000 || stack.length > 96) throw Error('MusicXML 结构过大或嵌套过深。');
+      if (++count > 300000 || stack.length > 96) throw translatedError('MusicXML 结构过大或嵌套过深。');
       const node = {fullName: m[2], name: m[2].split(':').pop(), attrs: Object.create(null), children: [], text: ''};
       parent.children.push(node);
       attr.lastIndex = pos;
@@ -123,7 +127,7 @@
     }
     if (stack.length !== 1 || doc.children.length !== 1) syntax();
     const score = doc.children[0];
-    if (score.name !== 'score-partwise') throw Error('请导出按声部组织的 MusicXML（score-partwise）。');
+    if (score.name !== 'score-partwise') throw translatedError('请导出按声部组织的 MusicXML（score-partwise）。');
     return score;
   }
 
@@ -138,18 +142,18 @@
     const names = new Map(children(child(root, 'part-list'), 'score-part')
       .map(n => [n.attrs.id, get(n, 'part-name')]));
     const nodes = children(root, 'part');
-    if (!nodes.length) throw Error('MusicXML 中没有声部。');
+    if (!nodes.length) throw translatedError('MusicXML 中没有声部。');
     const parts = nodes.map((part, i) => {
       let staves = 1;
       for (const m of children(part, 'measure')) {
         for (const n of m.children) {
           if (n.name !== 'note' && n.name !== 'attributes') continue;
           const count = Number(get(n, n.name === 'note' ? 'staff' : 'staves') || 1);
-          if (!Number.isInteger(count) || count < 1 || count > 128) throw Error('谱表编号无效或超出范围。');
+          if (!Number.isInteger(count) || count < 1 || count > 128) throw translatedError('谱表编号无效或超出范围。');
           staves = Math.max(staves, count);
         }
       }
-      return {name: names.get(part.attrs.id) || ('声部 ' + (i + 1)), staves};
+      return {name: names.get(part.attrs.id) || localize('声部 ' + (i + 1)), staves};
     });
     return {nodes, parts};
   }
@@ -562,20 +566,20 @@
     const {part = 0, staff = 1, width = 32} = options || {};
     const {nodes, parts} = readScore(xml);
     const index = Number(part), selected = Number(staff);
-    if (!Number.isInteger(index) || !nodes[index]) throw Error('请选择有效声部。');
+    if (!Number.isInteger(index) || !nodes[index]) throw translatedError('请选择有效声部。');
     if (!Number.isInteger(selected) || selected < 1 || selected > parts[index].staves)
-      throw Error('请选择有效谱表。');
-    if (!Number.isInteger(Number(width)) || width < 8 || width > 200) throw Error('每行方数应为 8 至 200 的整数。');
+      throw translatedError('请选择有效谱表。');
+    if (!Number.isInteger(Number(width)) || width < 8 || width > 200) throw translatedError('每行方数应为 8 至 200 的整数。');
     const state = {divisions: 1, fifths: 0, time: '', meter: 0};
     const warnings = new Set();
     const warn = msg => warnings.add(msg);
     const bars = children(nodes[index], 'measure').map((m, i) => readBar(m, state, selected, i, warn));
     const last = bars.slice().reverse().find(b => b.voices.length);
-    if (!last) throw Error('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
+    if (!last) throw translatedError('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
     if (last.end !== '<2') last.end = '<K';
     markSlurs(bars, warn);
     const brf = layout(combineRests(bars), Number(width), warn);
-    return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings), parts, measures: bars.length};
+    return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings,localize), parts, measures: bars.length};
   }
 
   return Object.freeze({convert, inspect: xml => readScore(xml).parts, unicodeFromBrf});

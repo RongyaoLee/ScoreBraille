@@ -1,11 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { recognize, toMusicXML } = require('../web/omr.js');
+const { recognize, toMusicXML, durationOf } = require('../web/omr.js');
 
 // A small, dependency-free rasterizer. The fixtures are isolated notation
 // exercises drawn directly in pixels, independent of the recognition code.
-function page(g, systems, { rotate = 0, shaded = false, transparent = false } = {}) {
+function page(g, systems, { rotate = 0, shaded = false, transparent = false, beams = [], dots = [] } = {}) {
   const width = Math.round(51 * g), height = Math.round(15 * g * systems.length);
   const data = new Uint8ClampedArray(width * height * 4);
   const ink = new Uint8Array(width * height);
@@ -42,6 +42,23 @@ function page(g, systems, { rotate = 0, shaded = false, transparent = false } = 
       if (type !== 'whole') {
         const sx = x + dir * 0.54;
         paint(sx - 0.0625, Math.min(y - dir * 3.2, y), sx + 0.0625, Math.max(y - dir * 3.2, y));
+      }
+    }
+    for (const [x0, k0, x1, k1, sign, count] of beams) {
+      const left = x0 + sign * 0.54, right = x1 + sign * 0.54;
+      for (let j = 0; j < count; j++) {
+        const y = base - k0 / 2 - sign * (3.2 - j * 0.79);
+        const delta = (k0 - k1) / 2;
+        paint(left, y + Math.min(delta, 0) - 0.22, right, y + Math.max(delta, 0) + 0.22,
+          (a, b) => Math.abs(b - y - (a - left) * delta / (right - left)) < 0.22);
+      }
+    }
+    for (const [x, k, count] of dots) {
+      const cy = base - k / 2 - (k % 2 === 0 ? 0.5 : 0);
+      for (let j = 0; j < count; j++) {
+        const cx = x + 1.18 + j * 0.57;
+        paint(cx - 0.18, cy - 0.18, cx + 0.18, cy + 0.18, (a, b) =>
+          (a - cx) ** 2 + (b - cy) ** 2 < 0.18 ** 2);
       }
     }
   }
@@ -127,4 +144,72 @@ test('Encode edited notes, rests and local accidentals in MusicXML order', () =>
     '<accidental>sharp', '<accidental>natural', '<accidental>flat', '<accidental>natural'
   ]);
   assert.throws(() => toMusicXML([{ ...note, alter: 9 }]), /音高/);
+});
+test('Advanced mode recognizes connected eighths and sixteenths on sloped beams', () => {
+  const row = [[8, 0], [12, 1], [16, 2], [22, 7], [26, 6], [30, 4], [41, 4]];
+  const beams = [[8, 0, 12, 1, 1, 1], [12, 1, 16, 2, 1, 1],
+    [22, 7, 26, 6, -1, 2], [26, 6, 30, 4, -1, 2]];
+  for (const g of [12, 20, 29]) {
+    const image = page(g, [row], { beams });
+    const result = recognize(image, { advanced: true });
+    assert.deepEqual(result.notes.map(n => n.type),
+      ['eighth', 'eighth', 'eighth', '16th', '16th', '16th', 'quarter']);
+    assert.deepEqual(result.notes.map(n => n.beams), [['begin'], ['continue'], ['end'],
+      ['begin', 'begin'], ['continue', 'continue'], ['end', 'end'], []]);
+    assert.match(result.xml, /<beam number="2">continue<\/beam>/);
+    assert.ok(recognize(image).notes.every(n => !['eighth', '16th'].includes(n.type)));
+  }
+});
+test('Advanced mode reads single and double augmentation dots on lines and spaces', () => {
+  const row = [[9, 0], [16, 3], [24, 6, 'half'], [31, 4, 'half'], [44, 5]];
+  const dots = [[9, 0, 1], [16, 3, 2], [24, 6, 1]];
+  for (const g of [12, 20, 31]) {
+    const image = page(g, [row], { dots });
+    const result = recognize(image, { advanced: true });
+    assert.deepEqual(result.notes.map(n => n.dots), [1, 2, 1, 0, 0]);
+    assert.deepEqual(result.notes.map(n => n.duration), [1.5, 1.75, 3, 2, 1]);
+    assert.match(result.xml, /<duration>7<\/duration><type>quarter<\/type><dot\/><dot\/>/);
+    assert.ok(!recognize(image).xml.includes('<dot/>'));
+  }
+});
+test('Advanced mode keeps simultaneous notes together at a measure boundary', () => {
+  const row = [[8, 0], [16, 0, 'quarter', 1], [16, 2, 'quarter', 1], [16, 4, 'quarter', 1],
+    [26, 5, 'half', -1], [26, 7, 'half', -1]];
+  for (const g of [12, 20, 32]) {
+    const result = recognize(page(g, [row]), { advanced: true, beats: 2 });
+    assert.deepEqual(titles(result.notes), ['E4-quarter', 'E4-quarter', 'G4-quarter',
+      'B4-quarter', 'C5-half', 'E5-half']);
+    assert.deepEqual(result.notes.map(n => n.chord), [false, false, true, true, false, true]);
+    assert.deepEqual(result.notes.map(n => n.measure), [1, 1, 1, 1, 2, 2]);
+    assert.equal(result.xml.match(/<chord\/>/g).length, 3);
+    assert.ok(!result.warnings.some(w => w.includes('时值与拍号不符')));
+  }
+});
+test('Preserve fractional durations of dotted sixteenths, rests and edited chords', () => {
+  const n = { step: 'E', octave: 4, type: '16th', dots: 1, alter: 1 };
+  const xml = toMusicXML([n, { ...n, step: 'G', chord: true }, { type: 'eighth', rest: true, dots: 1 }]);
+  assert.equal(durationOf(n), 0.375);
+  assert.match(xml, /<divisions>8<\/divisions>/);
+  assert.match(xml, /<note><chord\/><pitch><step>G<\/step>/);
+  assert.match(xml, /<duration>3<\/duration><type>16th<\/type><dot\/><accidental>sharp/);
+  assert.match(xml, /<rest\/><duration>6<\/duration><type>eighth<\/type><dot\/>/);
+  assert.throws(() => toMusicXML([{ ...n, chord: true }]));
+  assert.throws(() => toMusicXML([n, { ...n, chord: true, dots: 0 }]));
+  assert.throws(() => toMusicXML([{ ...n, dots: -1 }]));
+});
+test('Convert a tilted raster with beamed dyads and augmentation dots through to music braille', () => {
+  const { convert } = require('../web/braille.js');
+  const row = [[8, 0, 'quarter', 1], [8, 2, 'quarter', 1], [12, 1, 'quarter', 1],
+    [12, 3, 'quarter', 1], [16, 4, 'quarter', 1], [21, 5, 'quarter', 1],
+    [32, 7, 'whole'], [32, 9, 'whole']];
+  const image = page(20, [row], {
+    rotate: 0.025, beams: [[8, 2, 12, 3, 1, 1]], dots: [[16, 4, 1], [21, 5, 1]]
+  });
+  const { notes, xml } = recognize(image, { advanced: true });
+  assert.deepEqual(notes.map(n => n.chord ? 0 : n.duration), [0.5, 0, 0.5, 0, 1.5, 1.5, 4, 0]);
+  const result = convert(xml);
+  assert.equal(result.measures, 2);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.brf.split('+').length - 1, 3);
+  assert.equal(result.brf.split("'").length - 1, 2);
 });

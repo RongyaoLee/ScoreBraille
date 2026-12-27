@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
     private String pendingText;
     private WebView web;
     private OfflineSpeaker speaker;
+    private boolean english = !"zh".equals(Locale.getDefault().getLanguage());
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -90,7 +91,7 @@ public final class MainActivity extends Activity {
                 } catch (RuntimeException unavailable) {
                     filePicker = null;
                     result.onReceiveValue(null);
-                    toast("无法打开系统文件选择器");
+                    toast("无法打开系统文件选择器", "The system file picker is unavailable.");
                 }
                 return true;
             }
@@ -163,39 +164,60 @@ public final class MainActivity extends Activity {
             if (HOME.equals(url) || url.startsWith(HOME + "#")) return false;
             if (url.startsWith("https://github.com/") && url.length() < 1024) {
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("请在浏览器中打开此链接")
+                        .setTitle(localized("请在浏览器中打开此链接", "Open this link in a browser"))
                         .setMessage(url)
-                        .setPositiveButton("复制链接", (dialog, which) -> copy(url))
-                        .setNegativeButton("取消", null).show();
+                        .setPositiveButton(localized("复制链接", "Copy link"), (dialog, which) -> copy(url))
+                        .setNegativeButton(localized("取消", "Cancel"), null).show();
             }
             return true;
         }
     }
 
-    private void toast(String text) {
-        Toast.makeText(getApplicationContext(), text, Toast.LENGTH_SHORT).show();
+    private String localized(String zh, String en) {
+        return english ? en : zh;
+    }
+
+    private void useLanguage(String lang) {
+        if (lang == null || lang.isEmpty()) return;
+        boolean next = lang.toLowerCase(Locale.ROOT).startsWith("en");
+        if (next != english) {
+            speaker.stop();
+            english = next;
+        }
+        setTitle(localized("谱点 · ScoreBraille", "ScoreBraille"));
+    }
+
+    private void toast(String zh, String en) {
+        Toast.makeText(getApplicationContext(), localized(zh, en), Toast.LENGTH_SHORT).show();
     }
 
     private void copy(String text) {
         // Leave room for the Binder envelope on older Android versions.
         if (text == null || text.length() > 350000) {
-            toast("内容较长，请改用导出文件");
+            toast("内容较长，请改用导出文件", "Too much text to copy. Export a file instead.");
             return;
         }
         try {
             ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("ScoreBraille", text));
-            if (Build.VERSION.SDK_INT < 33) toast("已复制");
+            if (Build.VERSION.SDK_INT < 33) toast("已复制", "Copied");
         } catch (RuntimeException unavailable) {
-            toast("无法复制，请尝试导出文件");
+            toast("无法复制，请尝试导出文件", "Could not copy. Try exporting a file.");
         }
     }
 
     public final class Bridge {
         @JavascriptInterface
-        public void speak(String text) {
+        public void setLanguage(String lang) {
+            runOnUiThread(() -> useLanguage(lang));
+        }
+
+        @JavascriptInterface
+        public void speak(String text, String lang) {
             runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) speaker.speak(text);
+                if (isFinishing() || isDestroyed()) return;
+                useLanguage(lang);
+                speaker.speak(text, english);
             });
         }
 
@@ -214,7 +236,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (pendingText != null || isFinishing() || isDestroyed()) return;
                 if (text == null || text.length() > MAX_TEXT) {
-                    toast("导出失败，内容为空或过长");
+                    toast("导出失败，内容为空或过长", "Cannot export empty or oversized text.");
                     return;
                 }
                 String title = (name == null || name.trim().isEmpty()) ? "ScoreBraille.txt"
@@ -228,7 +250,7 @@ public final class MainActivity extends Activity {
                     startActivityForResult(save, SAVE);
                 } catch (RuntimeException unavailable) {
                     pendingText = null;
-                    toast("无法打开系统保存窗口");
+                    toast("无法打开系统保存窗口", "The system save dialog is unavailable.");
                 }
             });
         }
@@ -248,7 +270,7 @@ public final class MainActivity extends Activity {
             pendingText = null;
             if (result == RESULT_CANCELED) return;
             if (text == null || !valid) {
-                toast("未保存，请重新导出");
+                toast("未保存，请重新导出", "File not saved. Please export again.");
                 return;
             }
             new Thread(() -> {
@@ -256,10 +278,11 @@ public final class MainActivity extends Activity {
                     if (out == null) throw new IOException("No document stream");
                     out.write(text.getBytes(StandardCharsets.UTF_8));
                 } catch (IOException | RuntimeException error) {
-                    runOnUiThread(() -> toast("保存失败，请选择其他位置"));
+                    runOnUiThread(() -> toast("保存失败，请选择其他位置",
+                            "Could not save. Please choose another location."));
                     return;
                 }
-                runOnUiThread(() -> toast("文件已保存"));
+                runOnUiThread(() -> toast("文件已保存", "File saved"));
             }, "ScoreBraille-Export").start();
         }
     }

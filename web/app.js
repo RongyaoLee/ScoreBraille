@@ -1,4 +1,4 @@
-/* global Score, BrailleMusic, StaffOMR */
+/* global Score, BrailleMusic, StaffOMR, EngineI18n, Locale */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -25,6 +25,13 @@
     el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+
       (name==='dots'?4.7:1.9)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>');
   }
+  Locale.collect();
+  Locale.set(Locale.initial());
+  const tr=(zh,en)=>Locale.en()?en:zh;
+  const endMark=()=>tr('。','. ');
+  const barTitle=k=>tr('第 '+k+' 小节','Bar '+k);
+  const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k);
+  const displayName=()=>state.demo===1?tr('内置示例','Basic demo'):state.demo===2?tr('进阶示例','Advanced demo'):state.filename;
   const state = {notes:[], index:0, cell:0, xml:'', canvas:null, undo:[], options:null,
     mode:'unicode', filename:'', warnings:[], result:null, parts:[], request:0};
   const action = (id, fn) => $(id).addEventListener('click',event=>{
@@ -38,7 +45,7 @@
   }
   action('resume',()=>{
     lockOutput(false);$('problem').hidden=true;
-    $('readerTitle').focus(); announce('已恢复 '+state.filename+'。'+$('now').textContent);
+    $('readerTitle').focus(); announce(tr('已恢复 ','Resumed ')+displayName()+endMark()+$('now').textContent);
   });
   function announce(text) {
     $('live').textContent='';
@@ -50,25 +57,27 @@
     $('problem').textContent=String(e.message || e);
     $('problem').focus();
   }
+  let audioContext, tone;
   function stop() {
+    if (tone) { try { tone.stop(); } catch {} tone=null; }
     if (bridge) bridge.stopSpeaking();
     else window.speechSynthesis?.cancel();
   }
   function speak(text) {
     if (!text) return;
     stop();
-    if (bridge) return bridge.speak(text);
+    if (bridge) return bridge.speak(text,document.documentElement.lang);
     const engine=window.speechSynthesis;
-    const local=engine?.getVoices().find(v=>v.localService && /^(zh|cmn)/i.test(v.lang));
+    const local=engine?.getVoices().find(v=>v.localService && (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang));
     if (!local) {
-      $('voiceNotice').textContent='没有找到离线中文语音。可用系统读屏，或安装中文语音包后重试。';
+      $('voiceNotice').textContent=tr('没有找到离线中文语音。可用系统读屏，或安装中文语音包后重试。','No offline English voice is available. Use your screen reader or install an English voice.');
       announce(text);
       return;
     }
     $('voiceNotice').textContent='';
     const speech=new SpeechSynthesisUtterance(text);
     speech.lang=local.lang; speech.voice=local; speech.rate=.9;
-    speech.onerror=e=>{ if(!['canceled','interrupted'].includes(e.error)) $('voiceNotice').textContent='本机朗读不可用，可用系统读屏读取文字。'; };
+    speech.onerror=e=>{ if(!['canceled','interrupted'].includes(e.error)) $('voiceNotice').textContent=tr('本机朗读不可用，可用系统读屏读取文字。','Speech is unavailable. Use your screen reader instead.'); };
     engine.speak(speech);
   }
   if (!bridge) window.speechSynthesis?.getVoices();
@@ -83,7 +92,7 @@
     else document.body.classList.toggle('hc',enabled);
     if (!initial) {
       try { localStorage.setItem('scorebraille.'+id,String(enabled)); } catch {}
-      announce($(id).textContent+(enabled?'已开启':'已关闭'));
+      announce($(id).textContent+(enabled?tr('已开启',' on'):tr('已关闭',' off')));
     }
   }
   for (const id of ['blind','big','contrast']) {
@@ -102,15 +111,18 @@
     $(id).replaceChildren(...array.map(([val,label])=>new Option(label,String(val))));
     if (value!==undefined) $(id).value=String(value);
   }
-  setOptions('pitch',[...'CDEFGAB'].flatMap(k=>[[k,k], [k+'#','升 '+k],[k+'b','降 '+k]]).concat([['rest','休止符']]));
+  function localizedMenus(){
+    setOptions('pitch',[...'CDEFGAB'].flatMap(k=>[[k,k], [k+'#',tr('升 '+k,k+' sharp')],[k+'b',tr('降 '+k,k+' flat')]]).concat([['rest',tr('休止符','Rest')]]));
   setOptions('octave',Array.from({length:10},(_,i)=>[i,i]));
   setOptions('duration',Score.types.slice(0,5).map(t=>[t,Score.lengths[t]]));
+  }
+  localizedMenus();
   const now = () => state.notes[state.index];
-  const speakLabel = (n,i) => '第 '+n.measure+' 小节，第 '+(i+1)+' 音，'+Score.describe(n);
+  const speakLabel = (n,i) => barTitle(n.measure)+tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ')+Score.describe(n);
   const xmlOptions = () => ({part:+$('part').value,staff:+$('staff').value||1,width:+$('width').value});
   const scanOptions = () => {
     const [beats,beatType]=$('meter').value.split('/').map(Number);
-    return {beats,beatType,clef:$('clef').value};
+    return {beats,beatType,clef:$('clef').value,advanced:$('advanced').checked};
   };
   function draw() {
     if (!state.canvas) return;
@@ -142,7 +154,7 @@
     const lines=[];
     for (const [number,notes] of groups) {
       const p=document.createElement('p');
-      p.textContent='第 '+number+' 小节，'+notes.join('。')+'。';
+      p.textContent=barTitle(number)+tr('，',', ')+notes.join(endMark())+endMark();
       lines.push(p);
     }
     $('allNotes').replaceChildren(...lines);
@@ -152,11 +164,15 @@
     if (!notes[i]) return;
     state.index=i;
     const n=now(), count=notes.length;
-    $('position').textContent='第 '+(i+1)+' / '+count+' 音';
+    $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count);
     $('now').textContent=speakLabel(n,i);
     unavailable('prev',i===0); unavailable('next',i===count-1);
     unavailable('prevBar',n.measure===notes[0].measure); unavailable('nextBar',n.measure===notes[count-1].measure);
     $('remove').disabled=count===1; $('undo').disabled=!state.undo.length;
+    $('dotCount').value=String(n.dots||0);
+    $('chord').checked=!!n.chord;
+    $('chord').disabled=!i || n.rest || notes[i-1].rest || n.measure!==notes[i-1].measure;
+    unavailable('tone',!!n.rest);
     $('pitch').value=n.rest?'rest':n.step+({1:'#','-1':'b'}[n.alter]||'');
     $('octave').value=n.octave; $('octave').disabled=!!n.rest; $('duration').value=n.type;
     const low=notes[i-1]?.measure||1, high=notes[i+1]?.measure || low+1;
@@ -201,16 +217,34 @@
   });
   action('nextBar',()=>select(state.notes.findIndex(n=>n.measure>now().measure)));
   action('speak',()=>speak($('now').textContent));
-  action('speakBar',()=>speak('第 '+now().measure+' 小节。'+state.notes.filter(n=>n.measure===now().measure).map(Score.describe).join('。')));
-  action('instructions',()=>speak($('guide').querySelector('p').textContent+'使用上一音、下一音切换音符。按退出键停止朗读。'));
+  action('speakBar',()=>speak(barTitle(now().measure)+endMark()+state.notes.filter(n=>n.measure===now().measure).map(Score.describe).join(endMark())));
+  action('instructions',()=>speak($('guide').querySelector('p').textContent+tr('使用上一音、下一音切换音符。按退出键停止朗读。',' Use Previous note and Next note. Press Escape to stop.')));
   action('stop',stop);
+  // One written pitch per explicit action, never an automatic performance.
+  action('tone',async()=>{
+    const n=now();
+    if (!n || n.rest) return;
+    stop();
+    try {
+      if (!audioContext) audioContext=new (window.AudioContext || window.webkitAudioContext)();
+      await audioContext.resume();
+      const key=(n.octave+1)*12+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n.step])+(n.alter||0);
+      const t=audioContext.currentTime, gain=audioContext.createGain();
+      tone=audioContext.createOscillator();
+      tone.frequency.value=440*2**((key-69)/12);
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(.115,t+.025);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+.84);
+      tone.connect(gain).connect(audioContext.destination); tone.start(t); tone.stop(t+.85);
+    } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
+  });
   function cell(index,quiet=false) {
     const n=state.cells.length;
     if(index<0 || index>=n) return;
     state.cell=index;
     unavailable('before',index===0); unavailable('after',index===n-1);
     const row=state.lineEnds.findIndex(end=>end>index), col=index-(state.lineEnds[row-1]||0)+1;
-    $('currentDot').textContent=(col===1&&row?'换行，':'')+'第 '+(row+1)+' 行，第 '+col+' 方，'+Score.dots(state.cells[index]);
+    $('currentDot').textContent=(col===1&&row?tr('换行，','New line. '):'')+tr('第 '+(row+1)+' 行，第 '+col+' 方，','Line '+(row+1)+', cell '+col+', ')+Score.dots(state.cells[index]);
     $('cells').querySelector('.active')?.classList.remove('active');
     if (!quiet) {
       $('cells').querySelector('[data-cell="'+index+'"]')?.classList.add('active');
@@ -222,7 +256,7 @@
   action('speakDot',()=>speak($('currentDot').textContent));
   function output() {
     const {unicode,brf}=state.result;
-    const labels={unicode:'Unicode 音乐盲文',brf:'BRF 盲文编码',dots:'六点盲文点位'};
+    const labels=Locale.en()?{unicode:'Unicode music braille',brf:'Braille ASCII',dots:'Raised dots'}:{unicode:'Unicode 音乐盲文',brf:'BRF 盲文编码',dots:'六点盲文点位'};
     for (const id of Object.keys(labels)) $(id).setAttribute('aria-pressed',String(id===state.mode));
     const lines=unicode.split('\n');
     state.cells=unicode.replace(/\n/g,'');
@@ -252,8 +286,8 @@
         $('cells').append(div);
       }
     }
-    $('count').textContent=lines.length+' 行 · '+state.cells.length+' 方';
-    $('download').lastChild.textContent={unicode:'导出盲文',brf:'导出 BRF',dots:'导出点位'}[state.mode];
+    $('count').textContent=tr(lines.length+' 行 · '+state.cells.length+' 方',lines.length+(lines.length===1?' line':' lines')+' · '+state.cells.length+' cells');
+    $('download').lastChild.textContent=(Locale.en()?{unicode:'Save braille',brf:'Export BRF',dots:'Save dot numbers'}:{unicode:'导出盲文',brf:'导出 BRF',dots:'导出点位'})[state.mode];
     cell(Math.min(state.cell,state.cells.length-1),true);
   }
   for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
@@ -262,44 +296,50 @@
     if (reset) { state.index=0; state.undo=[]; }
     $('problem').hidden=true;
     const img=!!state.canvas;
-    $('filename').textContent=state.filename; $('picture').hidden=!img; $('xml').hidden=img;
+    $('filename').textContent=displayName(); $('picture').hidden=!img; $('xml').hidden=img;
     $('edit').hidden=!img; $('morebox').hidden=!img || $('more').getAttribute('aria-expanded')!=='true';
-    $('proofTitle').textContent=img?'音符校对':'音符浏览';
-    $('summary').textContent=state.result.measures+' 小节 · '+state.notes.length+' 个音符';
+    $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
+    $('summary').textContent=tr(state.result.measures+' 小节 · '+state.notes.length+' 个音符',state.result.measures+(state.result.measures===1?' bar':' bars')+' · '+state.notes.length+(state.notes.length===1?' note':' notes'));
     delete $('chips').dataset.start;
     select(state.index,true); measureSummary(); state.cell=0; output();
-    const messages=[...new Set([...state.warnings,...state.result.warnings])];
-    messages.push('结果为试读稿，正式使用前请由熟悉音乐盲文的人核校。');
+    const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
+    messages.push(tr('结果为试读稿，正式使用前请由熟悉音乐盲文的人核校。','This is a draft. Ask a music braille reader to proofread it before use.'));
     $('warnings').replaceChildren(...messages.map(t=>{ const li=document.createElement('li');li.textContent=t;return li; }));
-    const source=img?'':state.parts[state.options.part].name+'，第 '+state.options.staff+' 谱表，';
-    const priority=messages.find(t=>/不符|不一致|未识别|不支持|略过/.test(t))||messages[0];
-    announce(state.filename+'，'+source+$('summary').textContent+'。'+$('now').textContent+'。共 '+messages.length+' 条提示。'+priority);
+    const source=img?'':EngineI18n.text(state.parts[state.options.part].name)+', '+namedStaff(state.options.staff)+', ';
+    const priority=messages.find(t=>/不符|不一致|未识别|不支持|略过|differ|mismatch|omitted|unsupported/i.test(t))||messages[0];
+    announce(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ')+priority);
   }
-  function recognize(canvas,filename) {
+  function recognize(canvas,filename,demo=0) {
     const opts=scanOptions();
     const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
     const detected=StaffOMR.recognize(image,opts);
     const result=BrailleMusic.convert(detected.xml,{width:+$('width').value});
-    Object.assign(state,detected,{result,canvas,filename,options:opts});
+    Object.assign(state,detected,{result,canvas,filename,options:opts,demo});
     render();
   }
-  function demo() {
+  function demo(advanced=false) {
     ++state.request;
     stop();
     $('clef').value='G';$('meter').value='4/4';
-    try { recognize(Score.example(),'内置示例'); } catch(e) {error(e);}
+    $('advanced').checked=advanced;
+    try { recognize(advanced?Score.advancedExample():Score.example(),advanced?'advanced-demo':'demo',advanced?2:1); } catch(e) {error(e);}
   }
-  action('demo',demo);
-  action('scan',()=>{ try {recognize(state.canvas,state.filename);} catch(e) {error(e);} });
-  for (const id of ['clef','meter']) $(id).onchange=()=>announce('点击重新识别应用设置，将重置手动修改。');
+  action('demo',()=>demo());
+  action('advancedDemo',()=>demo(true));
+  action('scan',()=>{ try {recognize(state.canvas,state.filename,state.demo);} catch(e) {error(e);} });
+  for (const id of ['clef','meter','advanced']) $(id).onchange=()=>announce(tr('点击重新识别应用设置，将重置手动修改。','Rescan to apply. Manual edits will be reset.'));
   function xmlView(xml,filename,parts,opts) {
     const result=BrailleMusic.convert(xml,opts);
     const notes=Score.readNotes(xml,opts.part,opts.staff);
-    if (!notes.length) throw Error('当前谱表没有可听读的音符，请切换谱表。');
-    Object.assign(state,{xml,filename,parts,notes,result,canvas:null,warnings:[],options:opts});
-    setOptions('part',parts.map((p,i)=>[i,p.name||'声部 '+(i+1)]),opts.part);
-    setOptions('staff',Array.from({length:parts[opts.part].staves},(_,i)=>[i+1,'第 '+(i+1)+' 谱表']),opts.staff);
+    if (!notes.length) throw Error(tr('当前谱表没有可听读的音符，请切换谱表。','No readable notes on this staff. Choose another staff.'));
+    Object.assign(state,{xml,filename,parts,notes,result,canvas:null,warnings:[],options:opts,demo:0});
+    xmlMenus();
     render();
+  }
+  function xmlMenus() {
+    const {parts,options:opts}=state;
+    setOptions('part',parts.map((p,i)=>[i,EngineI18n.text(p.name)||tr('声部 ','Part ')+(i+1)]),opts.part);
+    setOptions('staff',Array.from({length:parts[opts.part].staves},(_,i)=>[i+1,namedStaff(i+1)]),opts.staff);
   }
   function changeXml(partChange) {
     const opts=xmlOptions(); if (partChange) opts.staff=1;
@@ -318,7 +358,7 @@
         catch(e) { if(!firstError) firstError=e; }
       }
     }
-    throw firstError || Error('没有可读的谱表。');
+    throw firstError || Error(tr('没有可读的谱表。','No readable staff found.'));
   }
   $('part').onchange=()=>changeXml(true); $('staff').onchange=()=>changeXml(false);
   $('width').onchange=()=>{
@@ -332,9 +372,9 @@
     stop();
     const request=++state.request;
     lockOutput(true);
-    announce('正在处理 '+file.name);
+    announce(tr('正在处理 ','Reading ')+file.name);
     try {
-      if (file.size>24*1024*1024) throw Error('请使用不超过 24 MB 的图片或 12 MB 的乐谱。');
+      if (file.size>24*1024*1024) throw Error(tr('请使用不超过 24 MB 的图片或 12 MB 的乐谱。','Choose images up to 24 MB or scores up to 12 MB.'));
       if (/\.(musicxml|xml|mxl)$/i.test(file.name)) {
         const xml=await Score.readXML(await file.arrayBuffer());
         if (request!==state.request) return;
@@ -343,14 +383,22 @@
       } else if (/^image\/(png|jpeg|webp)$/i.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name)) {
         const canvas=await Score.image(file);
         if (request===state.request) recognize(canvas,file.name);
-      } else throw Error('请导入 JPG、PNG、WebP、MusicXML 或 MXL。PDF 可先用 Audiveris 转换为 MusicXML。');
+      } else throw Error(tr('请导入 JPG、PNG、WebP、MusicXML 或 MXL。PDF 可先用 Audiveris 转换为 MusicXML。','Open a JPG, PNG, WebP, MusicXML or MXL file. For PDF, use Audiveris first.'));
     } catch(e) {
       if (request===state.request) {
         $('resume').hidden=!state.result;
-        error('导入失败。'+e.message+' 已暂停导出，请重新导入或恢复上一份乐谱。');
+        state.importError=e.message;
+        showFailure();
       }
     }
   }
+  function showFailure(){
+    error(tr('导入失败。','Import failed. ')+EngineI18n.text(state.importError)+tr(' 已暂停导出，请重新导入或恢复上一份乐谱。',' Export paused. Retry or resume the previous score.'));
+  }
+  if (location.hostname==='app.scorebraille.local') window.importAudiveris=(base64,name)=>{
+    if (typeof base64!=='string'||base64.length>16*1024*1024) return;
+    return load(new File([Uint8Array.from(atob(base64),ch=>ch.charCodeAt(0))],name));
+  };
   action('import',()=>$('file').click());
   $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';load(f);};
   document.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag');});
@@ -361,6 +409,11 @@
     state.notes=prior.notes.map(n=>({...n}));
     try {
       change();
+      state.notes.forEach((n,i)=>{
+        const prev=state.notes[i-1];
+        if (!prev || n.rest || prev.rest || prev.measure!==n.measure) n.chord=false;
+        if (n.chord) { n.type=prev.type; n.dots=prev.dots; }
+      });
       let last=0,m=0;
       state.notes.forEach(n=>{if (n.measure!==last){m++;last=n.measure;}n.measure=m;});
       const xml=StaffOMR.toMusicXML(state.notes,state.options);
@@ -370,9 +423,9 @@
         if (state.undo.length>30) state.undo.shift();
       }
       state.xml=xml; state.result=result;
-      state.warnings=state.warnings.filter(s=>!s.includes('小节的时值'));
+      state.warnings=state.warnings.filter(s=>!EngineI18n.isMeterWarning(s));
       const totals=new Map();
-      state.notes.forEach(n=>totals.set(n.measure,(totals.get(n.measure)||0)+4/2**Score.types.indexOf(n.type)));
+      state.notes.forEach(n=>{ if(!n.chord) totals.set(n.measure,(totals.get(n.measure)||0)+StaffOMR.durationOf(n)); });
       const bad=[...totals].filter(([,v])=>v!==state.options.beats*4/state.options.beatType);
       if (bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+' 小节的时值与拍号不符。');
       render(false);
@@ -384,14 +437,24 @@
     if(!n.rest){n.step=value[0]; n.alter=({'#':1,b:-1}[value[1]]||0);}
   });
   $('octave').onchange=()=>edit(()=>{now().octave=+$('octave').value;});
-  $('duration').onchange=()=>edit(()=>{now().type=$('duration').value;});
+  function chordStart() {
+    let i=state.index;
+    while(i>0 && state.notes[i].chord) i--;
+    return state.notes[i];
+  }
+  $('duration').onchange=()=>edit(()=>{ chordStart().type=$('duration').value; });
+  $('dotCount').onchange=()=>edit(()=>{ chordStart().dots=+$('dotCount').value; });
+  $('chord').onchange=()=>edit(()=>{ now().chord=$('chord').checked; });
   $('bar').onchange=()=>edit(()=>{now().measure=+$('bar').value;});
   action('more',()=>{ $('morebox').hidden=!$('morebox').hidden; $('more').setAttribute('aria-expanded',String(!$('morebox').hidden)); });
   action('add',()=>edit(()=>{
-    state.notes.splice(state.index+1,0,{...now(),x:null,y:null});
-    state.index++;
+    const n=now();
+    while(state.notes[state.index+1]?.chord) state.index++;
+    state.notes.splice(++state.index,0,{...n,x:null,y:null,chord:false});
   }));
-  action('remove',()=>edit(()=>{ state.notes.splice(state.index,1);state.index=Math.min(state.index,state.notes.length-1); }));
+  action('remove',()=>edit(()=>{ const [removed]=state.notes.splice(state.index,1);
+    if(!removed.chord && state.notes[state.index]) state.notes[state.index].chord=false;
+    state.index=Math.min(state.index,state.notes.length-1); }));
   action('undo',()=>edit(()=>{ const s=state.undo.pop(); state.index=s.index; state.notes=s.notes.map(n=>({...n})); },false));
   function save(suffix,text) {
     if (!text) return;
@@ -404,13 +467,13 @@
       const a=document.createElement('a'); a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
-    announce('已请求保存 '+name);
+    announce(tr('已请求保存 ','Saving ')+name);
   }
   function selected() {
     return state.mode==='brf'?state.result.brf:state.mode==='unicode'?state.result.unicode:$('out').value;
   }
   async function copy(msg, feedback=false) {
-    let info='已复制';
+    let info=tr('已复制','Copied');
     try {
       if (!msg.trim()) throw Error('empty');
       if (bridge) bridge.copyText(msg);
@@ -419,11 +482,11 @@
         const area=feedback?$('message'):$('out');area.focus();area.select();
         if(!document.execCommand('copy')) throw Error('copy');
       }
-    } catch {info=msg.trim()?'无法自动复制，请选中文字手动复制。':'请先填写反馈。';}
+    } catch {info=msg.trim()?tr('无法自动复制，请选中文字手动复制。','Select the text and copy manually.'):tr('请先填写反馈。','Please add feedback first.');}
     if (feedback) $('copied').textContent=info;
     else {
       announce(info); $('copy').lastChild.textContent=info;
-      clearTimeout(copy.timer);copy.timer=setTimeout(()=>{ $('copy').lastChild.textContent='复制'; },2000);
+      clearTimeout(copy.timer);copy.timer=setTimeout(()=>{ $('copy').lastChild.textContent=tr('复制','Copy'); },2000);
     }
   }
   action('copy',()=>copy(selected()));
@@ -432,7 +495,7 @@
   action('saveXml',()=>save('.musicxml',state.xml));
   action('saveNotes',()=>save('-notes.txt',Array.from($('allNotes').children,p=>p.textContent).join('\r\n')));
   function dialog(report) {
-    $('manualTitle').textContent=report?'反馈需求':'使用帮助';
+    $('manualTitle').textContent=report?tr('反馈需求','Feedback'):tr('使用帮助','Help');
     $('how').hidden=report; $('report').hidden=!report;$('copied').textContent='';
     $('manual').showModal();
   }
@@ -440,6 +503,26 @@
   action('feedback',()=>dialog(true));
   action('close',()=>$('manual').close());
   action('copyMessage',()=>copy($('message').value,true));
+  action('language',()=>{
+    stop();
+    const lang=Locale.en()?'zh-CN':'en';
+    Locale.set(lang);
+    try {
+      localStorage.setItem('scorebraille.lang',lang);
+      const url=new URL(location.href);
+      if (url.searchParams.has('lang')) {
+        url.searchParams.set('lang',lang);
+        history.replaceState(null,'',url);
+      }
+    } catch {}
+    localizedMenus();
+    $('voiceNotice').textContent='';
+    if (!state.result) return demo();
+    if (!state.canvas) xmlMenus();
+    const failed=!$('resume').hidden;
+    render(false);
+    if (failed) {lockOutput(true);$('resume').hidden=false;showFailure();}
+  });
   demo();
   if (!bridge && 'serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='app.scorebraille.local')
     navigator.serviceWorker.register('./sw.js').catch(()=>{});

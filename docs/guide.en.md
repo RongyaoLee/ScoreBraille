@@ -1,0 +1,25 @@
+# ScoreBraille for blind music learners
+
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.2.0). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+
+## Your first two bars
+
+1. Choose **Blind mode**, the first button, or press Alt + Shift + B. Select **Go to reader**. Large text and high contrast are independent settings.
+2. The basic exercise begins on E4. Press **Next note** to reach A4. Choose **Next bar** to reach B4. Your screen reader can announce the position, pitch and duration.
+3. **Hear pitch** sounds one written pitch at A4 = 440 Hz. **Read bar** uses an installed English voice. If no offline voice is available, expand **All notes and durations** and use your screen reader. Press Escape to stop.
+4. Open **Explore braille cells**. The first cell has dots 3, 4, 5 and 6. Move through the cells and listen for line breaks.
+5. In **Music braille**, select a line width and export Unicode text or six-dot North American BRF. Your display or embosser should not translate these files a second time.
+
+## Working with a score
+
+- Open a clear PNG, JPG or WebP image of a single melody. Choose the clef and meter. **Rescan** applies your settings and discards manual corrections.
+- Try **Advanced demo** to explore beamed notes, dots and a chord. Advanced scan works best with clear staff lines at least 12 pixels apart. It is experimental. Accidentals, flags, independent voices, rests, piano grand staves and ornaments may be missed. A successful conversion can still contain errors.
+- In **Edit notes** use the arrow keys on the note buttons or the reader controls. Set pitch, octave and duration. **More options** lets you change dots, simultaneous notes and bar boundaries. Use **Undo** to reverse an edit. Save your MusicXML before closing the app.
+- For orchestral or piano scores, start from proofread MusicXML. Choose one instrument and staff at a time. Use UTF-8 score-partwise XML or MXL, up to 12 MB compressed and decompressed. For PDF, the Windows app can invoke a separate [Audiveris](https://github.com/Audiveris/audiveris) installation with Alt+A. Other platforms can import the MusicXML it exports.
+- The app stores display preferences, not your score. Your system file picker or cloud storage provider may have its own sync settings. Audio prompts require a local voice.
+
+## Share feedback
+
+Which step prevented you from studying independently? Feedback at the foot of the app lets you copy a note and reply privately to the person who invited you. [GitHub issues](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) are public. Omit personal details, medical information and private scores.
+
+This preview has no professional certification. Ask a music braille reader to proofread output before using it for a lesson, exam or performance. Android builds use a temporary test signature and may require uninstalling an earlier build. Unzip the complete Windows package before opening ScoreBraille.exe. For a portable offline copy, unzip the web package and open index.html in a modern browser.

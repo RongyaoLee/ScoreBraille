@@ -4,6 +4,10 @@
   else root.Score = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  const locale = typeof module === 'object' && module.exports && typeof require === 'function'
+    ? require('./engine-i18n.js') : globalThis.EngineI18n;
+  const localize = locale ? locale.text : message => message;
+  const translatedError = message => new Error(localize(message));
   const lengths = {whole:'全', half:'二分', quarter:'四分', eighth:'八分', '16th':'十六分',
     '32nd':'三十二分','64th':'六十四分','128th':'一百二十八分'};
   const types = Object.keys(lengths);
@@ -39,10 +43,10 @@
     return {type,dots,tuplet:Number.isInteger(actual) && actual>=2 && actual<=99 ? actual : 0};
   }
   function readNotes(xml, part, staff) {
-    if (/<!ENTITY\b/i.test(xml)) throw Error('不支持带自定义实体的 XML。');
+    if (/<!ENTITY\b/i.test(xml)) throw translatedError('不支持带自定义实体的 XML。');
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'score-partwise')
-      throw Error('请使用有效的分声部 MusicXML（score-partwise）。');
+      throw translatedError('请使用有效的分声部 MusicXML（score-partwise）。');
     const notes = [];
     let divisions = 1, meter = 0;
     const selected = parts(doc.documentElement,'part')[part];
@@ -82,9 +86,11 @@
     return notes;
   }
   function pitch(n) {
-    return n.rest ? '休' : (n.step + ({'-2':'♭♭','-1':'♭',1:'♯',2:'𝄪'}[n.alter] || '') + n.octave);
+    return n.rest ? (locale?.english() ? 'Rest' : '休') :
+      (n.step + ({'-2':'♭♭','-1':'♭',1:'♯',2:'𝄪'}[n.alter] || '') + n.octave);
   }
   function describe(n) {
+    if (locale?.english()) return locale.describe(n);
     const kind = n.rest ? '休止符' : '音符';
     const prefix = (n.chord ? '和弦同奏，' : '') + (n.grace ? '倚音，' : '') +
       (n.tuplet ? (n.tuplet===3 ? '三' : n.tuplet) + '连音，' : '');
@@ -98,13 +104,14 @@
       (n.voice ? '，声部 ' + n.voice : '') + (n.grace || !n.type ? '，未转写到盲文' : '');
   }
   function dots(cell) {
+    if (locale?.english()) return locale.dots(cell);
     if (cell === '\n') return '换行';
     const bits = cell.charCodeAt(0) - 0x2800;
     return bits ? [1,2,3,4,5,6].filter(i => bits & (1 << (i-1))).join('、') + ' 点' : '空方';
   }
   // Draw a tiny, original two-bar exercise. The application feeds the raster
   // back into the recognizer, never the coordinates or the expected pitches.
-  function example() {
+  function exercise(advanced) {
     const canvas = document.createElement('canvas');
     canvas.width = 1080; canvas.height = 310;
     const c = canvas.getContext('2d');
@@ -127,6 +134,34 @@
     c.beginPath(); c.moveTo(-24,2); c.bezierCurveTo(-20,-40,20,-37,6,-92);
     c.bezierCurveTo(36,-50,-23,-29,-24,2); c.fill(); c.restore();
     c.font='bold 55px Georgia,serif'; c.fillText('4',113,155); c.fillText('4',113,195);
+    if (advanced) {
+      // Two measures in 4/4: two beamed eighths and two dotted quarters,
+      // then a quarter-note dyad, a quarter note and a half note.
+      function head(x,y,open=false) {
+        c.fillStyle='#19182d';
+        c.beginPath(); c.ellipse(x,y,12,8.9,-.30,0,Math.PI*2); c.fill();
+        if (open) {
+          c.fillStyle='white';
+          c.beginPath(); c.ellipse(x,y,8.2,4.6,-.30,0,Math.PI*2); c.fill();
+          c.fillStyle='#19182d';
+        }
+      }
+      for (const [x,y] of [[210,196],[290,176]]) {
+        line(x+11,y,x+11,110,2.8);
+        head(x,y);
+      }
+      c.fillRect(219.6,105,82.8,9);
+      for (const [x,y] of [[400,186],[530,166]]) {
+        line(x+11,y,x+11,y-64,2.8);
+        head(x,y);
+        c.beginPath(); c.arc(x+24,y,3.7,0,Math.PI*2); c.fill();
+      }
+      line(711,196,711,112,2.8);
+      head(700,196); head(700,176);
+      line(831,166,831,102,2.8); head(820,166);
+      line(961,176,961,112,2.8); head(950,176,true);
+      return canvas;
+    }
     for (const [x,y,half] of [[210,196],[322,166],[432,176],[540,136],[705,156],[820,106,1],[970,186]]) {
       const d = y > 156 ? 1:-1;
       line(x+d*11,y,x+d*11,y-d*64,2.8);
@@ -137,12 +172,14 @@
     }
     return canvas;
   }
+  function example() { return exercise(false); }
+  function advancedExample() { return exercise(true); }
   async function image(file) {
     const url = URL.createObjectURL(file);
     try {
       const img = new Image();
       const ready = new Promise((ok, fail) => {
-        img.onload = ok; img.onerror = () => fail(Error('图片解码失败，请使用清晰的 JPG、PNG 或 WebP。'));
+        img.onload = ok; img.onerror = () => fail(translatedError('图片解码失败，请使用清晰的 JPG、PNG 或 WebP。'));
       });
       img.src=url; await ready;
       const factor = Math.min(1, 3200 / Math.max(img.width, img.height), Math.sqrt(6000000/(img.width*img.height)));
@@ -164,10 +201,10 @@
     return (crc ^ -1) >>> 0;
   }
   async function readXML(buffer) {
-    if (buffer.byteLength > limit) throw Error('乐谱过大，请将文件拆分为 12 MB 以内。');
+    if (buffer.byteLength > limit) throw translatedError('乐谱过大，请将文件拆分为 12 MB 以内。');
     const b = new Uint8Array(buffer);
     if (b[0] !== 80 || b[1] !== 75) return decoder.decode(b);
-    const bad = () => { throw Error('MXL 压缩包无效、受损或超出大小限制。请改用未压缩的 MusicXML。'); };
+    const bad = () => { throw translatedError('MXL 压缩包无效、受损或超出大小限制。请改用未压缩的 MusicXML。'); };
     const v = new DataView(buffer);
     const u16 = i => v.getUint16(i,true), u32 = i => v.getUint32(i,true);
     let end=b.length-22;
@@ -191,7 +228,7 @@
       if (start+size>end) bad();
       let bytes=b.subarray(start,start+size);
       if (method===8) {
-        if (typeof DecompressionStream!=='function') throw Error('当前系统无法解压 MXL，请更新浏览器或导入未压缩的 MusicXML。');
+        if (typeof DecompressionStream!=='function') throw translatedError('当前系统无法解压 MXL，请更新浏览器或导入未压缩的 MusicXML。');
         const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
         const output = new Uint8Array(len);
         let filled=0;
@@ -218,5 +255,6 @@
     if (!name) bad();
     return extract(name,limit);
   }
-  return {readNotes,readXML,example,image,pitch,describe,dots,types,lengths};
+  return {readNotes,readXML,example,advancedExample,image,pitch,describe,dots,types,
+    get lengths() { return locale?.english() ? locale.lengths : lengths; }};
 });

@@ -1,15 +1,28 @@
 # 谱点 Android 版
 
+## English quick start
+
+ScoreBraille runs on Android 6.0 or newer. Keep Android System WebView up to date. If an older WebView cannot open a compressed MXL, try uncompressed MusicXML instead.
+
+1. Select English and try the built-in sample. With TalkBack, swipe to move and double-tap to activate a control.
+2. Use the system file picker to import an image, MusicXML or MXL. Review the notes, durations and braille before exporting.
+3. To read notes aloud, install an offline English or Chinese voice in your Android text-to-speech settings. Switching languages stops the previous reading. A screen reader can still read the text and dot numbers without a matching app voice.
+4. Export to a location you choose before leaving. The app requests no internet, camera or storage permissions. Your chosen file provider may sync exported files to the cloud.
+
+For a test APK use JDK 17, Python 3.9+ and the Android SDK. Set `ANDROID_HOME`, install the packages shown under 构建, then run `python3 android/build.py`. The verified output is `.build/android/ScoreBraille-debug.apk`. Different test signing keys may require uninstalling the previous app first. Export any work before uninstalling.
+
+## 中文快速入门
+
 应用将仓库中的 `web/` 直接打包到 APK。支持 Android 6.0（API 23）及以上，建议使用更新过的 Android 系统 WebView。部分旧版 WebView 可能不支持压缩乐谱或新版网页功能，遇到这种情况可先将 MXL 转为未压缩的 MusicXML。
 
 ## 在手机上使用
 
 1. 首次启动后试用示例。点“盲人模式”，用 TalkBack 左右滑动，双击选择。可以跳到逐音听读、盲文或校对区域。
 2. 点“导入乐谱”，在系统文件选择器中选一张谱图或一个 MusicXML、MXL 文件。拍摄前请把纸张铺平，让谱线尽量水平。
-3. 用“上一音”“下一音”检查音高与时值，再听本小节。若听不到朗读，请在系统文字转语音设置里启用中文离线语音并检查媒体音量。未安装离线语音也可用读屏软件阅读文字与点号。
+3. 用“上一音”“下一音”检查音高与时值，再听本小节。切换界面语言会停止当前朗读。若听不到朗读，请在系统文字转语音设置里启用对应的中文或英文离线语音并检查媒体音量。未安装离线语音也可用读屏软件阅读文字与点号。
 4. 导出盲文、BRF 或 MusicXML 时，选择保存位置并确认。用文件管理器核对文件名和后缀。应用退出后当前编辑可能丢失，建议先导出。
 
-应用未声明联网、相机或存储权限。系统文件选择器只向应用提供选定的文件。选择云盘可能触发相应文件服务同步。朗读会调用手机所选语音引擎中已安装、标为无需网络的中文语音。点击 GitHub 链接可复制地址到其他浏览器。
+应用未声明联网、相机或存储权限。系统文件选择器只向应用提供选定的文件。选择云盘可能触发相应文件服务同步。朗读会调用手机所选语音引擎中已安装、标为无需网络的中文或英文语音。点击 GitHub 链接可复制地址到其他浏览器。
 
 ## 构建
 

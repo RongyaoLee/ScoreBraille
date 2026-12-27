@@ -10,6 +10,8 @@
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="app.css">
+<script defer src="engine-i18n.js"></script>
+<script defer src="locale.js"></script>
 <script defer src="braille.js"></script>
 <script defer src="omr.js"></script>
 <script defer src="score.js"></script>
@@ -20,6 +22,7 @@
 <div class="brand"><img src="icon.svg" width="40" height="40" alt=""><b>谱点</b><span lang="en">ScoreBraille</span></div>
 <nav aria-label="无障碍设置">
 <button id="blind" aria-pressed="false" aria-keyshortcuts="Alt+Shift+B" data-icon="audio">盲人模式</button>
+<button id="language" lang="en">English</button>
 <button id="big" aria-pressed="false" data-icon="size">大字</button>
 <button id="contrast" aria-pressed="false" data-icon="contrast">高对比度</button>
 <button id="help" data-icon="help">帮助</button>
@@ -27,9 +30,10 @@
 <main class="wrap">
 <div class="intro"><div>
 <h1>五线谱转音乐盲文</h1>
-<p id="hint">导入乐谱图片或 MusicXML，校对后即可导出。<span class="privacy"><i data-icon="lock"></i>本机处理</span></p>
+<p id="hint">为盲人音乐学习者设计，全部功能免费。<span class="privacy"><i data-icon="lock"></i>本机处理</span></p>
 </div><div class="actions">
 <button id="demo" data-icon="refresh">载入示例</button>
+<button id="advancedDemo">进阶示例</button>
 <button class="primary" id="import" aria-describedby="formats" data-icon="upload">导入乐谱</button>
 <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.musicxml,.xml,.mxl" hidden>
 </div></div>
@@ -48,6 +52,7 @@
 <div class="row settings"><label>谱号<select id="clef"><option value="G">高音谱号</option><option value="F">低音谱号</option></select></label>
 <label>拍号<select id="meter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>3/8</option><option>2/2</option><option>5/4</option></select></label>
 <button class="plain" id="scan" data-icon="scan">重新识别</button></div>
+<label class="option"><input id="advanced" type="checkbox">进阶识谱 · 符梁、附点与和弦（实验）</label>
 </div>
 <div id="xml" hidden><div class="row settings"><label>声部<select id="part"></select></label><label>谱表<select id="staff"></select></label></div>
 <p>已从 MusicXML 读取音符。每次转写一个声部的一行谱表，可切换后分别导出。</p></div>
@@ -62,6 +67,8 @@
 </div>
 <div id="morebox" hidden><div class="row">
 <label>小节<select id="bar"></select></label>
+<label>附点<select id="dotCount"><option value="0">无</option><option value="1">附点</option><option value="2">复附点</option></select></label>
+<label class="option"><input type="checkbox" id="chord">与前音同时奏</label>
 <button id="add">后插一音</button><button id="remove">删除此音</button><button id="undo">撤销</button>
 </div></div>
 </section>
@@ -81,18 +88,19 @@
 <div class="row controls">
 <button id="prevBar">上一小节</button><button id="prev" data-icon="prev">上一音</button>
 <button id="speak" class="soft" data-icon="audio">朗读本音</button><button id="next" data-icon="next">下一音</button><button id="nextBar">下一小节</button>
-<button id="speakBar">朗读本小节</button><button id="stop">停止朗读</button>
+<button id="speakBar">朗读本小节</button><button id="tone">试听音高</button><button id="stop">停止朗读</button>
 </div>
 <details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
 <details><summary>查看全部音名与时值</summary><div id="allNotes"></div><button id="saveNotes">导出中文音名</button></details>
 </section>
 </div>
 <aside id="review" tabindex="-1"><h2><i data-icon="info"></i>转写提示</h2><ul id="warnings"></ul></aside>
-<footer><span>谱点 0.1 · 试用版</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
+<footer><span>谱点 0.2 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
 </main>
 <dialog id="manual" aria-labelledby="manualTitle"><div class="panelhead"><h2 id="manualTitle">使用帮助</h2><button id="close">关闭</button></div>
 <div id="how"><h3>导入和识别</h3><p>把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。</p>
 <h3>盲人模式</h3><p>第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab 或读屏手势在控件间移动。选择“上一音”“下一音”即可逐音检查。按 Esc 停止朗读。设备须有可用的中文语音，未安装也可直接使用系统读屏。</p>
+<h3>练习音高</h3><p>用“试听音高”听当前单音，按书面音高、标准音 A4 为 440 赫兹发声。可在“进阶示例”中练习辨认带符梁、附点或和弦的音符。和弦内的音会依次列出。</p>
 <h3>校对与导出</h3><p>图片识别适合清晰单旋律。选中音符可改音名、八度和时值。“更多操作”可添加、删除或调整小节。复杂曲谱建议使用 Audiveris 先识别并校对，导出 MusicXML 后导入。盲文为国际音乐盲文草稿，请由熟悉盲谱的人核校后使用。</p>
 <p>“导出盲文”保存 Unicode 文本，BRF 使用北美六点盲文 ASCII。请按点显器或刻印机的行宽选择方数，避免设备再次翻译。点位模式给出每方凸起的点号。</p></div>
 <div id="report" hidden><p>最想解决哪一步？可以只描述一次卡住的操作，或告诉我们你需要什么。可把以下文字复制给邀请你的人，无需 GitHub 账号。</p>

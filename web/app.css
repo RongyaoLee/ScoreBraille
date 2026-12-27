@@ -33,7 +33,7 @@ header{background:var(--paper);border-bottom:1px solid var(--line);padding-top:e
 nav{gap:4px}
 nav button{font-size:.93rem}
 #blind{color:var(--accent);font-weight:700}
-nav button[aria-pressed=true]:after{content:"开";font-size:.8em}
+nav button[aria-pressed=true]:after{content:"✓";font-size:.9em}
 .intro{padding:32px 0 24px}
 h1,h2,h3,p{margin:0}
 h1{font-size:clamp(1.65rem,3.3vw,2.1rem);line-height:1.4;letter-spacing:.01em;font-weight:720}
@@ -133,3 +133,38 @@ nav button:not(#blind) svg{display:none}.intro{padding:17px 0}.actions{width:100
 }
 @media(max-width:370px){.headerbar nav button{padding-inline:.2rem}.panelhead h2{font-size:1.08rem}.row select{padding-inline:.3rem}.save button{padding:0 .5rem}}
 @media(forced-colors:active){.cell b{background:GrayText;forced-color-adjust:none}.cell b.on{background:CanvasText}button[aria-pressed=true]{outline:3px solid Highlight}}
+
+.option{gap:9px;display:inline-flex;cursor:pointer;margin-top:12px;min-height:38px;line-height:1.5}
+input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0;accent-color:var(--accent);flex-shrink:0}
+#language{color:var(--accent);border-color:var(--line)}
+#morebox .option{margin:0}#dotCount{max-width:14rem}
+html[lang=en] .brand b{display:none}html[lang=en] .brand span{color:var(--ink);font-weight:720;font-size:1.35rem}
+html[lang=en] .actions button{padding-inline:.8rem}html[lang=en] #hint{font-size:.94rem}
+html[lang=en] #edit label{flex-direction:column;align-items:flex-start;gap:2px}
+html[lang=en] #edit{align-items:end}
+html[lang=en] .settings{gap:10px}html[lang=en] .privacy{margin-left:8px}
+@media(max-width:1180px){html[lang=en] h1{font-size:1.8rem}}
+@media(max-width:1050px){html[lang=en] .intro{align-items:flex-start;flex-direction:column}}
+@media(max-width:690px){
+nav button{padding-inline:.25rem;min-height:44px}
+#language{position:absolute;top:calc(9px + env(safe-area-inset-top));right:14px;min-height:40px;padding:0 .7rem}
+.actions button,html[lang=en] .actions button{padding:.35rem .45rem;font-size:.9rem}
+.actions button svg{display:none}
+html[lang=en] nav button{font-size:.83rem}
+html[lang=en] nav button svg{display:none}
+html[lang=en] .privacy{margin:0}
+html[lang=en] h1{font-size:1.51rem}
+html[lang=en] .actions{gap:5px}
+html[lang=en] .actions button{font-size:.84rem}
+html[lang=en] .settings{gap:6px}
+html[lang=en] #scan{margin-left:0}
+#chips button{flex-shrink:0}
+.save button{padding-inline:.55rem}
+}
+@media(max-width:450px){
+html[lang=en] nav{display:grid;grid-template-columns:1fr 1fr;gap:1px}
+html[lang=en] nav button{font-size:.96rem}
+html[lang=en] .actions{display:grid;grid-template-columns:1fr 1.2fr}
+html[lang=en] #import{grid-column:1/-1}
+}
+@media(max-width:350px){.brand span{font-size:.9rem}html[lang=en] .brand span{font-size:1.1rem}}

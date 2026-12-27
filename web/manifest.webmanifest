@@ -1,7 +1,7 @@
 {
   "name": "谱点 · ScoreBraille",
-  "short_name": "谱点",
-  "description": "离线识别五线谱，转写、校对和听读音乐盲文。",
+  "short_name": "ScoreBraille",
+  "description": "Free music braille for blind learners · 免费双语识谱与音乐盲文学习工具",
   "lang": "zh-CN",
   "start_url": "./index.html",
   "scope": "./",

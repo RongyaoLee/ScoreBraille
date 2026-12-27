@@ -74,7 +74,7 @@ if (Test-Path -LiteralPath $png) {
     } finally { $writer.Dispose() }
     $arguments += "/win32icon:$ico"
 }
-& $compiler @arguments (Join-Path $PSScriptRoot 'ScoreBraille.cs')
+& $compiler @arguments (Join-Path $PSScriptRoot 'ScoreBraille.cs') (Join-Path $PSScriptRoot 'Audiveris.cs')
 if ($LASTEXITCODE -ne 0) { throw "C# compilation failed ($LASTEXITCODE)." }
 if ($SmokeTest) {
     $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru

@@ -1,5 +1,6 @@
 /*
- * Offline OMR for isolated, unflagged notes on a single melodic staff.
+ * Offline OMR for one rhythmic voice per staff. Opt into advanced mode
+ * for beamed eighths/sixteenths, augmentation dots and aligned chords.
  * No network, DOM, model weights or native dependencies are required.
  */
 (function (root, factory) {
@@ -8,10 +9,18 @@
   else root.StaffOMR = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const locale = typeof module === 'object' && module.exports && typeof require === 'function'
+    ? require('./engine-i18n.js') : globalThis.EngineI18n;
+  const localize = locale ? locale.text : message => message;
+  const translatedError = message => new Error(localize(message));
   const lengths = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25 };
   const names = 'CDEFGAB';
   const round = Math.round;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function durationOf(n) {
+    return lengths[n.type] * (2 - 2 ** -(n.dots || 0));
+  }
 
   function settings(options) {
     const o = options || {};
@@ -19,9 +28,9 @@
     const beatType = Number(o.beatType == null ? 4 : o.beatType);
     const clef = o.clef || 'G';
     if (!Number.isInteger(beats) || beats < 1 || beats > 64 || ![1, 2, 4, 8, 16].includes(beatType)) {
-      throw new Error('请检查拍号。');
+      throw translatedError('请检查拍号。');
     }
-    if (clef !== 'G' && clef !== 'F') throw new Error('仅支持高音谱号和低音谱号。');
+    if (clef !== 'G' && clef !== 'F') throw translatedError('仅支持高音谱号和低音谱号。');
     return { beats, beatType, clef, capacity: beats * 4 / beatType };
   }
 
@@ -30,9 +39,9 @@
   function binarize(image) {
     const { width: w, height: h, data } = image || {};
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 48 || h < 32 ||
-        !data || data.length !== w * h * 4) throw new Error('请提供清晰的五线谱图片。');
+        !data || data.length !== w * h * 4) throw translatedError('请提供清晰的五线谱图片。');
     if (w * h > 12000000 || w > 10000 || h > 10000) {
-      throw new Error('图片尺寸过大，请裁剪到单行或几行五线谱后重试。');
+      throw translatedError('图片尺寸过大，请裁剪到单行或几行五线谱后重试。');
     }
     const grey = new Uint8Array(w * h);
     const ink = new Uint8Array(w * h);
@@ -107,12 +116,12 @@
     return { ink: flat, slope };
   }
 
-  function findStaves(ink, w, h) {
+  function findStaves(ink, w, h, coverage = 0.24) {
     const peaks = [];
     for (let y = 0; y < h; y++) {
       let n = 0;
       for (let i = y * w; i < (y + 1) * w; i++) n += ink[i];
-      if (n < w * 0.24) continue;
+      if (n < w * coverage) continue;
       let p = peaks[peaks.length - 1];
       if (!p || p.end < y - 1) {
         p = { start: y, end: y, sum: 0, moment: 0, strength: 0 };
@@ -255,7 +264,144 @@
     return stems;
   }
 
-  function scanStaff(ink, w, h, s, clef) {
+  // A beam is wider than a staff line and joins two stems. Project along
+  // the line connecting their tips, so modestly slanted groups also work.
+  function beamCount(ink, w, g, a, b) {
+    if (!a || !b || a.dir !== b.dir || b.x - a.x < 1.4 * g || b.x - a.x > 15 * g ||
+        Math.abs(b.y - a.y) > (b.x - a.x) * 0.43) return 0;
+    const bands = [];
+    let start = -1;
+    for (let d = 0; d <= Math.ceil(1.6 * g); d++) {
+      let hits = 0;
+      for (let i = 0; i < 19; i++) {
+        const t = 0.13 + i * 0.74 / 18;
+        const x = round(a.x + (b.x - a.x) * t);
+        const y = round(a.y + (b.y - a.y) * t) - d * a.dir;
+        hits += ink[y * w + x] || 0;
+      }
+      if (hits >= 15) {
+        if (start === -1) start = d;
+      } else if (start !== -1) {
+        if (d - start >= Math.max(2, 0.23 * g)) bands.push({ start, end: d });
+        start = -1;
+      }
+    }
+    if (!bands.length || bands[0].start > 0.28 * g || bands[0].end > 0.9 * g) return 0;
+    const second = bands[1];
+    return second && second.start >= 0.52 * g && second.start <= 1.15 * g ? 2 : 1;
+  }
+
+  function stemTip(ink, w, h, g, n) {
+    if (!n.dir) return null;
+    let longest = 0, best = null;
+    for (let dx = -Math.ceil(0.13 * g); dx <= Math.ceil(0.13 * g); dx++) {
+      const x = n.stemX + dx;
+      let end = 0, blanks = 0;
+      for (let d = round(0.33 * g); d <= 6.5 * g; d++) {
+        const y = round(n.y) + d * n.dir;
+        if (y < 0 || y >= h) break;
+        if (ink[y * w + x]) { end = d; blanks = 0; }
+        else if (++blanks > g * 0.11) break;
+      }
+      if (end > longest) {
+        longest = end;
+        best = { x, y: round(n.y) + end * n.dir, dir: n.dir };
+      }
+    }
+    return longest < 2 * g ? null : best;
+  }
+
+  // Find compact isolated blobs in the space to the right of a note. A dot
+  // goes in the adjacent space if a staff line passes through the head.
+  function dotCount(ink, w, h, s, n, limit) {
+    const g = s.g;
+    const line = (round((n.y - s.rows[0].y) * 2 / g) & 1) === 0;
+    const spaces = line ? [n.y - 0.5 * g, n.y + 0.5 * g] : [n.y];
+    let best = 0;
+    for (const cy of spaces) {
+      const first = Math.ceil(n.x + (n.type === 'whole' ? 0.9 : 0.69) * g);
+      const last = Math.floor(Math.min(w - 2, n.x + 2.56 * g, limit));
+      const top = round(cy - 0.315 * g), bottom = round(cy + 0.315 * g);
+      if (top < 0 || bottom >= h || last <= first) continue;
+      let dots = 0, previous = 0, left = -1, minY = bottom, maxY = top, area = 0;
+      for (let x = first; x <= last; x++) {
+        let count = 0;
+        for (let y = top; y <= bottom; y++) {
+          if (!ink[y * w + x]) continue;
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+          count++;
+        }
+        if (count) {
+          if (left < 0) left = x;
+          area += count;
+        } else if (left >= 0) {
+          const dx = x - left, dy = maxY - minY + 1;
+          const cx = (x - 1 + left) / 2;
+          if (left > first && dx >= g * 0.13 && dy >= g * 0.13 &&
+              dx <= g * 0.53 && dy <= g * 0.53 && dx > dy * 0.55 && dy > dx * 0.55 &&
+              area >= dx * dy * 0.44 && Math.abs((minY + maxY) / 2 - cy) < g * 0.18 &&
+              (dots ? cx - previous > 0.35 * g && cx - previous < 0.92 * g : cx - n.x < 1.66 * g)) {
+            dots++;
+            previous = cx;
+          }
+          if (dots >= 2) break;
+          left = -1; minY = bottom; maxY = top; area = 0;
+        }
+      }
+      best = Math.max(best, dots);
+    }
+    return best;
+  }
+
+  function advancedNotes(ink, w, h, s, candidates, bars) {
+    const { g } = s;
+    const events = [];
+    // First merge repeated matches of one note, then recover notes at a
+    // common x position only if they share stem, head style and duration.
+    for (const n of candidates) {
+      const event = events.find(e => Math.abs(e.x - n.x) < 1.16 * g);
+      if (!event) { events.push({ x: n.x, heads: [n] }); continue; }
+      const first = event.heads[0];
+      if (Math.abs(first.x - n.x) > 0.30 * g || n.type !== first.type || first.dir !== n.dir ||
+          (n.dir && Math.abs(first.stemX - n.stemX) > 0.21 * g) ||
+          event.heads.some(p => Math.abs(p.y - n.y) < 0.92 * g)) continue;
+      event.heads.push(n);
+    }
+    const accepted = events.filter(e => e.heads.length > 1 || !e.heads[0].clutter);
+    accepted.sort((a, b) => a.x - b.x);
+    const cleanBars = bars.filter(x => !accepted.some(e => Math.abs(e.x - x) < g * 0.9));
+    for (const [i, e] of accepted.entries()) {
+      e.heads.sort((a, b) => b.y - a.y);
+      const head = e.heads[0];
+      e.tip = head.type === 'quarter' ? stemTip(ink, w, h, g,
+        head.dir < 0 ? e.heads[e.heads.length - 1] : head) : null;
+      const next = accepted[i + 1];
+      const limit = next ? next.x - 0.72 * g : s.x2;
+      e.dots = Math.max(...e.heads.map(n => dotCount(ink, w, h, s, n, limit)));
+      const prev = accepted[i - 1];
+      e.left = prev && !cleanBars.some(x => prev.x < x && x < e.x)
+        ? beamCount(ink, w, g, prev.tip, e.tip) : 0;
+    }
+    const notes = [];
+    for (const [i, e] of accepted.entries()) {
+      const right = accepted[i + 1] ? accepted[i + 1].left : 0;
+      const depth = Math.max(e.left, right);
+      const beams = Array.from({ length: depth }, (_, k) =>
+        e.left > k ? (right > k ? 'continue' : 'end') : 'begin');
+      for (const [j, n] of e.heads.entries()) {
+        if (depth) n.type = depth === 1 ? 'eighth' : '16th';
+        n.chord = j > 0;
+        n.dots = e.dots;
+        n.beams = j ? [] : beams;
+        n.duration = durationOf(n);
+        notes.push(n);
+      }
+    }
+    return { notes, bars: cleanBars };
+  }
+
+  function scanStaff(ink, w, h, s, clef, advanced) {
     const { g, rows, x1, x2 } = s;
     const found = [], bars = barlines(ink, w, s);
     // A treble clef crosses all five lines and extends beyond both ends.
@@ -271,8 +417,10 @@
       }
       return hits / (y2-y1+1);
     }
-    if (covered(rows[0].y-1.2*g,rows[0].y-0.25*g)>0.72 &&
-        covered(rows[4].y+0.25*g,rows[4].y+1.2*g)>0.72 &&
+    // The looser head matching in advanced mode also picks up small clefs.
+    const extension = (advanced ? 0.75 : 1.2) * g;
+    if (covered(rows[0].y-extension,rows[0].y-0.25*g)>0.72 &&
+        covered(rows[4].y+0.25*g,rows[4].y+extension)>0.72 &&
         covered(rows[0].y,rows[4].y)>0.88) first=Math.max(first,right);
     const last = Math.min(w - Math.ceil(g * 1.1) - 1, round(x2 - 0.68 * g));
     for (let pitch = -6; pitch <= 14; pitch++) {
@@ -283,9 +431,16 @@
       const normal = masks(s, y, w, false);
       const wide = masks(s, y, w, true);
       for (let x = first; x <= last; x += Math.max(1, Math.floor(g / 12))) {
-        let stem = false;
+        let stem = false, dir = 0, stemX, offset = Infinity;
         for (let r = Math.floor(0.4 * g); r <= Math.ceil(0.73 * g); r++) {
-          if (up[x + r] || down[x - r]) { stem = true; break; }
+          if (!up[x + r] && !down[x - r]) continue;
+          stem = true;
+          if (!advanced) break;
+          if (Math.abs(r - 0.54 * g) < offset) {
+            offset = Math.abs(r - 0.54 * g);
+            dir = up[x + r] ? -1 : 1;
+            stemX = x - dir * r;
+          }
         }
         const mask = stem ? normal : wide;
         const rim = density(ink, mask.rim, x);
@@ -293,20 +448,23 @@
         const center = density(ink, mask.center, x);
         if (!stem && (center > 0.44 || !mask.center.length)) continue;
         const outside = density(ink, mask.outside, x);
-        if (outside > (stem ? 0.20 : 0.12)) continue;
+        if (outside > (advanced ? 0.49 : stem ? 0.20 : 0.12)) continue;
         const solid = stem && (center >= 0.54 || !mask.center.length);
         if (solid && rim < 0.63) continue;
         const score = 0.5 * rim + 0.2 * (solid ? center : 1 - center) + 0.3 * (1 - outside);
-        if (score < (solid ? 0.74 : 0.67) || verticalClutter(ink, w, x, y, s)) continue;
+        if (score < (solid ? 0.74 : 0.67)) continue;
+        const clutter = outside > (stem ? 0.20 : 0.12) || verticalClutter(ink, w, x, y, s);
+        if (clutter && !advanced) continue;
         const type = solid ? 'quarter' : stem ? 'half' : 'whole';
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
         found.push({ x, y, step: names[index % 7], octave: Math.floor(index / 7),
-          type, duration: lengths[type], score });
+          type, duration: lengths[type], score, dir, stemX, clutter });
       }
     }
     // One melody only. Non-maximum suppression also merges nearby scans of
     // the same head, including scans on neighboring staff positions.
     found.sort((a, b) => b.score - a.score);
+    if (advanced) return advancedNotes(ink, w, h, s, found, bars);
     const notes = [];
     for (const n of found) {
       if (!notes.some(p => Math.abs(p.x - n.x) < g * 1.16)) notes.push(n);
@@ -317,27 +475,34 @@
 
   function toMusicXML(notes, options) {
     const { beats, beatType, clef, capacity } = settings(options);
-    if (!Array.isArray(notes) || notes.length === 0) throw new Error('没有可转换的音符。');
+    if (!Array.isArray(notes) || notes.length === 0) throw translatedError('没有可转换的音符。');
     const groups = [];
-    let previous, total = 0;
+    let previous, total = 0, divisions = 4;
     for (const n of notes) {
       if (!n || typeof n.type !== 'string' || !Object.prototype.hasOwnProperty.call(lengths, n.type) ||
+          (n.dots != null && (!Number.isInteger(n.dots) || n.dots < 0 || n.dots > 3)) ||
+          (n.chord && (!previous || n.rest || previous.rest || n.type !== previous.type ||
+            (n.dots || 0) !== (previous.dots || 0) ||
+            (n.measure != null && previous.measure != null && n.measure !== previous.measure))) ||
           (!n.rest && (typeof n.step !== 'string' || !/^[A-G]$/.test(n.step) ||
             !Number.isInteger(n.octave) || n.octave < 0 || n.octave > 9 ||
-            (n.alter != null && ![-1, 0, 1].includes(n.alter))))) throw new Error('请检查音高和音符时值。');
-      if (!groups.length || (n.measure != null ? n.measure !== previous : total >= capacity)) {
+            (n.alter != null && ![-1, 0, 1].includes(n.alter))))) throw translatedError('请检查音高和音符时值。');
+      if (!groups.length || (!n.chord && (n.measure != null ? n.measure !== previous.measure : total >= capacity))) {
         groups.push([]);
         total = 0;
       }
       groups[groups.length - 1].push(n);
-      total += lengths[n.type];
-      previous = n.measure;
+      if (!n.chord) total += durationOf(n);
+      while (!Number.isInteger(durationOf(n) * divisions)) divisions *= 2;
+      previous = n;
     }
-    const attrs = '<attributes><divisions>4</divisions><key><fifths>0</fifths></key>' +
+    const attrs = '<attributes><divisions>' + divisions + '</divisions><key><fifths>0</fifths></key>' +
       '<time><beats>' + beats + '</beats><beat-type>' + beatType + '</beat-type></time>' +
       '<clef><sign>' + clef + '</sign><line>' + (clef === 'G' ? 2 : 4) + '</line></clef></attributes>';
     function writeMeasure(group, i) {
       const alters = new Map();
+      const events = group.filter(n => !n.chord);
+      let eventIndex = -1;
       const xml = group.map(n => {
         let body = '<rest/>', accidental = '';
         if (!n.rest) {
@@ -350,8 +515,25 @@
           }
           alters.set(key, alter);
         }
-        return '<note>' + body + '<duration>' + (4 * lengths[n.type]) + '</duration>' +
-          '<type>' + n.type + '</type>' + accidental + '</note>';
+        // If manual edits split or shorten a group, emit only connections
+        // still backed by both neighbors in this measure.
+        let beams = '';
+        if (!n.chord) {
+          eventIndex++;
+          const left = events[eventIndex - 1], right = events[eventIndex + 1];
+          for (let k = 0; k < 2; k++) {
+            const flag = (e, values) => e && !e.rest && (e.type === '16th' || (!k && e.type === 'eighth')) &&
+              Array.isArray(e.beams) && values.includes(e.beams[k]);
+            const before = flag(left, ['begin', 'continue']) && flag(n, ['continue', 'end']);
+            const after = flag(right, ['continue', 'end']) && flag(n, ['begin', 'continue']);
+            if (!before && !after) break;
+            beams += '<beam number="' + (k + 1) + '">' +
+              (before ? after ? 'continue' : 'end' : 'begin') + '</beam>';
+          }
+        }
+        return '<note>' + (n.chord ? '<chord/>' : '') + body +
+          '<duration>' + (divisions * durationOf(n)) + '</duration>' +
+          '<type>' + n.type + '</type>' + '<dot/>'.repeat(n.dots || 0) + accidental + beams + '</note>';
       }).join('\n');
       return '<measure number="' + (i + 1) + '">' + (i ? '' : attrs) + '\n' + xml + '\n</measure>';
     }
@@ -362,12 +544,17 @@
 
   function recognize(image, options) {
     const opts = settings(options);
+    const advanced = !!options && options.advanced === true;
     const bitmap = binarize(image);
     const { width: w, height: h } = image;
     const { ink, slope } = straighten(bitmap, w, h);
-    const rows = findStaves(ink, w, h);
-    if (!rows.length) throw new Error('没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。');
-    const warnings = [
+    let rows = findStaves(ink, w, h, advanced ? 0.48 : 0.24);
+    if (advanced && !rows.length) rows = findStaves(ink, w, h);
+    if (!rows.length) throw translatedError('没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。');
+    const warnings = advanced ? [
+      '高级识别会尝试读取横梁、附点和同一时值的和弦，请逐个核对。',
+      '独立符尾、休止符、升降记号、连音、多声部和跨谱表记号可能漏读或误读。复杂谱请导入 MusicXML。'
+    ] : [
       '图片识别仅适合单声部的全、二分和四分音符。谱号与拍号采用手动设置，按无升降号处理。请逐音核对。',
       '休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。'
     ];
@@ -376,27 +563,30 @@
       const lines = s.rows.map(r => r.y);
       const dx = (lines[2] - h / 2) * slope;
       staves.push({ x1: round(s.x1 - dx), x2: round(s.x2 - dx), lines, gap: s.g, slope });
-      const result = scanStaff(ink, w, h, s, opts.clef);
+      const result = scanStaff(ink, w, h, s, opts.clef, advanced);
       if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
       let previous = null;
       for (const n of result.notes) {
-        if (!previous || result.bars.some(x => x > previous.x && x < n.x) ||
-            totals[totals.length - 1] >= opts.capacity) totals.push(0);
-        totals[totals.length - 1] += n.duration;
+        if (!n.chord) {
+          if (!previous || result.bars.some(x => x > previous.x && x < n.x) ||
+              totals[totals.length - 1] >= opts.capacity) totals.push(0);
+          totals[totals.length - 1] += n.duration;
+        }
         const { step, octave, type, duration } = n;
         notes.push({ x: round(n.x - (n.y - h / 2) * slope), y: round(n.y + (n.x - w / 2) * slope),
-          step, octave, type, duration, staff, measure: totals.length });
+          step, octave, type, duration, staff, measure: totals.length,
+          ...(advanced ? { chord: n.chord, dots: n.dots, beams: n.beams } : {}) });
         previous = n;
       }
     }
-    if (!notes.length) throw new Error('找到谱线，但未识别出清晰的音符。请尝试放大裁剪或导入 MusicXML。');
+    if (!notes.length) throw translatedError('找到谱线，但未识别出清晰的音符。请尝试放大裁剪或导入 MusicXML。');
     if (rows.length > 1) warnings.push('各行按同一旋律从上到下依次读取。请勿将钢琴双谱表当作单旋律。');
     if (rows.some(s => s.g < 9)) warnings.push('谱线间距较小，空心符头容易误识别，请检查时值。');
     const unmatched = totals.flatMap((n, i) => n !== opts.capacity ? [i + 1] : []);
     if (unmatched.length) warnings.push('第 ' + unmatched.slice(0, 12).join('、') +
       (unmatched.length > 12 ? ' 等' : '') + ' 小节的时值与拍号不符，请核对分节、弱起或漏识别的音符。');
-    return { xml: toMusicXML(notes, opts), warnings, notes, staves };
+    return { xml: toMusicXML(notes, opts), warnings:warnings.map(localize), notes, staves };
   }
 
-  return { recognize, toMusicXML };
+  return { recognize, toMusicXML, durationOf };
 });

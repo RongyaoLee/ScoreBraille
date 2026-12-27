@@ -2,6 +2,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
@@ -10,16 +11,44 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("谱点 · ScoreBraille")]
 [assembly: AssemblyProduct("ScoreBraille")]
-[assembly: AssemblyDescription("五线谱转音乐盲文")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyDescription("Sheet music to braille · 五线谱转音乐盲文")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyInformationalVersion("0.2.0")]
 
-internal sealed class ScoreBraille : Form
+internal sealed partial class ScoreBraille : Form
 {
     private const string Host = "app.scorebraille.local";
     private readonly bool smoke;
     private readonly WebView2 view;
     private readonly Timer startup = new Timer();
     private int status = 1;
+    private bool english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "zh";
+
+    private string Localized(string zh, string en) { return english ? en : zh; }
+
+    private void ApplyLanguage()
+    {
+        Text = Localized("谱点 · 五线谱转音乐盲文", "ScoreBraille · Sheet music to braille");
+        view.AccessibleName = Localized("谱点", "ScoreBraille");
+        UpdateRecognitionButton();
+    }
+
+    private async void SyncLanguage(object sender, object args)
+    {
+        if (IsDisposed || Disposing || view.IsDisposed) return;
+        try
+        {
+            string lang = await view.ExecuteScriptAsync(
+                "document.documentElement.lang.toLowerCase().split('-')[0]");
+            if (IsDisposed || Disposing || view.IsDisposed) return;
+            if (lang != "\"en\"" && lang != "\"zh\"") return;
+            english = lang == "\"en\"";
+            ApplyLanguage();
+        }
+        catch (InvalidOperationException) { /* The web view has closed. */ }
+        catch (System.Runtime.InteropServices.COMException) { /* The page is changing. */ }
+    }
 
     [STAThread]
     private static int Main(string[] args)
@@ -36,7 +65,6 @@ internal sealed class ScoreBraille : Form
     private ScoreBraille(bool test)
     {
         smoke = test;
-        Text = "谱点 · 五线谱转音乐盲文";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -44,10 +72,15 @@ internal sealed class ScoreBraille : Form
         var bounds = Screen.PrimaryScreen.WorkingArea;
         ClientSize = new Size(Math.Min(1240, bounds.Width - 52), Math.Min(848, bounds.Height - 84));
         if (smoke) { ShowInTaskbar = false; Opacity = 0; }
-        view = new WebView2 { Dock = DockStyle.Fill, AccessibleName = "谱点" };
+        view = new WebView2 { Dock = DockStyle.Fill, TabIndex = 1 };
+        ApplyLanguage();
         Controls.Add(view);
+        ConfigureRecognition();
         startup.Interval = 30000;
-        startup.Tick += delegate { Fail(2, "页面启动超时。请检查应用文件和 WebView2 运行时。"); };
+        startup.Tick += delegate {
+            Fail(2, Localized("页面启动超时。请检查应用文件和 WebView2 运行时。",
+                "Startup timed out. Check the app files and WebView2 Runtime."));
+        };
         FormClosed += delegate { startup.Dispose(); };
     }
 
@@ -66,9 +99,10 @@ internal sealed class ScoreBraille : Form
         {
             string page = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "web", "index.html");
             if (!File.Exists(page))
-                MessageBox.Show(this, message, "谱点", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            else if (MessageBox.Show(this, message + "\n\n是否用默认浏览器打开本地版谱点？",
-                "谱点", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            else if (MessageBox.Show(this, message + "\n\n" + Localized("是否用默认浏览器打开本地版谱点？",
+                "Open the offline version of ScoreBraille in your default browser?"),
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
             {
                 try
                 {
@@ -77,7 +111,8 @@ internal sealed class ScoreBraille : Form
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "请手动打开 web 文件夹中的 index.html。\n" + ex.Message,
+                    MessageBox.Show(this, Localized("请手动打开 web 文件夹中的 index.html。",
+                        "Open index.html in the web folder.") + "\n" + ex.Message,
                         Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
@@ -94,7 +129,8 @@ internal sealed class ScoreBraille : Form
             string assets = Path.Combine(root, "web");
             if (!File.Exists(Path.Combine(assets, "index.html")))
             {
-                Fail(3, "缺少 web 文件夹。请将整个压缩包解压后再运行 ScoreBraille.exe。");
+                Fail(3, Localized("缺少网页文件。请将整个压缩包解压后再运行 ScoreBraille.exe。",
+                    "Missing web files. Extract the entire ZIP file before running ScoreBraille.exe."));
                 return;
             }
             startup.Start();
@@ -124,16 +160,20 @@ internal sealed class ScoreBraille : Form
                 OpenGitHub(args.Uri, args.IsUserInitiated);
             };
             web.NavigationCompleted += Loaded;
+            web.DocumentTitleChanged += SyncLanguage;
             web.Navigate("https://" + Host + "/index.html");
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            Fail(4, "需要 Microsoft Edge WebView2 运行时。请从微软官网下载 Evergreen x64 运行时后重试。");
+            Fail(4, Localized("需要 Microsoft Edge WebView2 运行时。请从微软官网下载 Evergreen x64 运行时后重试。",
+                "Install the Microsoft Edge WebView2 Evergreen x64 Runtime and try again."));
         }
         catch (Exception ex)
         {
-            Fail(5, smoke ? ex.ToString() :
-                "无法启动谱点。请确认已完整解压文件，且已安装 WebView2 运行时。\n" + ex.Message);
+            Fail(5, smoke ? ex.ToString() : Localized(
+                "无法启动谱点。请确认已完整解压文件，且已安装 WebView2 运行时。",
+                "ScoreBraille could not start. Check that the ZIP was fully extracted and WebView2 is installed.")
+                + "\n" + ex.Message);
         }
     }
 
@@ -153,7 +193,8 @@ internal sealed class ScoreBraille : Form
         try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "无法打开默认浏览器。\n" + ex.Message, Text,
+            MessageBox.Show(this, Localized("无法打开默认浏览器。", "Could not open the default browser.")
+                + "\n" + ex.Message, Text,
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -163,11 +204,14 @@ internal sealed class ScoreBraille : Form
         if (!args.IsSuccess)
         {
             if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                Fail(6, "未能载入本机页面。请检查 web 文件夹。");
+                Fail(6, Localized("未能载入本机页面。请检查 web 文件夹。",
+                    "Could not load the local page. Check the web folder."));
             return;
         }
         if (!smoke)
         {
+            SyncLanguage(sender, args);
+            advanced.Enabled = true;
             startup.Stop();
             status = 0;
             view.Focus();
@@ -183,7 +227,7 @@ internal sealed class ScoreBraille : Form
                 "!!document.querySelector('#import') && !!document.querySelector('#image') && " +
                 "document.querySelector('#chips').childElementCount > 0");
             if (IsDisposed || Disposing) return;
-            if (ok != "true") { Fail(7, "脚本自检失败。"); return; }
+            if (ok != "true") { Fail(7, Localized("脚本自检失败。", "Script self-test failed.")); return; }
             startup.Stop();
             status = 0;
             Close();
