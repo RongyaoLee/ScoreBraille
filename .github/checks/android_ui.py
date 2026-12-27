@@ -17,6 +17,8 @@ def adb(*args, timeout=15):
 
 BLIND = r"^(?:盲人模式|Blind mode)"
 CAMERA = r"^(?:拍照识谱|Scan with camera)"
+ADVANCED = r"^(?:进阶示例|Advanced demo)$"
+EIGHTHS = r"(?:\b4\s*个八分音符|\b4\s+eighth notes\b)"
 DEMO = r"^(?:三行示例|Three[- ]line demo)"
 GUIDE = r"盲人模式已开启|Blind mode is on|跳至听读|Go to reader"
 NEXT = r"^(?:下一行|Next line)"
@@ -100,6 +102,14 @@ def check():
     find(BLIND, screen, timeout=65, tap=True)
     pid = adb("shell", "pidof", PACKAGE)
     find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
+    find(ADVANCED, screen, tap=True)
+    find(EIGHTHS, screen, scrolls=5, timeout=55)
+    # Return to the demo controls from the live announcement or summary.
+    width, height = screen
+    for _ in range(3):
+        x = str(width * 4 // 5)
+        adb("shell", "input", "swipe", x, str(height // 4), x, str(height * 4 // 5), "325")
+    find(BLIND, screen)
     find(DEMO, screen, tap=True)
     find(GUIDE, screen, scrolls=3)
     find(row(1), screen, scrolls=4, timeout=45)

@@ -64,7 +64,7 @@ jobs:
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-      - name: Verify APK accessibility and navigate all three demo lines in Blind mode
+      - name: Verify the eighth-note summary and navigate three demo lines in Blind mode
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
