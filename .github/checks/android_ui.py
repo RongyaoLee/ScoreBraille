@@ -50,6 +50,7 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
     width, height = screen
     last = "No readable accessibility tree"
     misses = 0
+    empty = 0
     while time.monotonic() < deadline:
         time.sleep(0.7)
         try:
@@ -60,6 +61,21 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
             root = ET.fromstring(adb("exec-out", "cat", TREE))
             items = list(visible(root, width, height))
             if not items:
+                empty += 1
+                nodes = list(root.iter("node"))
+                packages = sorted({n.get("package", "") for n in nodes})
+                last = f"{len(nodes)} nodes, no visible app labels, packages={packages}"
+                if empty in (1, 4, 8):
+                    print(last, [n.get("class") for n in nodes[:10]], flush=True)
+                    focus = adb("shell", "dumpsys", "window", "windows")
+                    print([line.strip() for line in focus.splitlines()
+                           if "mCurrentFocus" in line or "mFocusedApp" in line], flush=True)
+                if empty == 4 and pattern == BLIND and tap and PACKAGE not in packages:
+                    # On a cold emulator the boot UI can take focus after am start.
+                    # Only restore the initial activity, never restart during navigation.
+                    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+                    adb("shell", "wm", "dismiss-keyguard")
+                    adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45)
                 continue
             last = " | ".join(label[:100] for label, _, _ in items[:24])
             for label, (x, y), enabled in items:
@@ -97,9 +113,15 @@ def check():
     print("Verified installed version", version)
     size = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
     screen = tuple(map(int, size[-1]))
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
+    # Wait for the emulator launcher to settle before the first WebView load.
+    try:
+        adb("shell", "am", "wait-for-broadcast-idle", timeout=20)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        print("Boot broadcasts are still active, waiting for accessible labels.")
     print(adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45))
-    find(BLIND, screen, timeout=65, tap=True)
+    find(BLIND, screen, timeout=90, tap=True)
     pid = adb("shell", "pidof", PACKAGE)
     find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
     find(ADVANCED, screen, tap=True)
