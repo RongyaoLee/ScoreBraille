@@ -8,7 +8,13 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 [下载最新正式版](https://github.com/RongyaoLee/ScoreBraille/releases/latest) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
 
-[倾斜、分行与节奏对比](docs/recognition-033.md) · [八分音符评测](docs/eighth.md) · [历史印刷谱测试](docs/benchmarks.md) · [多行识别测试](docs/multiline.md)
+[交响曲、进行曲与练习曲实测](docs/recognition-034.md) · [倾斜、分行与节奏对比](docs/recognition-033.md) · [八分音符评测](docs/eighth.md) · [历史印刷谱测试](docs/benchmarks.md) · [多行识别测试](docs/multiline.md)
+
+## 练习钢琴和总谱中的一条声部
+
+打开“双谱表示例”。按“下一行”会从原图第 1 行跳到第 3 行。把“图片读谱方式”换成“双谱表 · 只读下行”，检查低音谱号，按“重新识别”，即可听第 2 和第 4 行。总谱也可按每组固定行数只取其中一行。漏行、缩编、声部交叉和休止小节会影响结果，请先对照原谱。未核对的自动转写不能直接用于考试或演出。
+
+In Auto mode, use **Next flagged note** to hear where readings differ, or **Next flagged bar** to review a passage. Paired staff and fixed staff modes export just the selected lines. Check the staff order and clef first. Use verified MusicXML when the layout changes.
 
 ## 先试两小节
 
@@ -16,9 +22,9 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | 下载 [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.3/ScoreBraille-release.apk)。旧测试版用户请先导出成果并卸载旧版。建议更新系统 WebView 并安装离线中文语音。 |
-| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.3/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
-| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.3/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
+| Android | 下载 [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.4/ScoreBraille-release.apk)。旧测试版用户请先导出成果并卸载旧版。建议更新系统 WebView 并安装离线中文语音。 |
+| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.4/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
+| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.4/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
 
 ## 多行练习与无障碍

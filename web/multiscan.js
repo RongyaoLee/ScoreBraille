@@ -112,6 +112,25 @@
     const step = Math.max(1, Math.floor(gap / 7));
     const pad = Math.max(1, round(0.12 * gap)), side = Math.ceil(0.36 * gap);
     const lum = p => 255 - (255 - (data[p] + 2 * data[p + 1] + data[p + 2]) / 4) * data[p + 3] / 255;
+    // Check the neighbours before cropping. A strip cut from woven cloth
+    // or ruled paper can look like an isolated staff once its edges vanish.
+    const extra = [0, 0, 0, 0];
+    const distances = [-4, -3, 3, 4];
+    const stride = Math.max(1, Math.floor(width / 100));
+    for (let x = 0; x < width; x += stride) {
+      const y = mid + round((x - width / 2) * slope);
+      for (let j = 0; j < distances.length; j++) {
+        const cy = round(y + distances[j] * gap);
+        if (cy < side || cy >= height - side) continue;
+        const p = (cy * width + x) * 4;
+        const paper = Math.min(lum(p - side * width * 4), lum(p + side * width * 4));
+        for (let dy = -pad; dy <= pad; dy++) {
+          if (lum(p + dy * width * 4) < paper - 6) { extra[j]++; break; }
+        }
+      }
+    }
+    const [outerTop, top, bottom, outerBottom] = extra.map(n => n * stride > 0.55 * width);
+    if ((outerTop && top) || (top && bottom) || (bottom && outerBottom)) return false;
     let run = 0;
     for (let x = 0; x < width; x += step) {
       let strokes = 0;
@@ -181,11 +200,12 @@
     const staff = { gap: s.gap / scale, slope: s.slope + slope, barLengths: s.barLengths, flats: s.flats,
       x1: round(transform(s.x1)), x2: round(transform(s.x2)),
       lines: s.lines.map(y => transform(y) + offset) };
-    const notes = scan.result.notes.filter(n => n.staff === idx).map(n => {
+    const sourceNotes = scan.result.notes.filter(n => n.staff === idx);
+    const notes = sourceNotes.map(n => {
       const x = round(transform(n.x));
       return { ...n, x, y: round(transform(n.y) + offset + (x - width / 2) * slope) };
     });
-    return { staff, notes, scan, scale, offset, slope };
+    return { staff, notes, scan, scale, offset, slope, sourceNotes };
   }
 
   function merit(candidate) {
@@ -316,7 +336,16 @@
       if (segment.result.staves.length !== 1) continue;
       const candidate = recover(segment, 0, image.width, start, slope);
       if (Math.abs(candidate.staff.lines[2] - mid) > gap * 0.6) continue;
-      if (prior && merit(candidate) <= merit(prior) + 0.03) continue;
+      if (prior && merit(candidate) <= merit(prior) + 0.03) {
+        selector.reviewNotes(prior, candidate, image.width);
+        // With no improved rows the full page is returned as-is, at its
+        // original scan scale. Copy only the review metadata back.
+        prior.notes.forEach((n, index) => {
+          if (n.review) prior.sourceNotes[index].review = n.review;
+        });
+        continue;
+      }
+      if (prior) selector.reviewNotes(candidate, prior, image.width);
       compact(candidate);
       if (prior) { rows[baseline] = candidate; disagreement = true; }
       else rows.push(candidate);

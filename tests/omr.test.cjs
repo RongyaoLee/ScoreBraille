@@ -227,3 +227,60 @@ test('Convert a tilted raster with beamed dyads and augmentation dots through to
   assert.equal(result.brf.split('+').length - 1, 3);
   assert.equal(result.brf.split("'").length - 1, 2);
 });
+
+test('Separated chord dots survive wide spacing without reading a vertical bar as dots', () => {
+  for (const g of [8,10,12,16,24]) {
+    for (const shape of ['dots','bar','one','none']) {
+      const chord=[[10,3,'quarter',-1],[10,7,'quarter',-1],[21,1],[26,2,'half']];
+      const dots=shape==='dots'?[[10.72,3,1],[10.72,7,1]]:shape==='one'?[[10.72,3,1]]:[];
+      const image=page(g,[chord],{dots});
+      if (shape==='bar') {
+        for (let y=5*g;y<=9*g;y++) for (let x=Math.round(g*11.75);x<Math.round(g*12.05);x++) {
+          const pos=(y*image.width+x)*4;
+          image.data.fill(0,pos,pos+3);
+        }
+      }
+      const notes=recognize(image,{advanced:true}).notes;
+      assert.deepEqual(notes.map(n=>n.type),['quarter','quarter','quarter','half']);
+      assert.deepEqual(notes.map(n=>n.dots),shape==='dots'?[1,1,0,0]:[0,0,0,0]);
+    }
+  }
+});
+
+test('A softened piano barline spanning staves does not create hollow noteheads', () => {
+  const g=10, image=page(g,[[[10,3,'quarter',-1],[21,1],[26,2,'half']]]);
+  const {data,width}=image;
+  function black(x,y) {
+    const p=4*(y*width+x);
+    data.fill(0,p,p+3);
+  }
+  for (let j=5;j<=9;j++) for (let x=2*g;x<49*g;x++) black(x,j*g+1);
+  for (let y=5*g;y<=13*g;y++) for (let dx=0;dx<2;dx++) black(16*g+dx,y);
+  // Simulate optical blur near the barline, preserving the true half note.
+  const source=data.slice();
+  for (let x=13*g;x<=19*g;x++) for (let y=4*g;y<=12*g;y++) {
+    let total=0;
+    for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) total+=source[4*((y+j)*width+x+i)];
+    const p=4*(y*width+x);
+    data.fill(total/9,p,p+3);
+  }
+  const notes=recognize(image,{advanced:true}).notes;
+  assert.deepEqual(notes.map(n=>n.type),['quarter','quarter','half']);
+  assert.deepEqual(notes.map(n=>n.measure),[1,2,2]);
+});
+
+test('A staff line parallel to one thick beam is not a second beam', () => {
+  for (const g of [7,8]) {
+    const {data,width,height}=page(g,[[[10,6,'quarter',-1],[14,6,'quarter',-1],[26,2,'half']]]);
+    function black(x,y) {
+      const p=4*(y*width+x);
+      data.fill(0,p,p+3);
+    }
+    for (let j=5;j<=9;j++) for (let x=2*g;x<49*g;x++) black(x,j*g+1);
+    for (let x=Math.round(9.46*g);x<=Math.round(13.46*g);x++) {
+      for (let y=Math.round(9.4*g);y<=10*g;y++) black(x,y);
+    }
+    const notes=recognize({data,width,height},{advanced:true}).notes;
+    assert.deepEqual(notes.map(n=>n.type),['eighth','eighth','half']);
+  }
+});

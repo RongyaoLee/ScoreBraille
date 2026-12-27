@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.3). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.4). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -28,6 +28,14 @@ Try **Three-line demo**. Each line has seven notes. Choose **Next line** twice t
 - In **Edit notes** use the arrow keys on the note buttons or the reader controls. Set pitch, octave and duration. **More options** lets you change dots, simultaneous notes and bar boundaries. Use **Undo** to reverse an edit. Save your MusicXML before closing the app.
 - For orchestral or piano scores, start from proofread MusicXML. Choose one instrument and staff at a time. Use UTF-8 score-partwise XML or MXL, up to 12 MB compressed and decompressed. For PDF, the Windows app can invoke a separate [Audiveris](https://github.com/Audiveris/audiveris) installation with Alt+A. Other platforms can import the MusicXML it exports.
 - The app stores display, language and rate preferences. Scores stay in memory during your session. Your system file picker or cloud storage provider may have its own sync settings. Audio prompts require a local voice.
+
+## Practice one part and review scan differences
+
+Choose **Paired staff demo**. Next line goes from original line 1 to line 3. Under **Image layout**, choose **Pairs · lower staff only**, check the bass clef and rescan. The reader now follows lines 2 and 4. A new photo starts in continuous mode.
+
+For a fixed orchestral layout, choose **Full score · fixed staff**. Set the number of staves per system and the staff to read. Staff 5 of each 8 selects source lines 5, 13 and so on. Check the clef and rescan. Only selected lines are read and exported. Check for missing staves, omitted bars of rests or changing instrument order. Bar numbers are local to the selected notes. Save your work before rescanning.
+
+In Blind mode, use **Go to flagged notes** when Auto scans differ. **Next flagged note** and **Previous flagged note** wrap around and skip reviewed items. **Next flagged bar** jumps past the current bar. **Mark reviewed** clears a reminder and can be reversed. This only changes the current review list. Continuous reading can include spoken differences if you enable that option. Flags indicate disagreements between scans. Unflagged notes still need proofreading.
 
 ## Share feedback
 

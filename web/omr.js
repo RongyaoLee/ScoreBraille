@@ -200,6 +200,35 @@
     return candidates.sort((a, b) => b.score - a.score || a.g - b.g);
   }
 
+  // Woven covers can have many regularly spaced projection peaks. A
+  // real staff has substantially clearer spaces and stops at five lines.
+  // Work within the common extent so a short staff is not penalized.
+  function staffStructure(ink, w, h, rows, g, x1, x2) {
+    function density(y) {
+      if (y < 0 || y >= h) return 0;
+      let hits = 0;
+      for (let p = y * w + x1; p <= y * w + x2; p++) hits += ink[p];
+      return hits / (x2 - x1 + 1);
+    }
+    function ridge(y) {
+      let best = 0;
+      for (let j = round(y - 0.12 * g); j <= round(y + 0.12 * g); j++)
+        best = Math.max(best, density(j));
+      return best;
+    }
+    const lines = rows.map(r => ridge(r.y)).sort((a, b) => a - b);
+    const spaces = rows.slice(1).map((r, i) => density(round((r.y + rows[i].y) / 2)))
+      .sort((a, b) => a - b);
+    const cover = lines[2], background = (spaces[1] + spaces[2]) / 2;
+    // Require both a visible difference and a twofold concentration of
+    // ink. A grainy background can have high peaks even in the spaces.
+    if (cover - background < 0.14 || cover < 2 * background) return false;
+    // Extra rulings at the same distance are common on ruled covers.
+    // Ignore short ledger lines and isolated strokes outside the staff.
+    const limit = Math.max(0.24, 0.70 * cover);
+    return ridge(rows[0].y - g) < limit && ridge(rows[4].y + g) < limit;
+  }
+
   function findStaves(ink, w, h) {
     const projection = new Uint16Array(h);
     for (let y = 0; y < h; y++) {
@@ -228,7 +257,8 @@
         run = n >= 3 ? run + 1 : 0;
         if (run >= minRun) { x1 = Math.min(x1, x - run + 1); x2 = x; }
       }
-      if (x2 - x1 >= Math.max(g * 7, 0.21 * w)) staves.push({ g, rows, x1, x2 });
+      if (x2 - x1 >= Math.max(g * 7, 0.21 * w) && staffStructure(ink, w, h, rows, g, x1, x2))
+        staves.push({ g, rows, x1, x2 });
     }
     return staves.sort((a, b) => a.rows[0].y - b.rows[0].y);
   }
@@ -376,7 +406,7 @@
 
   // A beam is wider than a staff line and joins two stems. Project along
   // the line connecting their tips, so modestly slanted groups also work.
-  function beamCount(ink, w, g, a, b) {
+  function beamCount(ink, w, g, a, b, staff) {
     if (!a || !b || a.dir !== b.dir || b.x - a.x < 1.4 * g || b.x - a.x > 15 * g ||
         Math.abs(b.y - a.y) > (b.x - a.x) * 0.43) return 0;
     const bands = [];
@@ -411,6 +441,12 @@
       if (!hits) return 0;
     }
     const second = bands[1];
+    // A thin parallel staff line can resemble the inner beam of a sixteenth.
+    if (second && second.end-second.start < .58*(bands[0].end-bands[0].start)) {
+      const offset = (second.start+second.end-1)*a.dir/2;
+      if (staff.rows.some(r=>Math.abs(a.y-offset-r.y)<.22*g &&
+          Math.abs(b.y-offset-r.y)<.22*g)) return 1;
+    }
     return second && second.start >= 0.52 * g && second.start <= 1.15 * g ? 2 : 1;
   }
 
@@ -711,6 +747,36 @@
     return 0;
   }
 
+  // Dots on a chord can extend farther right and touch the adjoining
+  // staff lines in a scan. Require two separate, aligned compact cores.
+  function chordDot(ink,w,h,s,heads,limit) {
+    const g=s.g, hits=[];
+    for (const n of heads) {
+      const line=(round((n.y-s.rows[0].y)*2/g)&1)===0;
+      const y=round(n.y-(line ? .5 : 0)*g), r=Math.max(1,round(.08*g));
+      if (y<g || y>=h-g) continue;
+      const start=round(n.x+g), end=Math.min(w-1,Math.floor(limit),round(n.x+2.55*g));
+      let left=-1;
+      for(let x=start;x<=end;x++) {
+        if (ink[y*w+x]) { if (left<0) left=x; continue; }
+        if (left<0) continue;
+        const a=left, width=x-a, cx=(a+x-1)/2;
+        left=-1;
+        if (a===start || width<.24*g || width>.62*g || cx-n.x>2.18*g) continue;
+        let core=0, extension=0;
+        for(const sign of [-1,1]) for(let i=a;i<x;i++) {
+          core+=ink[(y+sign*r)*w+i];
+          extension+=ink[(y+sign*round(.75*g))*w+i];
+        }
+        // A continuous barline or stem is not a column of separate dots.
+        if (core<1.2*width || extension>1.25*width) continue;
+        if (hits.some(p=>Math.abs(p.x-cx)<.21*g && Math.abs(p.y-y)>.7*g)) return true;
+        hits.push({x:cx,y});
+      }
+    }
+    return false;
+  }
+
   function advancedNotes(ink, w, h, s, candidates, bars) {
     const { g } = s;
     const events = [];
@@ -737,10 +803,11 @@
       const next = accepted[i + 1];
       const limit = next ? next.x - 0.72 * g : s.x2;
       e.dots = Math.max(...e.heads.map(n => dotCount(ink, w, h, s, n, limit)));
+      if (!e.dots && e.heads.length > 1 && chordDot(ink,w,h,s,e.heads,limit)) e.dots=1;
       const prev = accepted[i - 1];
       e.left = 0;
       if (prev && !cleanBars.some(x => prev.x < x && x < e.x)) {
-        e.left = beamCount(ink, w, g, prev.tip, e.tip);
+        e.left = beamCount(ink, w, g, prev.tip, e.tip, s);
         if (e.left<2 && doubleBeamAcrossStems(ink,w,h,s,prev,e)) e.left=2;
         if (!e.left) e.left=bridgeBeam(ink,w,h,s,prev,e);
       }
@@ -764,6 +831,24 @@
       }
     }
     return { notes, bars: cleanBars };
+  }
+
+  // Check the three ledger strokes nearest the staff. A descending
+  // stem alone can belong to a fingering, a beam or a different staff.
+  function highLedgers(ink, w, x, s) {
+    const { g, rows } = s;
+    const radius = round(.71 * g);
+    for (let k = 1; k <= 3; k++) {
+      const y = rows[0].y - k * g;
+      let support = 0;
+      for (let j = round(y - .16 * g); j <= round(y + .16 * g); j++) {
+        let hits = 0;
+        for (let i = -radius; i <= radius; i++) hits += ink[j * w + x + i];
+        support = Math.max(support, hits);
+      }
+      if (support < .78 * (2 * radius + 1)) return false;
+    }
+    return true;
   }
 
   function scanStaff(ink, w, h, s, clef, advanced) {
@@ -794,7 +879,7 @@
     // Blurring broadens the staff lines and can break the thinner stems.
     const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
     const maxMiss = clamp(1.5 * thickness, 0.20 * g, 0.39 * g);
-    for (let pitch = -6; pitch <= 14; pitch++) {
+    for (let pitch = -6; pitch <= (advanced ? 17 : 14); pitch++) {
       const y = rows[4].y - pitch * g / 2;
       if (y < 0.85 * g || y >= h - 0.85 * g) continue;
       const fine = advanced && g<=12 && thickness<.23*g;
@@ -823,6 +908,8 @@
         const outside = density(ink, mask.outside, x);
         if (outside > (advanced ? 0.49 : stem ? 0.30 : 0.12)) continue;
         const solid = stem && (center >= 0.54 || !mask.center.length);
+        if (pitch > 14 && (!solid || stem !== 1 || dir !== 1 || !highLedgers(ink, w, x, s) ||
+            found.some(n => n.y > y + .25 * g && n.y < y + .75 * g && Math.abs(n.x - x) < .6 * g))) continue;
         if (solid && rim < 0.63) continue;
         if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
         if (!stem && advanced && bars.some(bar => Math.abs(x-bar)<.65*g)) continue;
@@ -838,6 +925,10 @@
         // A stroke running exactly from the top to the bottom line can be
         // a barline or the edge of a stacked time signature. A hollow head
         // in the staff interior needs a stem that really ends at that head.
+        // A piano barline can extend into the next staff. At a crossing
+        // with a staff line or tie, require an actual hollow oval rim.
+        if (advanced && type==='half' && rim<.65 &&
+            bars.some(xb=>Math.abs(xb-stemX)<.28*g)) continue;
         if (advanced && type==='half' && pitch>0 && pitch<8 &&
             bars.some(xb=>Math.abs(xb-stemX)<.24*g)) {
           const opposite=round(y-dir*.36*g);

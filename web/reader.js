@@ -7,11 +7,32 @@
   'use strict';
 
   const english = () => typeof document !== 'undefined' && /^en(?:-|$)/i.test(document.documentElement.lang);
-  const lineOf = note => Number.isInteger(note.staff) && note.staff >= 0 ? note.staff + 1 : null;
+  function lineOf(note) {
+    const i = note.sourceStaff ?? note.staff;
+    return Number.isInteger(i) && i >= 0 ? i + 1 : null;
+  }
+  const reasons = {
+    pitch:['音高不一致','pitch differs'], rhythm:['时值不一致','duration differs'],
+    missing:['可能多读了这个音','possible extra note'], gap:['附近可能漏音','possible missing note nearby'],
+    multiple:['多项识别结果不一致','several results differ']
+  };
+  function describe(n) {
+    const name=Score.describe(n);
+    if (!n.review || n.reviewed) return name;
+    const reason=reasons[n.review] || reasons.multiple;
+    return name+(english()?', check, '+reason[1]:'，待核对，'+reason[0]);
+  }
+  function seekReview(notes, from, direction, byBar=false) {
+    for(let offset=1; offset<=notes.length; offset++) {
+      const i=(from+direction*offset+notes.length)%notes.length;
+      if(notes[i].review && !notes[i].reviewed && (!byBar || notes[i].measure!==notes[from]?.measure)) return i;
+    }
+    return -1;
+  }
 
   // MusicXML records have a measure but no image row. A line break in a
   // scan always starts a new segment, even if the bar number did not change.
-  function segment(notes, start, previousLine) {
+  function segment(notes, start, previousLine, details) {
     const en = english(), note = notes[start];
     const line = lineOf(note), measure = note.measure;
     const parts = [];
@@ -24,7 +45,7 @@
     while (end < notes.length) {
       const n = notes[end];
       if (n.measure !== measure || lineOf(n) !== line) break;
-      const label = Score.describe(n);
+      const label = details ? describe(n) : Score.describe(n);
       // Very dense or unmetered scores may exceed speech service limits.
       // Only subdivide at note boundaries, keeping the source indices.
       if (end > start && size + label.length + 3 > 600) break;
@@ -35,7 +56,7 @@
     return {end, line, text:parts.join(separator) + (en ? '.' : '。')};
   }
 
-  function create({speakSegment, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
+  function create({speakSegment, detailed = () => true, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
     if (typeof speakSegment !== 'function') throw new TypeError('speakSegment must be a function');
     let notes = [], position = 0, state = 'stopped', generation = 0, cancel = null;
 
@@ -62,7 +83,7 @@
       try {
         update('playing');
         while (id === generation && position < notes.length) {
-          const part = segment(notes, position, previousLine);
+          const part = segment(notes, position, previousLine, detailed());
           onPosition(position);
           if (id !== generation) return;
           const cancelled = new Promise(resolve => { cancel = resolve; });
@@ -116,5 +137,5 @@
 
     return Object.freeze({start, pause, resume, stop, getState: () => state});
   }
-  return Object.freeze({create});
+  return Object.freeze({create, describe, seekReview});
 });

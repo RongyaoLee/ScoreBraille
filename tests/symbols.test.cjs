@@ -11,7 +11,7 @@ function page(rows, g = 16) {
   const truth = [];
   for (const [staff, row] of rows.entries()) {
     const { end = 62, slope = 0, weight = 0.12, symbols, beam, broken } = row;
-    const base = 15 * staff + 9;
+    const base = 15 * staff + (row.bottom || 9);
     const shift = x => Math.round((x - width / 2) * slope);
     function paint(left, top, right, bottom, inside) {
       for (let x = Math.ceil(left * g); x <= right * g; x++) {
@@ -28,12 +28,13 @@ function page(rows, g = 16) {
     for (const [x, step] of symbols) {
       const y = base - step / 2, sign = step < 4 ? 1 : -1;
       for (let k = -2; k >= step; k -= 2) line(x - 1, x + 1, base - k / 2);
-      for (let k = 10; k <= step; k += 2) line(x - 1, x + 1, base - k / 2);
+      for (let k = 10; k <= Math.min(step, row.ledgerLimit || 99); k += 2) line(x - 1, x + 1, base - k / 2);
       paint(x - 1, y - 1, x + 1, y + 1, (a, b) => {
         const u = a - x, v = b - y;
         return ((u - 0.28 * v) / 0.61) ** 2 + ((v + 0.28 * u) / 0.46) ** 2 <= 1;
       });
       const sx = x + sign * 0.54;
+      if (row.noHighStem && step > 14) continue;
       paint(sx - 0.06, Math.min(y, y - sign * 3), sx + 0.06, Math.max(y, y - sign * 3),
         (_, b) => !broken || Math.abs(b - y + sign * 1.44) > 0.14);
       truth.push({ staff, pitch: 30 + step, x: x * g, y: y * g + shift(x * g) });
@@ -55,6 +56,22 @@ function check({ image, truth }, advanced) {
   }
   return { notes, staves };
 }
+
+test('Very high notes require both descending stems and three ledger lines in advanced mode', () => {
+  const symbols = [[8, 4], [18, 14], [25, 15], [33, 16], [40, 17], [50, 12], [55, 2]];
+  for (const g of [8, 11, 16, 22]) {
+    const read = (opts, advanced = true) => {
+      const { image } = page([{ symbols, bottom: 10, ...opts }], g);
+      return recognize(image, { advanced }).notes.map(n => n.step + n.octave);
+    };
+    const ordinary = ['B4', 'E6', 'C6', 'G4'];
+    assert.deepEqual(read({}), ['B4', 'E6', 'F6', 'G6', 'A6', 'C6', 'G4']);
+    assert.deepEqual(read({}, false), ordinary);
+    assert.deepEqual(read({ noHighStem: true }), ordinary);
+    assert.deepEqual(read({ ledgerLimit: 12 }), ordinary);
+    assert.deepEqual(read({ ledgerLimit: 8 }), ordinary);
+  }
+});
 
 test('Keep both a system whose beam touches a staff line and a short final system', () => {
   const sample = page([

@@ -118,7 +118,7 @@
   }
   // Draw a tiny, original two-bar exercise. The application feeds the raster
   // back into the recognizer, never the coordinates or the expected pitches.
-  function exercise(advanced, row=0) {
+  function exercise(advanced, row=0, bass=false) {
     const canvas = document.createElement('canvas');
     canvas.width = 1080; canvas.height = 310;
     const c = canvas.getContext('2d');
@@ -129,6 +129,12 @@
     }
     for (let i=0;i<5;i++) line(26,116+i*20,1054,116+i*20,2);
     for (const x of [26,618,1044,1052]) line(x,115,x,197,x===1052?6:2);
+    if (bass) {
+      c.beginPath(); c.arc(51,136,6,0,2*Math.PI); c.fill();
+      c.beginPath(); c.moveTo(46,136); c.bezierCurveTo(46,108,89,109,78,145);
+      c.quadraticCurveTo(74,162,43,177); c.lineWidth=5; c.stroke();
+      for(const y of [126,146]) { c.beginPath(); c.arc(93,y,3.5,0,Math.PI*2); c.fill(); }
+    } else {
     c.save(); c.translate(61,174); c.lineCap='round';
     c.beginPath(); c.moveTo(-6,10);
     c.bezierCurveTo(-25,-10,12,-31,20,-7);
@@ -140,6 +146,7 @@
     c.beginPath(); c.arc(-9,43,6,0,2*Math.PI); c.fill();
     c.beginPath(); c.moveTo(-24,2); c.bezierCurveTo(-20,-40,20,-37,6,-92);
     c.bezierCurveTo(36,-50,-23,-29,-24,2); c.fill(); c.restore();
+    }
     c.font='bold 55px Georgia,serif'; c.fillText('4',113,155); c.fillText('4',113,195);
     if (advanced) {
       // Two measures in 4/4: two beamed eighths and two dotted quarters,
@@ -194,6 +201,18 @@
     page.width=1080; page.height=930;
     const ctx=page.getContext('2d');
     for(let i=0;i<3;i++) ctx.drawImage(exercise(false,i),0,i*310);
+    return page;
+  }
+  function pairedExample() {
+    const page=document.createElement('canvas');
+    page.width=1080; page.height=1110;
+    const ctx=page.getContext('2d');
+    ctx.fillStyle='white'; ctx.fillRect(0,0,page.width,page.height);
+    for (const [i,offset] of [0,206,588,794].entries()) {
+      ctx.drawImage(exercise(false,[0,2,1,0][i],!!(i%2)),0,68,1080,180,0,offset+68,1080,180);
+    }
+    ctx.fillStyle='#19182d';
+    for (const group of [0,588]) ctx.fillRect(25,group+116,2,286);
     return page;
   }
   function advancedExample() { return exercise(true); }
@@ -278,6 +297,6 @@
     if (!name) bad();
     return extract(name,limit);
   }
-  return {readNotes,readXML,example,linesExample,advancedExample,image,pitch,describe,dots,types,
+  return {readNotes,readXML,example,linesExample,pairedExample,advancedExample,image,pitch,describe,dots,types,
     get lengths() { return locale?.english() ? locale.lengths : lengths; }};
 });

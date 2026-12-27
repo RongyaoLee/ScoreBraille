@@ -180,6 +180,14 @@ def summary(report):
         if item["no_notes"] or item["skipped_blank"]:
             rows.append(f"- {key} — no notes {sorted(item['no_notes'])}, "
                         f"excluded blank {sorted(item['skipped_blank'])}")
+    # Manually inspected end matter in the specific 36-page historical scan.
+    # Keep it in the overall totals to preserve continuity with earlier runs.
+    c = report["editions"].get("czerny1910")
+    if c and c["pdf_pages"] == 36 and c["pages"] + c["blank"] == 29:
+        controls = set(range(30, 37)) - set(c["skipped_blank"])
+        positives = controls - set(c["no_notes"])
+        rows.append(f"- End matter returning notes in either mode: {len(positives)}/{len(controls)}. "
+                    f"PDF pages {sorted(positives)}.")
     total = report["totals"]
     rows.extend(["", f"Mode outputs differed on {total['outputs_differ']} of {total['both_returned']} pages "
                  f"with two results. {total['only_one_returned']} pages produced a result in just one mode.",

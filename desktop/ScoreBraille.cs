@@ -12,9 +12,9 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("谱点 · ScoreBraille")]
 [assembly: AssemblyProduct("ScoreBraille")]
 [assembly: AssemblyDescription("Sheet music to braille · 五线谱转音乐盲文")]
-[assembly: AssemblyVersion("0.3.3.0")]
-[assembly: AssemblyFileVersion("0.3.3.0")]
-[assembly: AssemblyInformationalVersion("0.3.3")]
+[assembly: AssemblyVersion("0.3.4.0")]
+[assembly: AssemblyFileVersion("0.3.4.0")]
+[assembly: AssemblyInformationalVersion("0.3.4")]
 
 internal sealed partial class ScoreBraille : Form
 {

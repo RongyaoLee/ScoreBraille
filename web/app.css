@@ -188,3 +188,13 @@ html[lang=en] #import{grid-column:1/-1}
 .blind #allNotes,.blind #cells{max-height:none}
 .blind #allNotes h3{border-bottom:1px solid var(--line);padding-bottom:6px}
 @media(max-width:690px){.blind .controls:not(.voice-options) button{min-width:42%}.blind .controls{gap:10px}.blind #linesNav{padding:10px}.voice-options label{flex:auto}.voice-options button{padding-inline:0}}
+
+#pairHelp,#reviewStatus{font-size:.94rem;color:var(--muted)}
+#reviewPanel{margin:.8rem 0;padding:.75rem 1rem;border-left:4px solid var(--accent);border-radius:10px;background:var(--light)}
+#reviewPanel h3{font-size:1rem;margin:0;color:var(--accent)}
+#reviewPanel .controls{margin:8px 0 0}
+#reviewPanel button{min-height:48px}
+#reviewStatus{margin:4px 0}
+#chips button[data-review]{text-decoration:underline dotted 2px;text-underline-offset:.22em}
+#checkReview[aria-pressed=true]{background:var(--accent);color:var(--paper)}
+@media(max-width:690px){#layout{max-width:100%}#reviewPanel .controls button{width:100%}.actions #pairDemo{grid-column:1/-1}}

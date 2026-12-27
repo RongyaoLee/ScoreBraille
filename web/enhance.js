@@ -280,6 +280,107 @@
     return { features, legacy };
   }
 
+  // These are disagreements between two readings of the same pixels, not
+  // confidence scores. Annotate only the selected reading, after selection.
+  function reviewNotes(selected, other, width, otherWidth = width) {
+    if (!(width > 0 && otherWidth > 0)) return;
+    function rows(result, scale) {
+      const convert = v => (v + 0.5) * scale - 0.5;
+      const staves = result.staff ? [result.staff] : result.staves;
+      const list = staves.map(s => ({
+        gap: s.gap * scale, mid: convert(s.lines[2]), slope: s.slope || 0,
+        left: convert(s.x1), right: convert(s.x2), notes: []
+      }));
+      for (const note of result.notes) {
+        const row = list[result.staff ? 0 : note.staff];
+        if (!row || !Number.isFinite(note.x) || !Number.isFinite(note.y)) continue;
+        const x = convert(note.x);
+        const y = convert(note.y) - row.mid - (x - width / 2) * row.slope;
+        row.notes.push({ note, x, y });
+      }
+      return list;
+    }
+    const primary = rows(selected, 1), alternate = rows(other, width / otherWidth);
+    function aligned(a, b) {
+      const g = Math.min(a.gap, b.gap);
+      if (!(g > 0) || Math.max(a.gap, b.gap) > 1.22 * g) return false;
+      const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+      const separation = x => Math.abs(a.mid - b.mid + (x - width/2) * (a.slope - b.slope));
+      return right - left > 4 * g && separation(left) < g && separation(right) < g;
+    }
+    for (const a of primary) {
+      if (!a.notes.length) continue;
+      const matches = alternate.filter(b => aligned(a, b));
+      // Skip absent or ambiguous staves. A failed reading of a whole line
+      // is not reliable evidence about individual notes.
+      if (matches.length !== 1 || !matches[0].notes.length ||
+          primary.some(row => row !== a && aligned(row, matches[0]))) continue;
+      reviewRow(a, matches[0]);
+    }
+  }
+
+  function reviewRow(a, b) {
+    const g = (a.gap + b.gap) / 2;
+    const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+    const shared = n => n.x >= left && n.x <= right;
+    const inside = n => n.x > left + .65*g && n.x < right - .65*g;
+    const order = (p, q) => p.x - q.x;
+    const main = a.notes.filter(shared).sort(order), alt = b.notes.filter(shared).sort(order);
+    const pairs = [], uncertain = [];
+    // Compete only inside one notehead's neighbourhood. This allows a
+    // dropped repeated note and a reordered chord without shifting the
+    // remainder of the line or pairing the same head twice.
+    let start = 0;
+    for (const p of main) {
+      while (start < alt.length && alt[start].x < p.x - 1.2*g) start++;
+      for (let j = start; j < alt.length && alt[j].x <= p.x + 1.2*g; j++) {
+        const q = alt[j], n = p.note, m = q.note;
+        const pitch = n.step !== m.step || n.octave !== m.octave || (n.alter || 0) !== (m.alter || 0);
+        const dx = Math.abs(p.x - q.x) / g, dy = Math.abs(p.y - q.y) / g;
+        if (dx > 1 || (pitch && (dx > .72 || dy > (dx < .32 ? 3.5 : 1.5)))) {
+          uncertain.push({ p, q });
+          continue;
+        }
+        pairs.push({ p, q, pitch, cost: dx + Math.min(dy, 2) * .24 + (pitch ? .23 : 0) });
+      }
+    }
+    if (!pairs.length) return;
+    function mark(n, reason) {
+      n.review = n.review && n.review !== reason ? 'multiple' : reason;
+    }
+    for (const {p, q, pitch} of pairs.sort((u, v) => u.cost - v.cost)) {
+      if (p.matched || q.matched) continue;
+      p.matched = q.matched = true;
+      const n = p.note, m = q.note;
+      if (pitch) mark(n, 'pitch');
+      if (n.type !== m.type || (n.dots || 0) !== (m.dots || 0) ||
+          (Number.isFinite(n.duration) && Number.isFinite(m.duration) && n.duration !== m.duration))
+        mark(n, 'rhythm');
+    }
+    // Two nearby but incompatible unmatched heads may be one shifted
+    // detection. Avoid reporting both an omission and an extra event.
+    for (const {p, q} of uncertain) {
+      if (!p.matched && !q.matched) p.ambiguous = q.ambiguous = true;
+    }
+    for (const p of main) if (!p.matched && !p.ambiguous && inside(p)) mark(p.note, 'missing');
+    // An alternate-only event cannot be inserted into the score. Anchor a
+    // single warning to a nearby retained event, without inventing pitches.
+    start = 0;
+    for (const q of alt) {
+      if (q.matched || q.ambiguous || !inside(q)) continue;
+      while (start < main.length && main[start].x < q.x - 5*g) start++;
+      let best = null, distance = Infinity;
+      for (let i = start; i < main.length && main[i].x <= q.x + 5*g; i++) {
+        const p = main[i], d = Math.abs(p.x - q.x);
+        if (!p.matched || !inside(p)) continue;
+        if (d < distance || (d === distance && best.note.chord && !p.note.chord)) {
+          best = p; distance = d;
+        }
+      }
+      if (best) mark(best.note, 'gap');
+    }
+  }
+
   function recognize(imageData, options = {}, mode = 'auto') {
     if (!['auto', 'original', 'enhanced'].includes(mode)) throw new RangeError('Invalid enhancement mode');
     const original = () => ({ result: omr.recognize(imageData, options), image: imageData,
@@ -301,12 +402,14 @@
       const pair = compare(raw.result, result, imageData, metrics, options || {});
       const choose = model && typeof model.predict === 'function'
         ? model.predict(pair.features) > 0 : pair.legacy;
-      return choose ? better : raw;
+      const chosen = choose ? better : raw, other = choose ? raw : better;
+      reviewNotes(chosen.result, other.result, chosen.image.width, other.image.width);
+      return chosen;
     } catch (e) {
       if (raw) return raw;
       throw error || e;
     }
   }
 
-  return { enhance, recognize, compare };
+  return { enhance, recognize, compare, reviewNotes };
 });
