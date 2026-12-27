@@ -64,17 +64,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/checks/download.py ScoreBraille-release.apk
-      - name: Verify the first stable APK for the in-place upgrade test
+      - name: Verify the previous stable APK for the in-place upgrade test
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.3.2 --pattern ScoreBraille-release.apk --dir previous
-          echo 'cc02b33dac30c7d0c39392653b9a436e47f255c9ec8e2287ae656cb6385fa905  previous/ScoreBraille-release.apk' | sha256sum -c -
+          gh release download v0.3.3 --pattern ScoreBraille-release.apk --dir previous
+          echo 'abca3b0bebf76dec915047a965c3301da208f4f1f0a77b6b81856798f0b09d6b  previous/ScoreBraille-release.apk' | sha256sum -c -
       - name: Enable KVM for the runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-      - name: Verify the eighth-note summary and navigate three demo lines in Blind mode
+      - name: Verify eighth notes, three-line navigation and upper staff selection in Blind mode
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

@@ -19,6 +19,7 @@ BLIND = r"^(?:盲人模式|Blind mode)"
 CAMERA = r"^(?:拍照识谱|Scan with camera)"
 ADVANCED = r"^(?:进阶示例|Advanced demo)$"
 EIGHTHS = r"(?:\b4\s*个八分音符|\b4\s+eighth notes\b)"
+PAIRED = r"^(?:双谱表示例|Paired staff demo)$"
 DEMO = r"^(?:三行示例|Three[- ]line demo)"
 GUIDE = r"盲人模式已开启|Blind mode is on|跳至听读|Go to reader"
 NEXT = r"^(?:下一行|Next line)"
@@ -123,7 +124,7 @@ def row(number):
 def check():
     previous = Path("previous/ScoreBraille-release.apk")
     if previous.is_file():
-        print("Installing signed v0.3.2 before the upgrade", adb("install", str(previous), timeout=60))
+        print("Installing signed v0.3.3 before the upgrade", adb("install", str(previous), timeout=60))
     print(adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
     version = Path("VERSION").read_text(encoding="utf-8").strip().removeprefix("v").split("-")[0]
     package = adb("shell", "dumpsys", "package", PACKAGE)
@@ -145,12 +146,15 @@ def check():
     find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
     find(ADVANCED, screen, tap=True)
     find(EIGHTHS, screen, scrolls=5, timeout=55)
-    # Return to the demo controls from the live announcement or summary.
-    width, height = screen
-    for _ in range(3):
-        x = str(width * 4 // 5)
-        adb("shell", "input", "swipe", x, str(height // 4), x, str(height * 4 // 5), "325")
-    find(BLIND, screen)
+    def return_to_demos():
+        # Return to the demo controls from the live announcement or summary.
+        width, height = screen
+        for _ in range(3):
+            x = str(width * 4 // 5)
+            adb("shell", "input", "swipe", x, str(height // 4), x, str(height * 4 // 5), "325")
+        find(BLIND, screen)
+
+    return_to_demos()
     find(DEMO, screen, tap=True)
     find(GUIDE, screen, scrolls=3)
     find(row(1), screen, scrolls=4, timeout=45)
@@ -158,6 +162,12 @@ def check():
         find(NEXT, screen, scrolls=1, tap=True)
         find(row(number), screen, scrolls=1)
     find(READ, screen, scrolls=3)  # TTS availability varies across emulator images.
+    return_to_demos()
+    find(PAIRED, screen, scrolls=2, tap=True)
+    find(row(1), screen, scrolls=5, timeout=55)
+    find(NEXT, screen, scrolls=2, tap=True)
+    find(row(3), screen, scrolls=2)
+    print("Paired staff demo moved from source line 1 to 3.", flush=True)
     activities = adb("shell", "dumpsys", "activity", "activities")
     foreground = any("resumedactivity" in line.lower() and PACKAGE in line
                      for line in activities.splitlines())
