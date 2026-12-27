@@ -14,7 +14,7 @@
 
 ## 安装 / Installation
 
-- Android · ScoreBraille-release.apk — 从 v0.3.2、v0.3.3 或 v0.3.4 正式版升级可直接安装。更早的测试版请先导出文件并核实保存成功，再卸载旧版。Upgrade directly from signed releases. Save your work before uninstalling earlier debug builds.
+- Android · 请先在手机浏览器使用上方 v0.3.5 网页。新版 APK 等待正式签名，原生安装可用 [v0.3.4 正式包](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.4/ScoreBraille-release.apk)。Use v0.3.5 in your mobile browser while the APK awaits signing. The previous APK lacks these improvements.
 - Windows 10 / 11 x64 · ScoreBraille-win-x64.zip — 完整解压后运行未做商业代码签名的 ScoreBraille.exe。Extract the full folder and open the unsigned executable.
 - macOS / Linux / web · ScoreBraille-web.zip — 解压后打开 index.html。Extract and open index.html.
 - SHA256SUMS.txt · 文件校验 / Checksums

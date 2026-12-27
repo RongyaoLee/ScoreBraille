@@ -1,4 +1,4 @@
-"""Publish checksummed builds after offline Android signing. Never upload keys."""
+"""Publish checksummed bundles. Android distribution requires offline signing."""
 import base64
 import hashlib
 import json
@@ -34,23 +34,9 @@ def desktop_matches(name, windows, source):
     return windows == source
 
 
-def main():
-    repo = os.environ["GITHUB_REPOSITORY"]
-    spec = json.loads(Path(".github/release.json").read_text(encoding="utf8"))
-    tag = Path("VERSION").read_text().strip()
-    require(re.fullmatch(r"v\d+\.\d+\.\d+(-[a-z0-9.]+)?", tag) and tag == spec["tag"], "Wrong release tag")
-    run_id = str(int(spec["run"]))
-    sha = spec["source"]
+def verify_signed(spec, repo, root):
     blob = spec["signed_apk_blob"]
-    require(all(re.fullmatch("[0-9a-f]{40}", s) for s in [blob, sha]), "Invalid commit or blob")
-    result = json.loads(run("gh", "api", f"repos/{repo}/actions/runs/{run_id}"))
-    require(result["head_branch"] == "main" and result["event"] in ("push","workflow_dispatch")
-            and result["head_sha"] == sha and result["path"] == ".github/workflows/build.yml"
-            and result["conclusion"] == "success", "Expected a successful build of the approved main commit")
-    require(run("gh", "api", f"repos/{repo}/contents/VERSION?ref={sha}", "-H", "Accept: application/vnd.github.raw+json") == tag,
-            "Build version mismatch")
-    run("gh","run","download",run_id,"--dir","staged")
-    root = Path("staged")
+    require(re.fullmatch("[0-9a-f]{40}", blob), "Invalid APK blob")
     apk = Path("ScoreBraille-release.apk")
     signed_blob = json.loads(run("gh", "api", f"repos/{repo}/git/blobs/{blob}"))
     require(signed_blob["encoding"] == "base64" and signed_blob["sha"] == blob, "Invalid APK blob")
@@ -72,22 +58,86 @@ def main():
     signed = read_assets(apk, "")
     require(signed == read_assets(root/"android-unsigned"/"ScoreBraille-unsigned.apk", ""),
             "The app changed while signing")
+    return apk, signed
+
+
+def add_android(repo, tag, sha, apk, web, win, manifest):
+    """Only extend the verified portable release. Never replace app binaries."""
+    ref = json.loads(run("gh", "api", f"repos/{repo}/git/ref/tags/{tag}"))
+    require(ref["object"]["sha"] == sha, "The release tag changed")
+    release = json.loads(run("gh", "api", f"repos/{repo}/releases/tags/{tag}"))
+    require(not release["draft"] and not release.get("immutable"), "Release cannot be extended")
+    current = {item["name"] for item in release["assets"]}
+    expected = {web.name, win.name, manifest.name}
+    require(current in (expected, expected | {apk.name}), "Unexpected existing assets")
+    run("gh", "release", "download", tag, "--dir", "existing")
+    folder = Path("existing")
+    for item in (web, win):
+        require((folder / item.name).read_bytes() == item.read_bytes(), "Package mismatch")
+    if apk.name in current:
+        require((folder / apk.name).read_bytes() == apk.read_bytes(), "A different APK exists")
+    else:
+        run("gh", "release", "upload", tag, apk)
+    if (folder / manifest.name).read_bytes() != manifest.read_bytes():
+        run("gh", "release", "upload", tag, manifest, "--clobber")
+    print(run("gh", "release", "edit", tag, "--notes-file", "docs/release.md"))
+
+
+def main():
+    repo = os.environ["GITHUB_REPOSITORY"]
+    spec = json.loads(Path(".github/release.json").read_text(encoding="utf8"))
+    tag = Path("VERSION").read_text().strip()
+    require(re.fullmatch(r"v\d+\.\d+\.\d+(-[a-z0-9.]+)?", tag) and tag == spec["tag"], "Wrong release tag")
+    run_id = str(int(spec["run"]))
+    sha = spec["source"]
+    require(re.fullmatch("[0-9a-f]{40}", sha), "Invalid source commit")
+    portable = spec.get("platforms") == ["web", "windows"]
+    if portable:
+        require(not spec.get("add_android") and "signed_apk_blob" not in spec,
+                "Portable releases cannot publish Android packages")
+    result = json.loads(run("gh", "api", f"repos/{repo}/actions/runs/{run_id}"))
+    require(result["head_branch"] == "main" and result["event"] in ("push","workflow_dispatch")
+            and result["head_sha"] == sha and result["path"] == ".github/workflows/build.yml"
+            and result["conclusion"] == "success", "Expected a successful build of the approved main commit")
+    require(run("gh", "api", f"repos/{repo}/contents/VERSION?ref={sha}", "-H", "Accept: application/vnd.github.raw+json") == tag,
+            "Build version mismatch")
+    run("gh","run","download",run_id,"--dir","staged")
+    root = Path("staged")
+    if portable:
+        unsigned = root / "android-unsigned" / "ScoreBraille-unsigned.apk"
+        require(hashlib.sha256(unsigned.read_bytes()).hexdigest() == spec["unsigned_apk_sha256"],
+                "Unexpected Android build input")
+        reference = read_assets(unsigned, "")
+    else:
+        apk, reference = verify_signed(spec, repo, root)
     web=root/"web"/"ScoreBraille-web.zip"
     win=root/"windows"/"ScoreBraille-win-x64.zip"
     require((win.is_file() and web.is_file()), "Missing platform")
-    app_web = {k[7:]: v for k,v in signed.items() if k.startswith("assets/")}
+    app_web = {k[7:]: v for k,v in reference.items() if k.startswith("assets/")}
     bundle=read_assets(web, "")
     desktop=read_assets(win,"web/")
     require("index.html" in app_web and desktop.keys() == app_web.keys() and
             all(bundle.get(k)==v and desktop_matches(k, desktop[k], v) for k,v in app_web.items()),
             "Inconsistent bundled web app")
-    files = [apk,web,win]
+    files = [web, win] if portable else [apk, web, win]
     manifest=Path("SHA256SUMS.txt")
     manifest.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))
     print(manifest.read_text())
+    if spec.get("add_android"):
+        return add_android(repo, tag, sha, apk, web, win, manifest)
     mode = ["--prerelease","--latest=false"] if "-" in tag else ["--latest"]
     print(run("gh","release","create",tag,*files,manifest,"--target",sha,"--title",f"谱点 · ScoreBraille {tag}",
               "--notes-file","docs/release.md",*mode))
+    released = json.loads(run("gh", "api", f"repos/{repo}/releases/tags/{tag}"))
+    require(not released["draft"] and released["prerelease"] == ("-" in tag), "Release state mismatch")
+    if "-" not in tag:
+        latest = run("gh", "api", f"repos/{repo}/releases/latest", "--jq", ".tag_name")
+        print("Latest release", latest)
+        require(latest == tag, "Unexpected latest tag")
+    run("gh", "release", "download", tag, "--dir", "published")
+    for item in [*files, manifest]:
+        require((Path("published") / item.name).read_bytes() == item.read_bytes(), "Asset mismatch")
+        print("Verified public download", item.name)
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ In Auto mode, use **Next flagged note** to hear where readings differ, or **Next
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | 下载 [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.5/ScoreBraille-release.apk)。旧测试版用户请先导出成果并卸载旧版。建议更新系统 WebView 并安装离线中文语音。 |
+| Android | [手机使用 v0.3.5](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.5)。新 APK 等待签名，仍可下载 [v0.3.4 正式包](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.4/ScoreBraille-release.apk)。旧测试版用户请先导出成果并卸载旧版。建议更新系统 WebView 并安装离线中文语音。 |
 | Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.5/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
 | 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.5/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
