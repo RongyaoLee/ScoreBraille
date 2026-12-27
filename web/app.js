@@ -150,6 +150,10 @@
   });
   function layoutWarning() {
     if (!state.canvas || !state.scan?.layoutRisk) return '';
+    const before=state.scan.initialRows, after=state.pageRows;
+    if (Number.isInteger(before) && after>before)
+      return tr('整页初读 '+before+' 行，分行复读后检测到 '+after+' 行。声部可能错位，请核对分谱或导入校对过的 MusicXML。',
+        'The first scan found '+before+' staves. A second pass found '+after+'. Check the selected part or import verified MusicXML.');
     return tr('谱行可能漏读，按行选取的声部可能错位。请核对分谱，或导入校对过的 MusicXML。','Some staves may be missing. A selected line may belong to another instrument. Check the part or import verified MusicXML.');
   }
   function withLayoutWarning(text) {
@@ -219,7 +223,7 @@
   }
   localizedMenus();
   const now = () => state.notes[state.index];
-  setOptions('groupSize',Array.from({length:31},(_,i)=>[i+2,i+2]),4);
+  setOptions('groupSize',Array.from({length:ScoreHands.maxGroupSize-1},(_,i)=>[i+2,i+2]),4);
   function layoutMenu() {
     const grouped=$('layout').value==='part';
     $('groupChoices').hidden=$('partHelp').hidden=!grouped;
@@ -472,10 +476,24 @@
   action('speakBar',()=>speak(barTitle(now().measure)+endMark()+state.notes.filter(n=>n.measure===now().measure).map(ScoreReader.describe).join(endMark())));
   action('instructions',()=>speak($('guide').querySelector('p').textContent+tr('使用上一音、下一音切换音符。按退出键停止朗读。',' Use Previous note and Next note. Press Escape to stop.')));
   action('stop',stop);
+  function playbackWarning() {
+    if (!state.canvas) return '';
+    // Inspect the selected rows only. A jump in paper line numbers is
+    // expected when the reader follows one instrument across systems.
+    const empty=state.rows.flatMap((row,i)=>row.count===0?[rowNumber(i)]:[]);
+    if (!empty.length) return layoutWarning();
+    const first=empty.slice(0,6);
+    const missing=empty.length>first.length
+      ? tr('共有 '+empty.length+' 行未识别出音符，前六行是第 '+first.join('、')+' 行。',
+        'No notes detected on '+empty.length+' lines, including lines '+first.join(', ')+'.')
+      : tr('第 '+first.join('、')+' 行未识别出音符。',
+        'No notes detected on '+(first.length===1?'line ':'lines ')+first.join(', ')+'.');
+    return withLayoutWarning(missing);
+  }
   function readFrom(index) {
     stop();
     clearTimeout(announce.timer);
-    reader.start(state.notes,index);
+    reader.start(state.notes,index,playbackWarning());
   }
   action('readAll',()=>readFrom(0));
   action('readHere',()=>readFrom(state.index));
@@ -609,7 +627,7 @@
     }
     const {result:full,image:processed,...scan}=reading;
     // Audit the unfiltered page. Selecting a hand or an instrument is not a missed row.
-    scan.layoutRisk=!!ScoreMultiScan.layoutRisk?.(image,full.staves,processed.height);
+    scan.layoutRisk=!!ScoreMultiScan.layoutRisk?.(image,full.staves,processed.height,scan.initialRows);
     const detected=opts.layout==='all'?full:ScoreHands.select(full,opts.layout,opts);
     const pageRows=full.staves.length, pairHint=ScoreHands.suggest(full);
     const original=canvas;

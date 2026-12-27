@@ -794,6 +794,7 @@
     const accepted = events.filter(e => !e.heads[0].clutter ||
       (e.heads.length > 1 && (e.heads[0].type !== 'half' || e.heads[0].score >= 0.80)));
     accepted.sort((a, b) => a.x - b.x);
+    if (accepted.length && meterMark(ink, w, h, s, accepted[0])) accepted.shift();
     const cleanBars = bars.filter(x => !accepted.some(e => Math.abs(e.x - x) < g * 0.9));
     for (const [i, e] of accepted.entries()) {
       e.heads.sort((a, b) => b.y - a.y);
@@ -849,6 +850,79 @@
       if (support < .78 * (2 * radius + 1)) return false;
     }
     return true;
+  }
+
+  // Two stacked meter digits can look like the heads of a chord, especially
+  // when the right stroke of a 4 resembles a stem. Only consider an isolated
+  // mark at the beginning of a staff, never a fixed-width crop of the header.
+  function meterMark(ink, w, h, staff, event) {
+    const { g, rows, x1, x2 } = staff;
+    const { x, heads } = event;
+    if (g < 7 || x > x1 + 13*g || rows[0].y < g || rows[4].y >= h-g ||
+        heads.some(n => n.y < rows[0].y + .25*g || n.y > rows[4].y - .25*g)) return false;
+    const spaces = [];
+    for (let j = 0; j < 4; j++) {
+      const top = rows[j].end + 1, bottom = rows[j+1].start - 1;
+      if (bottom - top + 1 < 0.55*g) return false;
+      spaces.push({ top, bottom });
+    }
+    function occupied(px) {
+      let hits = 0;
+      for (const { top, bottom } of spaces) {
+        for (let y = top; y <= bottom; y++) hits += ink[y*w+px];
+      }
+      return hits >= .13*g;
+    }
+    // Bridge hairline breaks, but require clear margins on both sides.
+    const margin = Math.ceil(.24*g);
+    function edge(sign) {
+      let empty = 0;
+      for (let i = 0; i <= 2*g; i++) {
+        const px = x + sign*i;
+        if (px < x1 || px > x2) return null;
+        if (occupied(px)) empty = 0;
+        else if (++empty >= margin) return px - sign*margin;
+      }
+      return null;
+    }
+    const left = edge(-1), right = edge(1);
+    if (left == null || right == null || right-left < 1.1*g || right-left > 2.2*g ||
+        Math.abs((right+left)/2-x) > .48*g) return false;
+    for (const sign of [-1,1]) {
+      const anchor = sign < 0 ? rows[0].y : rows[4].y;
+      let beyond = 0;
+      for (let i = Math.ceil(.20*g); i <= .80*g; i++) {
+        const base = round(anchor + sign*i)*w;
+        for (let px = left; px <= right; px++) {
+          if (ink[base+px]) { beyond++; break; }
+        }
+      }
+      if (beyond > .14*g) return false; // Stem, beam or outlying head.
+    }
+    // Broad strokes must occupy all four spaces. A single stem or the
+    // empty interval inside a chord cannot account for one of the digits.
+    for (const { top, bottom } of spaces) {
+      let hits = 0, filled = 0;
+      for (let y = top; y <= bottom; y++) {
+        let count = 0;
+        for (let px = left; px <= right; px++) count += ink[y*w+px];
+        if (count) filled++;
+        hits += count;
+      }
+      const height = bottom - top + 1;
+      if (filled < .67*height || hits < .34*g*height) return false;
+    }
+    // Four whole notes stacked in consecutive spaces have the same
+    // outline in each gap. Keep them even if only some rims were read.
+    let changed = 0;
+    for (const t of [.3, .5, .7]) {
+      const offsets = spaces.map(({top,bottom}) => round(top + t*(bottom-top))*w);
+      for (let px = left; px <= right; px++) {
+        const value = ink[offsets[0]+px];
+        if (offsets.some(offset => ink[offset+px] !== value)) changed++;
+      }
+    }
+    return changed > .45*(right-left+1);
   }
 
   function scanStaff(ink, w, h, s, clef, advanced) {

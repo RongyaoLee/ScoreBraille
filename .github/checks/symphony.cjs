@@ -8,14 +8,14 @@ const options = {advanced:true, clef:'G', beats:4, beatType:4, fifths:0};
 function read(input) {
   if (!input) return {rows:[], n:0, flags:0, blank:true};
   try {
-    const {result:{staves,notes}, image} = scan.recognize(input, options, 'auto');
+    const {result:{staves,notes}, image, initialRows} = scan.recognize(input, options, 'auto');
     const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, events:[]}));
     for (const n of notes) {
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
         flag:!!n.review,id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
     }
     return {rows, n:notes.length, flags:notes.filter(n=>n.review).length,
-      risk:scan.layoutRisk(input,staves,image.height)};
+      risk:scan.layoutRisk(input,staves,image.height,initialRows)};
   } catch (e) {
     if (!/^(没有找到五条等距谱线|找到谱线，但未识别出清晰的音符)/.test(e.message||'')) throw e;
     return {rows:[], n:0, flags:0, risk:scan.layoutRisk(input,[],input.height)};

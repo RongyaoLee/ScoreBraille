@@ -18,7 +18,7 @@ test('one fixed part of two eight-staff systems exports just the chosen rows',()
   assert.deepEqual(out.staves.map(s=>s.sourceStaff),[4,12]);
 });
 test('invalid and incomplete groups are rejected before the output can change',()=>{
-  for(const [groupSize,partRow] of [[0,1],[12,0],[8,9],[1,1],[33,1],[2.5,1],[4,2.5]]) {
+  for(const [groupSize,partRow] of [[0,1],[12,0],[8,9],[1,1],[49,1],[2.5,1],[4,2.5]]) {
     assert.throws(()=>Hands.select(page(),'part',{groupSize,partRow}),{code:'GROUP_SIZE'});
   }
   assert.throws(()=>Hands.select(page(),'part',{groupSize:7,partRow:1}),{code:'GROUP_ROWS'});

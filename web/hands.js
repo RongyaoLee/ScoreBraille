@@ -5,10 +5,11 @@
   } else root.ScoreHands = factory(root.StaffOMR, root.EngineI18n);
 })(typeof globalThis === 'undefined' ? this : globalThis, function (omr, locale) {
   'use strict';
+  const maxGroupSize = 48;
 
   function fail(code, pair) {
     const messages = {
-      GROUP_SIZE: ['每组行数应为 2 至 32，所选行不能超出组内范围。','Use 2 to 32 staves per system and select a staff within that range.'],
+      GROUP_SIZE: ['每组行数应为 2 至 '+maxGroupSize+'，所选行不能超出组内范围。','Use 2 to '+maxGroupSize+' staves per system and select a staff within that range.'],
       GROUP_ROWS: ['检测到的行数无法按指定组数分配。请核对每组行数或分组拍照。','The detected staves do not form complete systems. Check the group size or photograph one system at a time.'],
       GROUP_EMPTY: ['第 '+pair+' 组没有识别到音符，请核对分组。','No notes detected in system '+pair+'. Check the grouping.'],
       HANDS_INVALID: ['无法分组，请重新识别完整页面。', 'Cannot pair these staves. Rescan the full page.'],
@@ -35,7 +36,7 @@
     if (!count) fail('HANDS_EMPTY');
     const size=mode==='part' ? options.groupSize : 2;
     const offset=mode==='part' ? options.partRow-1 : mode==='upper'?0:1;
-    if(!Number.isInteger(size) || size<2 || size>32 || !Number.isInteger(offset) ||
+    if(!Number.isInteger(size) || size<2 || size>maxGroupSize || !Number.isInteger(offset) ||
         offset<0 || offset>=size) fail('GROUP_SIZE');
     if(count % size) fail(mode==='part'?'GROUP_ROWS':'HANDS_ODD');
     if (!result.notes.length) fail('HANDS_EMPTY');
@@ -109,5 +110,5 @@
     }
     return separation >= 1.4 * widest;
   }
-  return { select, suggest };
+  return { select, suggest, maxGroupSize };
 });

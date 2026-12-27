@@ -58,7 +58,7 @@
 
   function create({speakSegment, detailed = () => true, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
     if (typeof speakSegment !== 'function') throw new TypeError('speakSegment must be a function');
-    let notes = [], position = 0, state = 'stopped', generation = 0, cancel = null;
+    let notes = [], position = 0, state = 'stopped', generation = 0, cancel = null, preface = '';
 
     function update(next, error) {
       state = next;
@@ -83,15 +83,17 @@
       try {
         update('playing');
         while (id === generation && position < notes.length) {
-          const part = segment(notes, position, previousLine, detailed());
-          onPosition(position);
+          // An interrupted warning must finish before we move the note cursor.
+          const part = preface ? null : segment(notes, position, previousLine, detailed());
+          if (part) onPosition(position);
           if (id !== generation) return;
           const cancelled = new Promise(resolve => { cancel = resolve; });
-          await Promise.race([speakSegment(part.text), cancelled]);
+          await Promise.race([speakSegment(part ? part.text : preface), cancelled]);
           // A stale Android/browser callback cannot resume a paused or
           // replaced score, change its position or report an old error.
           if (id !== generation) return;
           cancel = null;
+          if (!part) { preface = ''; continue; }
           previousLine = part.line;
           position = part.end;
         }
@@ -107,8 +109,9 @@
       }
     }
 
-    function start(items, index = 0) {
+    function start(items, index = 0, warning = '') {
       interrupt();
+      preface = warning;
       if (!Array.isArray(items) || !Number.isInteger(index) || index < 0 || index >= items.length) {
         notes = [];
         update('error', new RangeError(english() ? 'Select an available starting note.' : '请选择可用的起始音符。'));
@@ -131,6 +134,7 @@
       if (state === 'stopped') return;
       interrupt();
       notes = [];
+      preface = '';
       position = 0;
       update('stopped');
     }

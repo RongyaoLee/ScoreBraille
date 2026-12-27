@@ -35,6 +35,10 @@ Choose **Paired staff demo**. Next line goes from original line 1 to line 3. Und
 
 For a fixed orchestral layout, choose **Full score · fixed staff**. Set the number of staves per system and the staff to read. Staff 5 of each 8 selects source lines 5, 13 and so on. Check the clef and rescan. Only selected lines are read and exported. Check for missing staves, omitted bars of rests or changing instrument order. Bar numbers are local to the selected notes. Save your work before rescanning.
 
+The web app and builds from this source support 2 to 48 staves per system. Auto mode retries dense staves. If line positions look unreliable or the two passes disagree substantially, continuous reading starts with a warning. It also announces selected lines with no detected notes, using their original line numbers. For more than six empty lines you hear the total and the first six numbers. Resuming an interrupted warning repeats it before the first note.
+
+An empty line could be a rest or a missed reading. Verify your part or use proofread MusicXML. Even without a warning, check the order of instruments in each system.
+
 In Blind mode, use **Go to flagged notes** when Auto scans differ. **Next flagged note** and **Previous flagged note** wrap around and skip reviewed items. **Next flagged bar** jumps past the current bar. **Mark reviewed** clears a reminder and can be reversed. This only changes the current review list. Continuous reading can include spoken differences if you enable that option. Flags indicate disagreements between scans. Unflagged notes still need proofreading.
 
 ## Share feedback
