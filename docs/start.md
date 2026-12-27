@@ -35,6 +35,6 @@
 
 ## 各平台
 
-Android 文件名含 debug，使用临时签名，升级时可能需要先卸载旧版。Windows 要解压整个目录后运行 ScoreBraille.exe，缺少 WebView2 时可直接打开 web/index.html。网页版压缩包解压后打开 index.html，无需装服务器。建议使用近期版本的浏览器和 Android System WebView。
+Android 请安装 ScoreBraille-release.apk。0.3.1 和更早的 debug 包使用了不同签名。升级前请导出需要保留的成果，卸载旧测试版后再安装正式版。Windows 要解压整个目录后运行 ScoreBraille.exe，缺少 WebView2 时可直接打开 web/index.html。网页版压缩包解压后打开 index.html，无需装服务器。建议使用近期版本的浏览器和 Android System WebView。
 
 [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose)是公开页面。也可以在软件底部选择“反馈需求”，把文字复制给邀请你的人。

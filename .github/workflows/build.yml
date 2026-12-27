@@ -39,13 +39,34 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
-      - run: python3 android/build.py
-      - run: cp .build/android/ScoreBraille-debug.apk ScoreBraille-debug.apk
+      - run: python3 android/build.py --unsigned
+      - name: Prepare offline signing input
+        run: |
+          cp .build/android/ScoreBraille-unsigned.apk .
+          sha256sum ScoreBraille-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: android
-          path: ScoreBraille-debug.apk
+          name: android-unsigned
+          path: ScoreBraille-unsigned.apk
           if-no-files-found: error
+      - name: Fetch Android Open Source Project signing library from Google Maven
+        if: github.event_name != 'pull_request'
+        run: |
+          url=https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
+          curl -fsSL --retry 3 "$url" -o apksig.jar
+          echo "$(curl -fsSL --retry 3 "$url.sha1")  apksig.jar" | sha1sum --check
+          sha256sum apksig.jar
+          curl -fsSL --retry 3 https://www.apache.org/licenses/LICENSE-2.0.txt -o LICENSE-2.0.txt
+          echo 'com.android.tools.build:apksig:8.7.3 — The Android Open Source Project' > NOTICE
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: offline-signing-library
+          path: |
+            apksig.jar
+            LICENSE-2.0.txt
+            NOTICE
+          retention-days: 3
   windows:
     needs: check
     runs-on: windows-latest
@@ -57,25 +78,3 @@ jobs:
           name: windows
           path: outputs/ScoreBraille-win-x64.zip
           if-no-files-found: error
-  publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [android, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Publish once per version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          tag=$(tr -d '\r' < VERSION)
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]
-          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
-          (cd dist && sha256sum *.apk *.zip > SHA256SUMS.txt)
-          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "谱点 · ScoreBraille $tag" --notes-file docs/release.md --prerelease

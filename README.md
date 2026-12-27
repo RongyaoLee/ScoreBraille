@@ -6,7 +6,7 @@
 
 Free, open-source music braille for blind music learners. No account, paid features or score uploads required. Available in English and Chinese. Offline music braille for Android, Windows and the web. Read music by note, bar or braille cell. Export Unicode braille, BRF and MusicXML.
 
-[下载试用版](https://github.com/RongyaoLee/ScoreBraille/releases) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
+[下载最新正式版](https://github.com/RongyaoLee/ScoreBraille/releases/latest) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
 
 [八分音符评测](docs/eighth.md) · [历史印刷谱测试](docs/benchmarks.md) · [多行识别测试](docs/multiline.md)
 
@@ -16,9 +16,9 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | 下载 [ScoreBraille-debug.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.1/ScoreBraille-debug.apk)。建议更新系统 WebView 并安装离线中文语音。临时签名，仅供试用。 |
-| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.1/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
-| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.1/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
+| Android | 下载 [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.2/ScoreBraille-release.apk)。旧测试版用户请先导出成果并卸载旧版。建议更新系统 WebView 并安装离线中文语音。 |
+| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.2/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
+| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.2/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
 
 ## 多行练习与无障碍
@@ -47,7 +47,7 @@ python scripts/pack.py
 python -m http.server 8080 --bind 127.0.0.1 --directory web
 ```
 
-本地访问 http://127.0.0.1:8080/ 。[Android 构建与签名](android/README.md)和 [Windows 构建说明](desktop/README.md)列出了原生依赖。主分支的应用变更会触发 GitHub Actions，测试和两端打包均通过后按 VERSION 创建新试用版，不覆盖已发布的同名版本。
+本地访问 http://127.0.0.1:8080/ 。[Android 构建与签名](android/README.md)和 [Windows 构建说明](desktop/README.md)列出了原生依赖。主分支的应用变更会触发 GitHub Actions。通过测试和打包后，使用离线密钥签署 Android 安装包，再验证和发布。带有预发布后缀的版本才会标为预发布。
 
 ### 命令行与复杂扫描件
 

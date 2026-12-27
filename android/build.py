@@ -77,7 +77,10 @@ def main():
     parser.add_argument("--sdk", default=os.environ.get("ANDROID_HOME")
                         or os.environ.get("ANDROID_SDK_ROOT"))
     parser.add_argument("--build-tools", default="35.0.0")
-    parser.add_argument("--release", action="store_true", help="use your own signing key")
+    signing = parser.add_mutually_exclusive_group()
+    signing.add_argument("--release", action="store_true", help="use your own signing key")
+    signing.add_argument("--unsigned", action="store_true",
+                         help="build an aligned release APK for offline signing")
     args = parser.parse_args()
     if not args.sdk:
         parser.error("Set ANDROID_HOME or pass --sdk /path/to/sdk")
@@ -90,13 +93,14 @@ def main():
     aapt = required(tools / ("aapt2" + suffix))
     align = required(tools / ("zipalign" + suffix))
     d8 = required(tools / "lib" / "d8.jar")
-    signer = required(tools / "lib" / "apksigner.jar")
+    if not args.unsigned:
+        signer = required(tools / "lib" / "apksigner.jar")
     java = jdk("java")
     for asset in ("index.html", "braille.js", "omr.js"):
         required(WEB / asset)
     OUT.mkdir(parents=True, exist_ok=True)
-    mode = "release" if args.release else "debug"
-    output = OUT / f"ScoreBraille-{mode}.apk"
+    mode = "release" if args.release or args.unsigned else "debug"
+    output = OUT / f"ScoreBraille-{'unsigned' if args.unsigned else mode}.apk"
     # Inherit the build directory ACL on Windows, including under managed runners.
     work = OUT / ("work-" + uuid4().hex)
     work.mkdir()
@@ -118,12 +122,15 @@ def main():
         with ZipFile(unsigned, "a", compression=ZIP_DEFLATED) as package:
             package.write(work / "classes.dex", "classes.dex")
         run(align, "-f", "4", unsigned, aligned)
-        run(java, "-jar", signer, "sign", *signing_args(args.release),
-            "--out", signed, aligned)
-        run(java, "-jar", signer, "verify", "--verbose", "--print-certs", signed)
-        run(align, "-c", "4", signed)
-        validate_apk(signed)
-        signed.replace(output)
+        apk = aligned
+        if not args.unsigned:
+            run(java, "-jar", signer, "sign", *signing_args(args.release),
+                "--out", signed, aligned)
+            run(java, "-jar", signer, "verify", "--verbose", "--print-certs", signed)
+            apk = signed
+        run(align, "-c", "4", apk)
+        validate_apk(apk)
+        apk.replace(output)
     finally:
         if work.resolve().parent == OUT.resolve():
             shutil.rmtree(work)

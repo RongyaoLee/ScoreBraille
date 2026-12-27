@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.1). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.2). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -32,4 +32,4 @@ Try **Three-line demo**. Each line has seven notes. Choose **Next line** twice t
 
 Which step prevented you from studying independently? Feedback at the foot of the app lets you copy a note and reply privately to the person who invited you. [GitHub issues](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) are public. Omit personal details, medical information and private scores.
 
-This preview has no professional certification. Ask a music braille reader to proofread output before using it for a lesson, exam or performance. Android builds use a temporary test signature and may require uninstalling an earlier build. Unzip the complete Windows package before opening ScoreBraille.exe. For a portable offline copy, unzip the web package and open index.html in a modern browser.
+Ask a music braille reader to proofread output before using it for a lesson, exam or performance. Android 0.3.2 uses a release signing key. Export your work and uninstall any older debug build before installing ScoreBraille-release.apk. Unzip the complete Windows package before opening ScoreBraille.exe. For a portable offline copy, unzip the web package and open index.html in a modern browser.

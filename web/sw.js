@@ -1,5 +1,5 @@
 // Cache only the static shell. No user file, blob, or feedback is stored.
-const name = 'scorebraille-shell-0.3.1-1';
+const name = 'scorebraille-shell-0.3.2-1';
 const files=['./','./index.html','./app.js','./app.css','./locale.js','./engine-i18n.js','./omr.js','./reader.js','./enhance.js','./multiscan.js','./model.js','./braille.js','./score.js',
   './icon-192.png','./icon-512.png','./manifest.webmanifest','./icon.svg'];
 const paths=new Set(files.map(path=>new URL(path,self.registration.scope).href));
@@ -12,6 +12,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   url.searchParams.delete('lang');
+  url.searchParams.delete('v');
   if (event.request.method!=='GET' || !paths.has(url.href)) return;
   event.respondWith(caches.open(name).then(async cache=>await cache.match(url.href)||fetch(event.request)));
 });
