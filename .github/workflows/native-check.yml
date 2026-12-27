@@ -64,6 +64,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/checks/download.py ScoreBraille-release.apk
+      - name: Verify the first stable APK for the in-place upgrade test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.3.2 --pattern ScoreBraille-release.apk --dir previous
+          echo 'cc02b33dac30c7d0c39392653b9a436e47f255c9ec8e2287ae656cb6385fa905  previous/ScoreBraille-release.apk' | sha256sum -c -
       - name: Enable KVM for the runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm

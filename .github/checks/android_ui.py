@@ -121,6 +121,9 @@ def row(number):
 
 
 def check():
+    previous = Path("previous/ScoreBraille-release.apk")
+    if previous.is_file():
+        print("Installing signed v0.3.2 before the upgrade", adb("install", str(previous), timeout=60))
     print(adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
     version = Path("VERSION").read_text(encoding="utf-8").strip().removeprefix("v").split("-")[0]
     package = adb("shell", "dumpsys", "package", PACKAGE)
