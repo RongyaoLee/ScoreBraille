@@ -21,6 +21,10 @@ HERE = Path(__file__).resolve().parent
 TARGET = 96
 MODES = ("simple", "advanced")
 ANCHORS = {"burgmuller1903": 3, "sousa1889": 2, "schubert1885": 1, "czerny1910": 8}
+# PDF page numbers, not printed page numbers. See docs/benchmarks.md.
+# Do not treat the excluded blank page or an unavailable scan as a true negative.
+NON_MUSIC = {"sousa1889": (5, {5}), "czerny1910": (36, {30, 31, 32, 34, 35, 36})}
+MIN_ROWS = {"burgmuller1903": 10, "sousa1889": 10, "schubert1885": 16, "czerny1910": 8}
 FIELDS = ("staff_rows", "rows_with_notes", "zero", "disagreement", "enhanced", "engine_error")
 
 
@@ -165,6 +169,37 @@ def run(folder):
     }
 
 
+def check_controls(report):
+    """Compare against verified non-score pages and the four release baselines."""
+    problems = []
+    total = report["totals"]
+    if total["pages"] != TARGET or total["render_error"] or total["runner_error"]:
+        problems.append("Incomplete rendering or evaluation. Check the PDF downloads and workers.")
+    for mode in MODES:
+        if total[mode]["engine_error"]:
+            problems.append(f"Unexpected recognition exception in {mode}.")
+    for key, (last, pages) in NON_MUSIC.items():
+        item = report["editions"][key]
+        if item["pdf_pages"] != last or item["pages"] + item["blank"] != last - ANCHORS[key] + 1:
+            problems.append(f"{key} has missing or changed control pages. Recheck this edition.")
+            continue
+        skipped = pages.intersection(item["skipped_blank"])
+        if skipped:
+            problems.append(f"{key} excluded controls as blank {sorted(skipped)}.")
+        flagged = pages.difference(skipped, item["no_notes"])
+        if flagged:
+            problems.append(f"{key} emitted notes on non-score pages {sorted(flagged)}.")
+    for key, baseline in MIN_ROWS.items():
+        ref = report["reference_pages"][key]
+        if ref["status"] != "checked":
+            problems.append(f"{key} reference page unavailable.")
+            continue
+        for mode in MODES:
+            if ref[mode]["rows_with_notes"] < baseline:
+                problems.append(f"{key} {mode} fell below {baseline} rows with notes.")
+    return problems
+
+
 def summary(report):
     rows = ["## Local image recognition coverage", "",
             "Both modes use automatic enhancement. A nonempty page can still be transcribed incorrectly.", "",
@@ -180,14 +215,11 @@ def summary(report):
         if item["no_notes"] or item["skipped_blank"]:
             rows.append(f"- {key} — no notes {sorted(item['no_notes'])}, "
                         f"excluded blank {sorted(item['skipped_blank'])}")
-    # Manually inspected end matter in the specific 36-page historical scan.
-    # Keep it in the overall totals to preserve continuity with earlier runs.
-    c = report["editions"].get("czerny1910")
-    if c and c["pdf_pages"] == 36 and c["pages"] + c["blank"] == 29:
-        controls = set(range(30, 37)) - set(c["skipped_blank"])
-        positives = controls - set(c["no_notes"])
-        rows.append(f"- End matter returning notes in either mode: {len(positives)}/{len(controls)}. "
-                    f"PDF pages {sorted(positives)}.")
+    rows.extend(["", "### Regression checks", "",
+                 "Seven non-music pages (Sousa 5, Czerny 30–32 and 34–36) should return no notes.",
+                 "The four reference pages must retain their baseline row coverage in both modes.", ""])
+    problems = check_controls(report)
+    rows.extend(f"- {p}" for p in (problems or ["All controls passed. This does not measure note accuracy."]))
     total = report["totals"]
     rows.extend(["", f"Mode outputs differed on {total['outputs_differ']} of {total['both_returned']} pages "
                  f"with two results. {total['only_one_returned']} pages produced a result in just one mode.",
@@ -213,5 +245,5 @@ if __name__ == "__main__":
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
             output.write(markdown)
-    if not report["totals"]["pages"]:
-        sys.exit("No pages could be evaluated.")
+    if check_controls(report):
+        sys.exit("Historical regression checks failed. See the summary for the affected pages.")
