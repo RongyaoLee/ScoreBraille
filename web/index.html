@@ -128,9 +128,9 @@
 <button id="prevLine" aria-keyshortcuts="Alt+Shift+[">上一行</button><label>跳至谱行<select id="line"></select></label><button id="nextLine" aria-keyshortcuts="Alt+Shift+]">下一行</button>
 </div>
 <p id="now" tabindex="-1"></p>
-<div id="barBrailleBox" class="bar-braille" aria-labelledby="barBrailleLabel">
+<div id="barBrailleBox" class="bar-braille" role="region" aria-labelledby="barBrailleLabel barBrailleMeta">
 <div class="bar-braille-head"><strong id="barBrailleLabel" tabindex="-1">本小节盲文</strong><span id="barBrailleMeta"></span></div>
-<p id="barBrailleText" class="braille-line" tabindex="-1"></p>
+<p id="barBrailleText" class="braille-line" tabindex="0"></p>
 <div class="row controls"><button id="speakBarDots" aria-keyshortcuts="Alt+Shift+D">朗读本小节盲文点位</button><button id="syncBarCell" class="plain">逐方查看本小节</button></div>
 </div>
 <section id="reviewPanel" hidden aria-labelledby="reviewTitle">

@@ -1,11 +1,14 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {suggestFlats,suggestions,toMusicXML,keyAlter}=require('../web/omr.js');
+const {suggestFlats,suggestSharps,suggestions,toMusicXML,keyAlter}=require('../web/omr.js');
 const {convert}=require('../web/braille.js');
 test('Suggestions use repeated physical bar lengths, not the default bar capacity',()=>{
   const rows=[{flats:2,barLengths:[4.5,4.5]}, {barLengths:[4.5,4.5]}];
   assert.deepEqual(suggestions(rows,{}),{fifths:-2,meter:'9/8'});
+  assert.deepEqual(suggestions([{sharps:3},{sharps:3}],{}),{fifths:3});
+  assert.deepEqual(suggestions([{sharps:3},{sharps:2}],{}),{});
+  assert.deepEqual(suggestions([{sharps:3,flats:2}],{}),{});
   assert.deepEqual(suggestions(rows,{fifths:-2,beats:9,beatType:8}),{});
   assert.deepEqual(suggestions([{barLengths:[3,3,3,3]}],{}),{});
   assert.deepEqual(suggestions([{barLengths:[4.5,4.5]}],{}),{});
@@ -35,10 +38,15 @@ function sheet(g, count, {style='flat',spacing=1.28,shift=0,weight=.11}={}){
     const y=4+j;paint(1,y-weight/2,28,y+weight/2);
     return {y:y*g,start:Math.round((y-weight/2)*g),end:Math.round((y+weight/2)*g)};
   });
-  const positions=[2,.5,2.5,1,3,1.5,3.5];
+  const positions = style==='sharp' ? [0,1.5,-.5,1,2.5,.5,2] : [2,.5,2.5,1,3,1.5,3.5];
   for(let i=0;i<count;i++) {
     const x=5.5+i*spacing+shift,y=4+positions[i];
-    if(style==='meter'){
+    if(style==='sharp'){
+      paint(x-.24,y-1.15,x-.14,y+1.15);
+      paint(x+.14,y-1.15,x+.24,y+1.15);
+      paint(x-.44,y-.55,x+.44,y-.22,(a,b)=>Math.abs((b-(y-.38))+.22*(a-x))<.14);
+      paint(x-.44,y+.22,x+.44,y+.55,(a,b)=>Math.abs((b-(y+.38))+.22*(a-x))<.14);
+    }else if(style==='meter'){
       for(const cy of [5,7]) {
         paint(x-.53,cy-.9,x+.53,cy+.9,(a,b)=>{
           const f=((a-x)/.5)**2+((b-cy)/.87)**2;
@@ -93,4 +101,17 @@ test('Uncertain shapes can be skipped without reporting a wrong flat count',()=>
     }
   }
   assert.ok(read/total>.90);
+});
+test('Treble signature two to seven sharps, no false positives on notes, flats or bass',()=>{
+  for(const g of [10,14,18,22]) for(let n=1;n<=7;n++) {
+    const args=sheet(g,n,{style:'sharp'});
+    assert.equal(suggestSharps(...args,'G'),n===1?0:n,'g='+g+' n='+n);
+    assert.equal(suggestSharps(...args,'F'),0);
+    assert.equal(suggestFlats(...args,'G'),0);
+  }
+  for(const style of ['up','down','half','meter','flat']) for(const g of [10,14,18,22]) {
+    for(const spacing of [1.15,1.4,1.8]) {
+      assert.equal(suggestSharps(...sheet(g,5,{style,spacing}),'G'),0,JSON.stringify({style,g,spacing}));
+    }
+  }
 });

@@ -39,6 +39,9 @@ test('Blind mode shortcuts and bar-braille controls stay wired without colliding
   assert.match(appJs, /event\.code==='KeyD'/);
   assert.match(appJs, /event\.code==='KeyM'/);
   assert.match(appJs, /event\.code==='KeyN'/);
+  // Raw Unicode braille cells stay exposed to refreshable Braille displays.
+  assert.match(html, /id="barBrailleText"[^>]*tabindex="0"/);
+  assert.doesNotMatch(appJs, /\$\('barBrailleText'\)\.setAttribute\('aria-label'/);
 });
 
 test('barRanges align every measure to its exact cell slice across wrapped lines and excerpts', () => {

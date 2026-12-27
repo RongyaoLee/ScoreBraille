@@ -203,7 +203,7 @@
     const scale = scan.image.width / width;
     const s = scan.result.staves[idx];
     const transform = x => (x + 0.5) / scale - 0.5;
-    const staff = { gap: s.gap / scale, slope: s.slope + slope, barLengths: s.barLengths, flats: s.flats,
+    const staff = { gap: s.gap / scale, slope: s.slope + slope, barLengths: s.barLengths, flats: s.flats, sharps: s.sharps,
       x1: round(transform(s.x1)), x2: round(transform(s.x2)),
       lines: s.lines.map(y => transform(y) + offset) };
     const sourceNotes = scan.result.notes.filter(n => n.staff === idx);

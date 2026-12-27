@@ -101,6 +101,7 @@ details[open]{padding-bottom:1rem}
 #guide,#problem{margin-bottom:20px}
 #guide p{margin:.6rem 0}
 #problem{color:#952530;background:#ffeeee;border:1px solid #d98585;border-radius:12px;padding:1rem}
+.hc #problem{background:#180000;color:#ff8a8a;border:2px solid #ff8a8a}
 footer{border-top:1px solid var(--line);color:var(--muted);padding:14px 0 calc(20px + env(safe-area-inset-bottom));font-size:.92rem}
 dialog{width:min(540px,94vw);max-height:88vh;color:var(--ink)}
 dialog::backdrop{background:#17133370}

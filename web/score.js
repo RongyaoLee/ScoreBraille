@@ -303,6 +303,7 @@
       const meta=(await extract('META-INF/container.xml', 256*1024)).replace(/<!--[\s\S]*?-->/g, '');
       const raw=meta.match(/<(?:[\w.-]+:)?rootfile\b[^>]*?\bfull-path\s*=\s*["']([^"']+)["']/i)?.[1];
       name=raw ? unescapeAttr(raw) : undefined;
+      if (name && !entries.has(name) && entries.has(name.replace(/^\.\//, ''))) name=name.replace(/^\.\//, '');
     } else {
       const candidates=[...entries.keys()].filter(s=>!s.startsWith('META-INF/') && /\.(musicxml|xml)$/i.test(s));
       if (candidates.length===1) name=candidates[0];

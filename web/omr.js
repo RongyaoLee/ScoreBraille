@@ -468,7 +468,7 @@
   // A beam is wider than a staff line and joins two stems. Project along
   // the line connecting their tips, so modestly slanted groups also work.
   function beamCount(ink, grey, w, g, a, b, staff) {
-    if (!a || !b || a.dir !== b.dir || b.x - a.x < 1.4 * g || b.x - a.x > 15 * g ||
+    if (!a || !b || a.dir !== b.dir || b.x - a.x < 1.05 * g || b.x - a.x > 15 * g ||
         Math.abs(b.y - a.y) > (b.x - a.x) * 0.45) return 0;
     const bands = [];
     const maxD = Math.ceil(1.65 * g);
@@ -991,15 +991,21 @@
     }
     const accepted = events.filter(e => {
       const h0 = e.heads[0];
-      // Stacked digits of a time signature (e.g. 3/4) or common-time C near
-      // the left header can form stemless whole-note pairs inside the staff.
-      if (h0.type === 'whole' && e.heads.length > 1 && e.x < s.x1 + 9.0 * g &&
-          e.heads.every(hd => hd.y >= s.rows[0].y - 0.3 * g && hd.y <= s.rows[4].y + 0.3 * g) &&
-          (e.heads.some(hd => hd.clutter) || e.heads.every(hd => hd.score < 0.88))) return false;
       if (!h0.clutter) return true;
       return e.heads.length > 1 && (h0.type !== 'half' || h0.score >= 0.80);
     });
     accepted.sort((a, b) => a.x - b.x);
+    // Stacked digits of a time signature (e.g. 3/4) or common-time C near the
+    // left header (including after a key signature) can form stemless whole-note pairs.
+    while (accepted.length) {
+      const e = accepted[0], h0 = e.heads[0];
+      if (h0.type === 'whole' && e.heads.length > 1 && e.x < s.x1 + 13.5 * g &&
+          !bars.some(xb => xb > s.x1 + 1.5 * g && xb < e.x) &&
+          e.heads.every(hd => hd.y >= s.rows[0].y - 0.3 * g && hd.y <= s.rows[4].y + 0.3 * g) &&
+          (e.heads.some(hd => hd.clutter) || e.heads.every(hd => hd.score < 0.88))) {
+        accepted.shift();
+      } else break;
+    }
     const cleanBars = bars.filter(x => !accepted.some(e => Math.abs(e.x - x) < g * 0.9));
     // Recover staggered second-interval chord heads sitting on the opposite
     // side of a shared stem (lower note left of down-stem, higher note right of up-stem).
@@ -1060,15 +1066,26 @@
       if (!e.dots && e.heads.length > 1 && chordDot(ink,w,h,s,e.heads,limit)) e.dots=1;
       const prev = accepted[i - 1];
       e.left = 0;
+      e.skipRight = 0;
       if (prev && !cleanBars.some(x => prev.x < x && x < e.x)) {
         e.left = beamCount(ink, grey, w, g, prev.tip, e.tip, s);
         if (e.left<2 && doubleBeamAcrossStems(ink,w,h,s,prev,e)) e.left=2;
         if (!e.left) e.left=bridgeBeam(ink,w,h,s,prev,e);
+        // Handle bariolage/two-voice beaming where an opposite-stem note sits
+        // between two same-stem beamed notes sharing a continuous beam.
+        if (!e.left && head.dir && prev.heads[0].dir === -head.dir && i >= 2) {
+          const prev2 = accepted[i - 2];
+          if (prev2 && prev2.heads[0].dir === head.dir &&
+              !cleanBars.some(x => prev2.x < x && x < e.x)) {
+            const b2 = beamCount(ink, grey, w, g, prev2.tip, e.tip, s);
+            if (b2) { e.left = b2; prev2.skipRight = Math.max(prev2.skipRight, b2); }
+          }
+        }
       }
     }
     const notes = [];
     for (const [i, e] of accepted.entries()) {
-      const right = accepted[i + 1] ? accepted[i + 1].left : 0;
+      const right = Math.max(accepted[i + 1] ? accepted[i + 1].left : 0, e.skipRight || 0);
       const depth = Math.max(e.left, right);
       const flagDepth = depth ? 0 : flagsOnStem(ink, w, h, s,
         e.heads[0].dir < 0 ? e.heads[e.heads.length - 1] : e.heads[0], e.tip);
@@ -1416,6 +1433,88 @@
     return count>=2?count:0;
   }
 
+  // A review hint only. Search for the ordered sharp signs of a treble
+  // key signature (F#, C#, G#, D#, A#, E#, B#). Never modifies the score.
+  function suggestSharps(ink, w, h, s, clef) {
+    const { g, rows, x1, x2 } = s;
+    if (clef !== 'G' || g < 8 || rows.length !== 5) return 0;
+    const pitches = [0, 1.5, -0.5, 1, 2.5, 0.5, 2];
+    const at = (x, y) => x >= 0 && x < w && y >= 0 && y < h && ink[y * w + x];
+    const onLine = y => rows.some(r => y >= r.start - 0.05 * g && y <= r.end + 0.05 * g);
+    function glyph(x, cy) {
+      const fuzz = Math.max(1, round(0.08 * g));
+      let best = 0;
+      for (const sep of [0.16, 0.21, 0.26]) {
+        const dx = Math.max(2, round(sep * g));
+        const leg = (cx, y) => {
+          for (let d = -fuzz; d <= fuzz; d++) if (at(cx + d, y)) return true;
+          return false;
+        };
+        let total = 0, lHits = 0, rHits = 0, top = 0, bot = 0;
+        let holeTot = 0, holeWhite = 0, barTop = 0, barBot = 0, sideOut = 0, sideTot = 0;
+        const barW = Math.max(2, round(0.38 * g));
+        for (let y = round(cy - 1.85 * g); y <= round(cy + 1.85 * g); y++) {
+          if (onLine(y)) continue;
+          const d = (y - cy) / g;
+          const hasL = leg(x - dx, y), hasR = leg(x + dx, y);
+          if (d < -1.55 && (hasL || hasR)) top++;
+          if (d > 1.55 && (hasL || hasR)) bot++;
+          if (d >= -1.05 && d <= 1.05) {
+            total++;
+            if (hasL) lHits++;
+            if (hasR) rHits++;
+            sideTot++;
+            if (at(x - round(0.68 * g), y) || at(x + round(0.68 * g), y)) sideOut++;
+          }
+          if (d >= -0.26 && d <= 0.26) {
+            holeTot++;
+            if (!at(x, y)) holeWhite++;
+          }
+          if (d >= -0.62 && d <= -0.14) {
+            let span = 0;
+            for (let i = -barW; i <= barW; i++) if (at(x + i, y)) span++;
+            if (span >= 1.35 * barW) barTop++;
+          }
+          if (d >= 0.14 && d <= 0.62) {
+            let span = 0;
+            for (let i = -barW; i <= barW; i++) if (at(x + i, y)) span++;
+            if (span >= 1.35 * barW) barBot++;
+          }
+        }
+        if (total < 1.0 * g || lHits < 0.68 * total || rHits < 0.68 * total) continue;
+        if (top > 0.20 * g || bot > 0.20 * g) continue;
+        if (holeTot && holeWhite < 0.35 * holeTot) continue;
+        if (barTop < 1 || barBot < 1 || barTop + barBot < Math.max(2, 0.24 * g)) continue;
+        if (sideOut > 0.44 * sideTot) continue;
+        const strong = lHits >= 0.76 * total && rHits >= 0.76 * total &&
+          top <= 0.12 * g && bot <= 0.12 * g &&
+          (!holeTot || holeWhite >= 0.50 * holeTot) &&
+          barTop >= 1 && barBot >= 1 && barTop + barBot >= Math.max(3, 0.30 * g) &&
+          sideOut <= 0.32 * sideTot;
+        best = Math.max(best, strong ? 2 : 1);
+        if (best === 2) break;
+      }
+      return best;
+    }
+    let last = 0, count = 0;
+    for (const pitch of pitches) {
+      const cy = rows[0].y + pitch * g;
+      const start = last ? last + 0.80 * g : x1 + 2.4 * g;
+      const end = Math.min(x2 - g, last ? last + 1.95 * g : x1 + 6.8 * g);
+      let found = 0, partial = false;
+      for (let x = Math.ceil(start); x <= end; x++) {
+        const quality = glyph(x, cy);
+        if (quality === 2) { found = x; break; }
+        if (quality === 1) partial = true;
+      }
+      if (!found && partial) return 0;
+      if (!found) break;
+      count++;
+      last = found;
+    }
+    return count >= 2 ? count : 0;
+  }
+
   function recognize(image, options) {
     const opts = settings(options);
     const advanced = !!options && options.advanced === true;
@@ -1448,7 +1547,8 @@
       // Keep physical bar lengths separate from fallback meter-based splits.
       const barLengths = [];
       const flats = advanced ? suggestFlats(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
-      staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats });
+      const sharps = advanced && !flats ? suggestSharps(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
+      staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats, sharps });
       const result = scanStaff(aligned.ink, aligned.grey, w, aligned.ink.length / w, s, opts.clef, advanced);
       if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
       let previous = null;
@@ -1484,8 +1584,9 @@
   function suggestions(staves, options) {
     const {fifths,capacity} = settings(options);
     const hints = {};
-    const flats = staves[0]?.flats;
-    if (flats >= 2 && !fifths && staves.every(s=>!s.flats || s.flats===flats)) hints.fifths=-flats;
+    const flats = staves[0]?.flats, sharps = staves[0]?.sharps;
+    if (flats >= 2 && !sharps && !fifths && staves.every(s=>!s.flats || s.flats===flats)) hints.fifths=-flats;
+    else if (sharps >= 2 && !flats && !fifths && staves.every(s=>!s.sharps || s.sharps===sharps)) hints.fifths=sharps;
     const bars = staves.flatMap(s=>s.barLengths?.length>1 ? s.barLengths : []);
     if (bars.length>=3) {
       for (const [length,meter] of [[4.5,'9/8'],[1.5,'3/8'],[5,'5/4']]) {
@@ -1496,5 +1597,5 @@
     return hints;
   }
 
-  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats };
+  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats, suggestSharps };
 });

@@ -453,10 +453,9 @@
     const text=range?range.unicode:'';
     const cells=text.length;
     $('barBrailleMeta').textContent=range?tr('第 '+n.measure+' 小节 · '+cells+' 方','Bar '+n.measure+' · '+cells+(cells===1?' cell':' cells')):'';
+    // Expose raw Unicode braille cells directly so refreshable Braille displays
+    // render the actual 6-dot music braille instead of a prose aria-label.
     $('barBrailleText').textContent=text || tr('（本小节无盲文方）','(No braille cells in this bar)');
-    $('barBrailleText').setAttribute('aria-label',range
-      ? barTitle(n.measure)+tr('盲文，共 '+cells+' 方，',' braille, '+cells+(cells===1?' cell, ':' cells, '))+Array.from(text,Score.dots).join(tr('；','; '))
-      : tr('本小节无盲文','No braille for this bar'));
     unavailable('speakBarDots',!range || !cells);
     unavailable('syncBarCell',!range || !cells);
   }
@@ -657,7 +656,9 @@
   async function playBar() {
     const n=now();
     if (!n) return;
-    const barNotes=state.notes.filter(x=>x.measure===n.measure);
+    // On multi-voice MusicXML measures, audition the active voice so secondary
+    // voices do not tack sequentially onto the end of the bar.
+    const barNotes=state.notes.filter(x=>x.measure===n.measure && (!n.voice || !x.voice || x.voice===n.voice));
     if (!barNotes.some(x=>!x.rest)) { feedback(tr('本小节全部是休止符。','This bar contains only rests.')); return; }
     const groups=[];
     for (const item of barNotes) {
@@ -668,15 +669,17 @@
     try {
       const ctx=ensureAudio();
       await ctx.resume();
+      const rate=Math.max(0.5,Math.min(2,+$('speed').value || 1));
+      const beatSec=0.625/rate;
       let t=ctx.currentTime+0.02;
       const limit=t+24;
       for (const grp of groups) {
         if (t>=limit) break;
-        const dur=eventBeats(grp[0])*0.625;
+        const dur=grp[0].grace ? 0.09/rate : eventBeats(grp[0])*beatSec;
         const pitches=grp.filter(x=>!x.rest && x.step);
         if (pitches.length) {
           const amp=0.14/Math.sqrt(pitches.length);
-          for (const p of pitches) schedulePitch(ctx,noteHz(p),t,Math.max(0.1,dur*0.92),amp);
+          for (const p of pitches) schedulePitch(ctx,noteHz(p),t,Math.max(0.08,dur*0.92),amp);
         }
         t+=dur;
       }
