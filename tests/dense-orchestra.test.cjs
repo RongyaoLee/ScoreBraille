@@ -75,3 +75,29 @@ test('large disagreements keep the caution even when the final row count looks p
   assert.equal(scan.layoutRisk(image,staves,image.height,21),false);
   assert.equal(scan.layoutRisk(image,staves,image.height,14),true);
 });
+
+test('a worn silent row keeps the next instrument at its original position',()=>{
+  const {image}=orchestra(16,4,0,900,5);
+  const {width,data}=image;
+  for(let y=228;y<=252;y++){
+    const start=y*width*4;
+    data.fill(255,start,start+4*320);
+    data.fill(255,start+4*580,start+4*width);
+  }
+  const {result}=scan.recognize(image,{advanced:true});
+  assert.equal(result.staves.length,16);
+  assert.equal(result.notes.length,75);
+  assert.ok(result.notes.every(n=>n.staff!==5));
+  const voice=hands.select(result,'part',{groupSize:16,partRow:7});
+  assert.equal(voice.notes.length,5);
+  assert.ok(voice.notes.every(n=>n.sourceStaff===6 && Math.abs(n.y-280)<11));
+});
+
+test('four horizontal marks between instruments cannot introduce a false staff',()=>{
+  const {image}=orchestra(16,6,0,900,5);
+  const {width,data}=image;
+  data.fill(255,360*width*4,361*width*4);
+  const {result}=scan.recognize(image,{advanced:true});
+  assert.equal(result.staves.length,15);
+  assert.ok(result.staves.every(s=>Math.abs(s.lines[2]-360)>15));
+});

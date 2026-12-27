@@ -82,7 +82,14 @@
     const bad = totals.flatMap((n, i) => n === capacity ? [] : [i + 1]);
     if (bad.length) warnings.add(locale.text('第 ' + bad.slice(0,12).join('、') +
       (bad.length > 12 ? ' 等' : '') + ' 小节的时值与拍号不符，请核对分节、弱起或漏识别的音符。'));
-    return { notes, staves, xml, warnings: Array.from(warnings) };
+    const sustained=[];
+    let group=0;
+    for(const n of result.sustained || []) {
+      if (n.staff % size !== offset) continue;
+      if (!n.chord) group++;
+      sustained.push({...n, staff:Math.floor(n.staff/size), sourceStaff:n.staff, measure:group});
+    }
+    return { notes, staves, xml, warnings: Array.from(warnings), ...(sustained.length?{sustained}:{}) };
   }
 
   // A prompt only, never a routing decision. Two staves alone are ambiguous.

@@ -35,7 +35,7 @@
   const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k);
   const rowNumber=i=>(state.staves?.[i]?.sourceStaff ?? i)+1;
   const rowName=i=>tr('第 '+rowNumber(i)+' 行','Line '+rowNumber(i));
-  const displayName=()=>state.demo===4?tr('双谱表示例','Paired staff demo'):state.demo===3?tr('三行示例','Three-line demo'):state.demo===1?tr('内置示例','Basic demo'):state.demo===2?tr('进阶示例','Advanced demo'):state.filename;
+  const displayName=()=>state.demo===5?tr('附点长音示例','Dotted sustain demo'):state.demo===4?tr('双谱表示例','Paired staff demo'):state.demo===3?tr('三行示例','Three-line demo'):state.demo===1?tr('内置示例','Basic demo'):state.demo===2?tr('进阶示例','Advanced demo'):state.filename;
   const state = {notes:[], index:0, cell:0, xml:'', canvas:null, undo:[], options:null,
     mode:'unicode', filename:'', warnings:[], result:null, parts:[], request:0};
   const action = (id, fn) => $(id).addEventListener('click',event=>{
@@ -316,7 +316,10 @@
     state.remaining=open.length;
     state.barsToCheck=new Set(open.map(n=>n.measure)).size;
     const review=state.flagged.length ? reviewSummary() : '';
-    const info=[page,layoutHint,layout!=='all'&&tr('请核对漏行和休止小节','Check for missing staves and bars of rests'),review,rhythm,short,tr('当前设置为','Current settings, ')+settings,hint].filter(Boolean).join(' · ');
+    const voice=state.longVoice ? tr('附点长音校对稿，按起音分组','Dotted sustain review, grouped by onset') :
+      state.otherVoice ? tr('另有 '+state.otherVoice.notes.length+' 个附点长音可单独核对',
+        'Check '+state.otherVoice.notes.length+' overlapping dotted noteheads separately') : '';
+    const info=[page,voice,layoutHint,layout!=='all'&&tr('请核对漏行和休止小节','Check for missing staves and bars of rests'),review,rhythm,short,tr('当前设置为','Current settings, ')+settings,hint].filter(Boolean).join(' · ');
     $('scanInfo').textContent=[method,info,quality,edges].filter(Boolean).join(' · ');
     return info+' · ';
   }
@@ -476,8 +479,28 @@
   action('speakBar',()=>speak(barTitle(now().measure)+endMark()+state.notes.filter(n=>n.measure===now().measure).map(ScoreReader.describe).join(endMark())));
   action('instructions',()=>speak($('guide').querySelector('p').textContent+tr('使用上一音、下一音切换音符。按退出键停止朗读。',' Use Previous note and Next note. Press Escape to stop.')));
   action('stop',stop);
+  // Keep unequal simultaneous durations in separate, editable readings.
+  // A switch retains the position, undo history and bookmark of each voice.
+  function switchReading() {
+    if (!state.canvas || !state.otherVoice) return;
+    const next=state.otherVoice;
+    try {
+      const xml=next.xml || StaffOMR.toMusicXML(next.notes,state.options);
+      const result=BrailleMusic.convert(xml,{width:+$('width').value});
+      const {notes,index,mark,undo,warnings}=state;
+      const otherVoice={notes,index,mark,undo,warnings,xml:state.xml};
+      Object.assign(state,next,{xml,result,otherVoice,longVoice:!state.longVoice});
+    } catch(e) { error(e); return; }
+    render(false,true);
+    $('readerTitle').focus();
+    feedback(withLayoutWarning($('voiceHint').textContent+' '+$('now').textContent));
+  }
+  action('switchReading',switchReading);
   function playbackWarning() {
     if (!state.canvas) return '';
+    if (state.longVoice) return withLayoutWarning(tr(
+      '仅听读重叠的附点长音。小节号表示起音分组，时间位置请核对原谱。',
+      'Overlapping dotted notes only. Bar numbers identify onset groups. Check timing against the score.'));
     // Inspect the selected rows only. A jump in paper line numbers is
     // expected when the reader follows one instrument across systems.
     const empty=state.rows.flatMap((row,i)=>row.count===0?[rowNumber(i)]:[]);
@@ -573,7 +596,7 @@
     $('summary').textContent=scanSummary()+tr(state.result.measures+' 小节 · '+state.notes.length+' 个音符',state.result.measures+(state.result.measures===1?' bar':' bars')+' · '+state.notes.length+(state.notes.length===1?' note':' notes'));
     if (state.canvas) $('line').value=now().staff;
   }
-  function render(reset=true) {
+  function render(reset=true,quiet=false) {
     stop();
     lockOutput(false);
     $('voiceNotice').textContent='';
@@ -588,6 +611,18 @@
       banner.textContent=layoutWarning();
       banner.hidden=!banner.textContent;
     }
+    if ($('voiceChoice')) {
+      $('voiceChoice').hidden=!img || !state.otherVoice;
+      if ($('voiceChoice').hidden) $('voiceHint').textContent='';
+    }
+    if (img && state.otherVoice) {
+      $('voiceHint').textContent=state.longVoice ?
+        tr('仅显示附点长音。小节号表示起音分组，未还原原谱节奏。仅导出当前声部。',
+          'Dotted notes only. Bar numbers identify onset groups. Timing is incomplete. Export applies to this voice only.') :
+        tr('当前是常规读谱。另检出 '+state.otherVoice.notes.length+' 个重叠的附点长音，可单独听读、校对和导出。',
+          'Main reading. Review and export '+state.otherVoice.notes.length+' overlapping dotted noteheads separately.');
+      $('switchReading').textContent=state.longVoice?tr('返回常规读谱','Return to main reading'):tr('切换到附点长音','Review dotted sustains');
+    }
     $('filename').textContent=displayName(); $('picture').hidden=!img; $('xml').hidden=img;
     $('edit').hidden=!img; $('morebox').hidden=!img || $('more').getAttribute('aria-expanded')!=='true';
     $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
@@ -596,7 +631,7 @@
     measureSummary(); select(state.index,true); state.cell=0; output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
     if (img && state.scan.disagreement) messages.unshift(tr('不同处理方式读出的音符不一致，请对照原谱逐行检查。','Scan results differ. Check each line against the score.'));
-    if (img) state.rows.forEach((row,i)=>{
+    if (img && !state.longVoice) state.rows.forEach((row,i)=>{
       if (!row.count) {
         const warning=EngineI18n.text('第 '+rowNumber(i)+' 行未识别出音符。');
         const at=messages.indexOf(warning);
@@ -610,6 +645,7 @@
     const source=img?'':EngineI18n.text(state.parts[state.options.part].name)+', '+namedStaff(state.options.staff)+', ';
     const priority=messages.find(t=>/不符|不一致|未识别|不支持|略过|differ|mismatch|omitted|unsupported|No notes were detected/i.test(t))||messages[0];
     state.priority=priority;
+    if (quiet) return;
     if (reset && $('autoVoice').checked) speak(overview());
     else if (!reset) feedback($('now').textContent);
     else announce(withLayoutWarning(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ')+priority));
@@ -637,10 +673,12 @@
       canvas.getContext('2d').putImageData(new ImageData(processed.data,canvas.width,canvas.height),0,0);
     }
     const result=BrailleMusic.convert(detected.xml,{width:+$('width').value});
-    Object.assign(state,detected,{result,original,canvas,filename,options:opts,demo,scan,pageRows,pairHint,scanMode:$('enhancement').value});
+    const otherVoice=detected.sustained?.length ?
+      {notes:detected.sustained,index:0,mark:null,undo:[],warnings:[]} : null;
+    Object.assign(state,detected,{otherVoice,longVoice:false,sustained:undefined,result,original,canvas,filename,options:opts,demo,scan,pageRows,pairHint,scanMode:$('enhancement').value});
     render();
   }
-  function demo(advanced=false,multi=false,pair=false) {
+  function demo(advanced=false,multi=false,pair=false,sustain=false) {
     ++state.request;
     stop();
     $('layout').value=pair?'upper':'all'; layoutMenu();
@@ -648,6 +686,13 @@
     $('advanced').checked=advanced;
     $('enhancement').value='auto';
     try {
+      if (sustain) {
+        $('meter').value='3/4';
+        const image=Score.sustainImage(), canvas=document.createElement('canvas');
+        canvas.width=image.width; canvas.height=image.height;
+        canvas.getContext('2d').putImageData(new ImageData(image.data,image.width,image.height),0,0);
+        return recognize(canvas,'dotted-sustain',5);
+      }
       if(pair) return recognize(Score.pairedExample(),'paired-staves',4);
       if(multi) return recognize(Score.linesExample(),'three-lines',3);
       recognize(advanced?Score.advancedExample():Score.example(),advanced?'advanced-demo':'demo',advanced?2:1); } catch(e) {error(e);}
@@ -656,6 +701,7 @@
   action('advancedDemo',()=>demo(true));
   action('linesDemo',()=>demo(false,true));
   action('pairDemo',()=>demo(false,false,true));
+  action('sustainDemo',()=>demo(true,false,false,true));
   action('scan',()=>{
     stop();
     try {recognize(state.original,state.filename,state.demo);}
@@ -701,7 +747,7 @@
     const result=BrailleMusic.convert(xml,opts);
     const notes=Score.readNotes(xml,opts.part,opts.staff).filter(n=>n.measure>=result.fromBar && n.measure<=result.toBar);
     if (!notes.length) throw Error(tr('当前谱表没有可听读的音符，请切换谱表。','No readable notes on this staff. Choose another staff.'));
-    Object.assign(state,{xml,filename,parts,notes,result,canvas:null,original:null,staves:[],rows:[],scan:null,warnings:[],options:opts,demo:0});
+    Object.assign(state,{xml,filename,parts,notes,result,otherVoice:null,longVoice:false,canvas:null,original:null,staves:[],rows:[],scan:null,warnings:[],options:opts,demo:0});
     xmlMenus();
     render();
   }
@@ -868,7 +914,7 @@
     if (!text) return;
     const stem=state.filename.replace(/\.[^.]+$/,'').replace(/[^\p{Letter}\p{Number}._-]+/gu,'-').slice(0,64);
     const tag=state.options.layout==='part'?'staff-'+state.options.partRow+'-of-'+state.options.groupSize:state.options.layout;
-    const staff=state.canvas ? (tag==='all'?'':'-'+tag) : suffix==='.musicxml'?'':'-P'+(state.options.part+1)+'-S'+state.options.staff;
+    const staff=state.canvas ? (tag==='all'?'':'-'+tag)+(state.longVoice?'-dotted-sustains':'') : suffix==='.musicxml'?'':'-P'+(state.options.part+1)+'-S'+state.options.staff;
     const range=staff && state.result.isExcerpt?'-bars-'+state.result.fromBar+'-'+state.result.toBar:'';
     const name='ScoreBraille-'+stem+staff+range+suffix;
     if (bridge) bridge.saveFile(name,text);

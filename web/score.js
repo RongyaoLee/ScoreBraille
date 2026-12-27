@@ -297,6 +297,34 @@
     if (!name) bad();
     return extract(name,limit);
   }
-  return {readNotes,readXML,example,linesExample,pairedExample,advancedExample,image,pitch,describe,dots,types,
+  // A single 3/4 exercise. Three moving notes above one sustained dyad.
+  // Rasterize the marks locally so the demo uses the same scanner as a photo.
+  function sustainImage() {
+    const g=20, width=26*g, height=15*g;
+    const data=new Uint8ClampedArray(4*width*height).fill(255);
+    function mark(l,t,r,b,inside=()=>true) {
+      for(let y=Math.ceil(t*g); y<=b*g; y++) for(let x=Math.ceil(l*g); x<=r*g; x++) {
+        if (inside(x/g,y/g)) data.fill(24,4*(y*width+x),4*(y*width+x)+3);
+      }
+    }
+    for (let y=5; y<=9; y++) mark(1,y-.05,25,y+.05);
+    function oval(cx,cy,open) {
+      mark(cx-1,cy-1,cx+1,cy+1,(x,y)=>{
+        const u=.90*(x-cx)-.43*(y-cy), v=.43*(x-cx)+.90*(y-cy);
+        return (u/.65)**2+(v/.47)**2<=1 && (!open || (u/.54)**2+(v/.245)**2>1);
+      });
+    }
+    for (const [x,y] of [[5,5.5],[13,6.5],[21,6]]) {
+      oval(x,y,false);
+      mark(x+.51,y-3.1,x+.61,y);
+    }
+    mark(4.38,7.5,4.47,11.6);
+    for (const cy of [7.5,8.5]) {
+      oval(5,cy,true);
+      mark(6,cy-.3,6.75,cy+.3,(x,y)=>(x-6.36)**2+(y-cy)**2<.17**2);
+    }
+    return {data,width,height};
+  }
+  return {readNotes,readXML,sustainImage,example,linesExample,pairedExample,advancedExample,image,pitch,describe,dots,types,
     get lengths() { return locale?.english() ? locale.lengths : lengths; }};
 });

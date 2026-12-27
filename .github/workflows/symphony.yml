@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/checks/symphony.*", ".github/workflows/symphony.yml"]
+    paths: ["web/multiscan.js", "web/omr.js", "web/enhance.js", ".github/checks/symphony.*", ".github/workflows/symphony.yml"]
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.4). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.5). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -9,6 +9,12 @@
 3. **Hear pitch** sounds one written pitch at A4 = 440 Hz. **Read bar** uses an installed English voice. If no offline voice is available, expand **All notes and durations** and use your screen reader. Press Escape to stop.
 4. Open **Explore braille cells**. The first cell has dots 3, 4, 5 and 6. Move through the cells and listen for line breaks.
 5. In **Music braille**, select a line width and export Unicode text or six-dot North American BRF. Your display or embosser should not translate these files a second time.
+
+## Review overlapping dotted half notes
+
+Choose **Dotted sustain demo** and listen to the three quarter notes. In the reader, choose **Review dotted sustains**. Step through two dotted half notes that start together. **Return to main reading** takes you back to your previous position.
+
+For your own image, enable advanced recognition, check the clef, key and meter, then rescan. The switch appears when the reader finds overlapping dotted half notes. Edits and bookmarks stay with each reading. Export both readings separately before rescanning or opening another file. Bar numbers in the sustain review mark onset groups only. Check original bar numbers, rests and ties against the source.
 
 ## Read a page and return to a practice point
 
