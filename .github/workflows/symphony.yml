@@ -2,7 +2,7 @@ name: Large symphony stress test
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: ["test/check-staff-order-036"]
     paths: ["web/multiscan.js", "web/omr.js", "web/enhance.js", ".github/checks/symphony.*", ".github/workflows/symphony.yml"]
 permissions:
   contents: read

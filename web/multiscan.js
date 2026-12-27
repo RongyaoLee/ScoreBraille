@@ -338,6 +338,7 @@
       }
     }
     const conflict = dense && completeGrid(image, locations);
+    if (global.__rows) global.__rows.locations=locations.map(r=>[r.mid,r.gap,r.confirmed||false,Math.round(r.weight)]);
     if (!locations.length || locations.length > 48) return fallback();
     // Strong interrupted strokes can skew a sparse single-staff reading.
     // Retry just the confirmed staff, never adding the heading to the score.
@@ -512,9 +513,22 @@
       }
       samples.push({dx:x/w-.5,ridge});
     }
+    if(global.__rows) global.__rows.initial=[g,slots.map(s=>s.mid)];
     const peaks=[], offsets=[-2,-1,0,1,2].map(k=>round(k*g));
+    // Only relax the column count inside a single missing slot, bounded
+    // by three independently measured spacings. Never infer a blank row
+    // from spacing alone. All five ridges still have to be visible.
+    const sequence=slots.slice().sort((a,b)=>a.mid-b.mid), holes=[];
+    for(let i=1;i+2<sequence.length;i++) {
+      const a=sequence[i].mid,b=sequence[i+1].mid, pitch=(b-a)/2;
+      if (pitch>=7*g && pitch<=16*g &&
+          Math.abs(a-sequence[i-1].mid-pitch)<1.25*g &&
+          Math.abs(sequence[i+2].mid-b-pitch)<1.25*g) holes.push((a+b)/2);
+    }
     for (let y=Math.ceil(2.5*g);y<h-2.5*g;y++) {
       if (slots.some(t=>Math.abs(t.mid-y)<5*g)) continue;
+      const inside=holes.some(m=>Math.abs(m-y)<.7*g);
+      const sideMin=inside?4:6;
       let best=0, slope=0;
       for (let d=-Math.ceil(w*.016);d<=w*.016;d+=Math.max(1,round(.25*g))) {
         let a=0,b=0,full=0;
@@ -526,9 +540,10 @@
             if (dx<0) a++; else b++;
           }
         }
-        if (full>=4 && a>=6 && b>=6 && a+b>best) { best=a+b; slope=d/w; }
+        if (full>=4 && a>=sideMin && b>=sideMin && a+b>best) { best=a+b; slope=d/w; }
       }
-      if (best>=18) peaks.push({mid:y,gap:g,slope,weight:0,extra:true,confirmed:true,best});
+      if(global.__rows && inside) (global.__rows.slots ||= []).push([y,best]);
+      if (best>=(inside?12:18)) peaks.push({mid:y,gap:g,slope,weight:0,extra:true,confirmed:true,best});
     }
     for (const t of peaks.sort((a,b)=>b.best-a.best)) {
       if (slots.length>=48) break;
