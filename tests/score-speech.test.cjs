@@ -56,3 +56,50 @@ test('speech identifies tuplet values, ties and notes omitted from the transcrip
   assert.match(spoken,/三连音，C 4，八分音符，延至下一音/);
   assert.equal(brf,'#C4\r\n2"D@C<K');
 });
+
+test('readXML decodes UTF-16LE/BE BOM files and ignores commented rootfiles in MXL archives', async () => {
+  const env = {self:{}, TextDecoder};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../web/score.js'),'utf8'), env);
+  const sample = '<?xml version="1.0"?><score-partwise><part id="P1"/></score-partwise>';
+  const le = new Uint8Array(2 + sample.length * 2);
+  le[0] = 0xff; le[1] = 0xfe;
+  for (let i = 0; i < sample.length; i++) { le[2 + 2 * i] = sample.charCodeAt(i); }
+  assert.equal(await env.self.Score.readXML(le.buffer), sample);
+  const be = new Uint8Array(2 + sample.length * 2);
+  be[0] = 0xfe; be[1] = 0xff;
+  for (let i = 0; i < sample.length; i++) { be[3 + 2 * i] = sample.charCodeAt(i); }
+  assert.equal(await env.self.Score.readXML(be.buffer), sample);
+  // Build a minimal stored ZIP MXL with a commented-out rootfile before the real one.
+  function crc32(b) {
+    let c = -1;
+    for (const x of b) { c ^= x; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ ((c & 1) ? 0xedb88320 : 0); }
+    return (c ^ -1) >>> 0;
+  }
+  function zip(entries) {
+    const locals = [], centrals = [];
+    let offset = 0;
+    for (const [name, content] of entries) {
+      const nb = Buffer.from(name, 'utf8'), cb = Buffer.from(content, 'utf8'), crc = crc32(cb);
+      const lh = Buffer.alloc(30);
+      lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt32LE(crc, 14);
+      lh.writeUInt32LE(cb.length, 18); lh.writeUInt32LE(cb.length, 22); lh.writeUInt16LE(nb.length, 26);
+      locals.push(lh, nb, cb);
+      const ch = Buffer.alloc(46);
+      ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt32LE(crc, 16);
+      ch.writeUInt32LE(cb.length, 20); ch.writeUInt32LE(cb.length, 24);
+      ch.writeUInt16LE(nb.length, 28); ch.writeUInt32LE(offset, 42);
+      centrals.push(ch, nb);
+      offset += lh.length + nb.length + cb.length;
+    }
+    const cd = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10); eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(offset, 16);
+    const buf = Buffer.concat([...locals, cd, eocd]);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  }
+  const container = '<container><rootfiles><!-- <rootfile full-path="wrong.xml"/> -->' +
+    '<rootfile full-path="a&amp;b&#x20;score.xml"/></rootfiles></container>';
+  const mxl = zip([['META-INF/container.xml', container], ['a&b score.xml', sample]]);
+  assert.equal(await env.self.Score.readXML(mxl), sample);
+});

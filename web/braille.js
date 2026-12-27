@@ -181,9 +181,10 @@
         if (f !== state.fifths) {
           const cancel = Math.abs(Number(get(item, 'cancel')));
           if (Number.isInteger(cancel) && cancel > 0 && cancel <= 7) result += counted(cancel, '*');
-          else if (!f) result += counted(Math.abs(state.fifths), '*');
+          else if ((!f && state.fifths) || state.fifths * f < 0) result += counted(Math.abs(state.fifths), '*');
           result += counted(Math.abs(f), f > 0 ? '%' : '<');
           state.fifths = f;
+          if (state.tiedAlters) state.tiedAlters.clear();
         }
       }
       if (item.name === 'time') {
@@ -207,7 +208,7 @@
     return result;
   }
 
-  function readPitch(node, voice, state, warn) {
+  function readPitch(node, voice, state, warn, prevTied) {
     const p = child(node, 'pitch'), step = get(p, 'step'), octave = Number(get(p, 'octave'));
     const index = STEPS.indexOf(step);
     if (!/^[A-G]$/.test(step) || !/^[0-9]$/.test(get(p, 'octave'))) {
@@ -221,19 +222,26 @@
     const order = state.fifths > 0 ? 'FCGDAEB' : 'BEADGCF';
     const key = order.slice(0, Math.abs(state.fifths)).includes(step) ? Math.sign(state.fifths) : 0;
     const previous = voice.alters.has(position) ? voice.alters.get(position) : key;
+    const ties = children(node, 'tie').concat(children(child(node, 'notations'), 'tied'));
+    const tie = ties.some(t => t.attrs.type === 'start' || t.attrs.type === 'continue');
+    const tieStop = ties.some(t => t.attrs.type === 'stop' || t.attrs.type === 'continue');
+    const tiedAcross = tieStop && !voice.alters.has(position) && prevTied && prevTied.get(position) === alter;
     let accidental = '';
     if (!Number.isInteger(alter) || Math.abs(alter) > 2 || (marked && !ALTER.has(marked))) {
       warn('微分音或特殊变音记号无法可靠表达，请核对音高。');
     } else {
       if (marked && ALTER.get(marked) !== alter) warn('临时记号和音高冲突，按音高数值转写。');
-      if (marked || alter !== previous) {
-        accidental = (marked.startsWith('natural-') ? '*' : '') + ACCIDENTALS[alter + 2];
+      if (tiedAcross) {
+        if (marked) accidental = (marked.startsWith('natural-') ? '*' : '') + ACCIDENTALS[alter + 2];
+        prevTied.delete(position);
+      } else {
+        if (marked || alter !== previous) {
+          accidental = (marked.startsWith('natural-') ? '*' : '') + ACCIDENTALS[alter + 2];
+        }
+        voice.alters.set(position, alter);
       }
-      voice.alters.set(position, alter);
     }
-    const ties = children(node, 'tie').concat(children(child(node, 'notations'), 'tied'));
-    const tie = ties.some(t => t.attrs.type === 'start' || t.attrs.type === 'continue');
-    return {index, position, octave, accidental, tie};
+    return {index, position, octave, alter, accidental, tie};
   }
 
   function readValue(node, state, warn) {
@@ -271,12 +279,14 @@
   function readBarline(node, bar, warn) {
     const repeat = child(node, 'repeat'), ending = child(node, 'ending');
     const style = get(node, 'bar-style');
+    const left = node.attrs.location === 'left';
     if (repeat) {
       if (repeat.attrs.direction === 'forward') bar.start += '<7';
-      else if (repeat.attrs.direction === 'backward') bar.end = '<2';
+      else if (repeat.attrs.direction === 'backward' && !left) bar.end = '<2';
       if (repeat.attrs.times && repeat.attrs.times !== '2') warn('特殊反复次数未标出。');
-    } else if (style === 'light-light' || style === 'light-heavy') bar.end = "<K'";
-    else if (style === 'dotted' || style === 'dashed') bar.end = 'K';
+    } else if (!left && style === 'light-heavy') bar.end = '<K';
+    else if (!left && style === 'light-light') bar.end = "<K'";
+    else if (!left && (style === 'dotted' || style === 'dashed')) bar.end = 'K';
     if (ending && ending.attrs.type === 'start') {
       if (/^\d{1,3}$/.test(ending.attrs.number)) bar.ending = '#' + ending.attrs.number;
       else warn('复杂反复房号未标出。');
@@ -317,9 +327,50 @@
     } else voice.group = 0;
   }
 
+  function restsForBeats(total) {
+    if (!(total > 1e-5) || total > 64) return null;
+    const parts = [];
+    let rem = total;
+    for (let guard = 0; guard < 8 && rem > 1e-5; guard++) {
+      let picked = null;
+      for (let v = 0; v < VALUES.length && !picked; v++) {
+        for (const dots of [2, 1, 0]) {
+          const b = (4 / Math.pow(2, v)) * (2 - 1 / Math.pow(2, dots));
+          if (b <= rem + 1e-5) { picked = {value: v, dots, beats: b}; break; }
+        }
+      }
+      if (!picked) return null;
+      parts.push(picked);
+      rem -= picked.beats;
+    }
+    return Math.abs(rem) < 1e-4 ? parts : null;
+  }
+
   function readBar(measure, state, staff, index, warn) {
     const bar = {signature: '', start: '', end: '', ending: '', voices: []};
     const voices = new Map();
+    const prevTiedMap = state.tiedAlters || new Map();
+    const voiceTied = new Map();
+    const getVoice = id => {
+      if (!voices.has(id)) {
+        voices.set(id, {id, events: [], alters: new Map(), beats: 0, group: 0});
+        const prev = prevTiedMap.get(id);
+        voiceTied.set(id, prev ? new Map(prev) : new Map());
+      }
+      return voices.get(id);
+    };
+    const appendForward = (voice, fBeats) => {
+      warn('存在未记谱的空拍，需校对各声部节奏。');
+      const rests = restsForBeats(fBeats);
+      if (!rests) return;
+      for (const r of rests) {
+        voice.events.push(Object.assign(r, {
+          pitches: [], dynamic: '', slurs: [], before: '', after: '', group: '', slur: ''
+        }));
+        voice.beats += r.beats;
+      }
+    };
+    let pendingForward = [];
     let dynamic = '';
     for (const node of measure.children) {
       if (node.name === 'attributes') {
@@ -329,7 +380,19 @@
         continue;
       }
       if (node.name === 'barline') { readBarline(node, bar, warn); continue; }
-      if (node.name === 'forward' && onStaff(node, staff)) warn('存在未记谱的空拍，需校对各声部节奏。');
+      if (node.name === 'backup') {
+        pendingForward = pendingForward.filter(f => f.explicitStaff);
+        continue;
+      }
+      if (node.name === 'forward') {
+        const fStaff = get(node, 'staff');
+        if (fStaff && Number(fStaff) !== staff) continue;
+        const fBeats = Number(get(node, 'duration')) / state.divisions;
+        const fVoice = get(node, 'voice');
+        if (fStaff && fVoice) appendForward(getVoice(fVoice), fBeats);
+        else pendingForward.push({beats: fBeats, voiceId: fVoice, explicitStaff: !!fStaff});
+        continue;
+      }
       if (node.name === 'harmony' || node.name === 'figured-bass') warn('和弦文字或数字低音标记未转写。');
       if (node.name === 'direction' && onStaff(node, staff)) {
         for (const t of children(node, 'direction-type')) {
@@ -346,17 +409,29 @@
           }
         }
       }
-      if (node.name !== 'note' || !onStaff(node, staff)) continue;
+      if (node.name !== 'note') continue;
+      if (!onStaff(node, staff)) {
+        // A staff-less <forward> immediately followed by another staff's note belongs to that staff.
+        pendingForward = pendingForward.filter(f => f.explicitStaff);
+        continue;
+      }
       if (child(node, 'grace')) { warn('倚音暂未转写。'); continue; }
       if (child(node, 'unpitched')) { warn('无固定音高的打击乐音符已跳过。'); continue; }
       if (child(node, 'cue')) warn('提示音已按普通音符转写。');
       const id = get(node, 'voice') || '1';
-      if (!voices.has(id)) voices.set(id, {id, events: [], alters: new Map(), beats: 0, group: 0});
-      const voice = voices.get(id);
+      const voice = getVoice(id);
+      if (pendingForward.length) {
+        const remaining = [];
+        for (const f of pendingForward) {
+          if (!f.voiceId || f.voiceId === id) appendForward(voice, f.beats);
+          else remaining.push(f);
+        }
+        pendingForward = remaining;
+      }
       const rest = child(node, 'rest');
       const value = readValue(node, state, warn);
       if (!value) continue;
-      const pitch = rest ? null : readPitch(node, voice, state, warn);
+      const pitch = rest ? null : readPitch(node, voice, state, warn, voiceTied.get(id));
       if (!rest && !pitch) continue;
       if (child(node, 'chord')) {
         const head = voice.events[voice.events.length - 1];
@@ -364,8 +439,18 @@
           if (value.value !== head.value || value.dots !== head.dots)
             warn('不等时值和弦按首音时值处理。');
           head.pitches.push(pitch);
-          if (child(node, 'notations') && child(node, 'notations').children.some(n => n.name !== 'tied'))
-            warn('和弦附属音的表情及连线请人工核对。');
+          const marks = child(node, 'notations');
+          if (marks) {
+            for (const item of marks.children) {
+              if (item.name === 'slur') {
+                const key = (item.attrs.type || '') + ':' + (item.attrs.number || '1');
+                if (!head.slurs.some(s => (s.type || '') + ':' + (s.number || '1') === key))
+                  head.slurs.push(item.attrs);
+              } else if (item.name !== 'tied') {
+                warn('和弦附属音的表情及连线请人工核对。');
+              }
+            }
+          }
           continue;
         }
         warn('和弦缺少首音，已按单音处理。');
@@ -378,9 +463,18 @@
       voice.events.push(event);
       voice.beats += value.beats;
     }
+    for (const f of pendingForward) {
+      if (f.explicitStaff || voices.size === 1) {
+        const target = f.voiceId && voices.has(f.voiceId) ? voices.get(f.voiceId)
+          : voices.size === 1 ? voices.values().next().value : null;
+        if (target) appendForward(target, f.beats);
+        else warn('存在未记谱的空拍，需校对各声部节奏。');
+      }
+    }
     if (dynamic) warn('小节末尾的力度标记未附到音符。');
     const ascending = state.ascending === undefined ? staff > 1 : state.ascending;
     const order = ascending ? 1 : -1;
+    const nextTied = new Map();
     for (const voice of voices.values()) {
       if (!voice.events.length) continue;
       let sum = 0, count = 0;
@@ -388,9 +482,18 @@
         e.pitches.sort((a, b) => order * (a.position - b.position));
         if (e.pitches.length) { sum += e.pitches[0].position; count++; }
       }
+      const lastEvent = voice.events[voice.events.length - 1];
+      if (lastEvent && lastEvent.pitches.length) {
+        const map = new Map();
+        for (const p of lastEvent.pitches) {
+          if (p.tie && Number.isInteger(p.alter)) map.set(p.position, p.alter);
+        }
+        if (map.size) nextTied.set(voice.id, map);
+      }
       voice.height = count ? sum / count : 0;
       bar.voices.push(voice);
     }
+    state.tiedAlters = nextTied;
     if (bar.voices.length > 1) {
       bar.voices.sort((a, b) => order * (a.height - b.height));
       if (bar.voices.some(v => Math.abs(v.beats - bar.voices[0].beats) > 1e-4))
@@ -412,19 +515,20 @@
         if (!e.pitches.length) continue;
         const i = notes.push(e) - 1;
         for (const s of e.slurs) {
+          if (s.type !== 'stop') continue;
           const id = s.number || '1';
-          if (s.type === 'start') open.set(id, i);
-          if (s.type === 'stop') {
-            const first = open.get(id);
-            if (first === undefined || first === i) { warn('未能匹配的连奏线已略过。'); continue; }
-            if (i - first < 4) {
-              for (let n = first; n < i; n++) notes[n].slur += 'C';
-            } else {
-              notes[first].before = ';B' + notes[first].before;
-              e.slur += '^2';
-            }
-            open.delete(id);
+          const first = open.get(id);
+          if (first === undefined || first === i) { warn('未能匹配的连奏线已略过。'); continue; }
+          if (i - first < 4) {
+            for (let n = first; n < i; n++) notes[n].slur += 'C';
+          } else {
+            notes[first].before = ';B' + notes[first].before;
+            e.slur += '^2';
           }
+          open.delete(id);
+        }
+        for (const s of e.slurs) {
+          if (s.type === 'start') open.set(s.number || '1', i);
         }
       }
     }
@@ -483,31 +587,31 @@
     return groups;
   }
 
-  // Keep pitch context until an actual line break is chosen. Each indivisible
-  // token is one rest, note or chord, including its signs.
+  // Keep pitch and value-distinction context until an actual line break is
+  // chosen. Each indivisible token is one rest, note or chord with its signs.
   function tokensForBar(bar) {
     if (bar.restCount > 1) {
       const s = counted(bar.restCount, 'M');
-      return [{render: () => ({s, pitch: null})}];
+      return [{render: () => ({s, pitch: null, small: false})}];
     }
     const tokens = [];
     for (const voice of bar.voices) {
-      let small = false;
       for (let i = 0; i < voice.events.length; i++) {
         const e = voice.events[i];
         const isSmall = e.value >= 4;
-        const change = small === isSmall ? '' : isSmall ? ',<1' : '^<1';
-        small = isSmall;
         const initial = !tokens.length;
         const reset = !i && (!initial || bar.signature || bar.start || bar.ending || bar.voices.length > 1);
+        const resetValue = !i && (!initial || bar.voices.length > 1);
         tokens.push({
-          render(prev, newLine) {
+          render(prev, newLine, prevSmall) {
             if (reset || e.dynamic) prev = null;
-            let s = eventCells(e, prev, newLine && isSmall ? ',<1' : change);
+            const curSmall = newLine || resetValue ? false : !!prevSmall;
+            const change = curSmall === isSmall ? '' : isSmall ? ',<1' : '^<1';
+            let s = eventCells(e, prev, change);
             s = dotAfter(e.dynamic, s) + s;
             if (initial) s = bar.start + dotAfter(bar.ending, s) + s;
             else if (!i) s = '<>' + s;
-            return {s, pitch: e.pitches[0] || prev};
+            return {s, pitch: e.pitches[0] || prev, small: isSmall};
           }
         });
       }
@@ -517,8 +621,8 @@
 
   function layout(bars, width, warn) {
     const lines = [];
-    let line = '', pitch = null;
-    const flush = () => { if (line) lines.push(line); line = ''; pitch = null; };
+    let line = '', pitch = null, small = false;
+    const flush = () => { if (line) lines.push(line); line = ''; pitch = null; small = false; };
     for (let k = 0; k < bars.length; k++) {
       const bar = bars[k];
       if (bar.signature) {
@@ -529,41 +633,44 @@
       const tokens = tokensForBar(bar);
       if (!tokens.length) {
         warn('所选谱表有小节缺少可转写内容，已跳过，请与原谱核对。');
-        pitch = null;
+        pitch = null; small = false;
         continue;
       }
       const suffix = bar.end;
       if (line) {
         // Try adding the complete measure before choosing an earlier break.
-        let probe = line + ' ', p = pitch;
+        let probe = line + ' ', p = pitch, sm = small;
         for (const token of tokens) {
-          const part = token.render(p);
+          const part = token.render(p, false, sm);
           probe += part.s;
           p = part.pitch;
+          sm = part.small;
           if (probe.length + suffix.length > width) break;
         }
         if (probe.length + suffix.length <= width) {
           line = probe + suffix;
           pitch = p;
-          if (suffix || bar.voices.length > 1) pitch = null;
+          small = sm;
+          if (suffix || bar.voices.length > 1) { pitch = null; small = false; }
           continue;
         }
         flush();
       }
       for (let j = 0; j < tokens.length; j++) {
         const tail = j === tokens.length - 1 ? suffix : '"';
-        let part = tokens[j].render(pitch);
+        let part = tokens[j].render(pitch, !line, small);
         if (line && line.length + part.s.length + tail.length > width) {
           line += '"'; // dot 5, unfinished measure, NIM §14-8
           flush();
-          part = tokens[j].render(null, true);
+          part = tokens[j].render(null, true, false);
         }
         if (part.s.length + tail.length > width) warn('个别符号组合超过行宽，为保持完整未拆分。');
         line += part.s;
         pitch = part.pitch;
+        small = part.small;
       }
       line += suffix;
-      if (suffix || bar.voices.length > 1) pitch = null;
+      if (suffix || bar.voices.length > 1) { pitch = null; small = false; }
     }
     flush();
     return lines.join('\r\n');
@@ -618,7 +725,7 @@
         fromBar < 1 || fromBar > toBar || toBar > totalMeasures)
       throw translatedError('小节范围无效。请从 1 开始按顺序选择，结束小节不能超过当前声部的总小节数。');
     const isExcerpt = fromBar !== 1 || toBar !== totalMeasures;
-    const state = {divisions: 1, fifths: 0, time: '', meter: 0};
+    const state = {divisions: 1, fifths: 0, time: '', meter: 0, tiedAlters: new Map()};
     const warnings = new Set();
     const warn = msg => warnings.add(msg);
     if (isExcerpt) warn('当前为乐谱节选。跨出选区的延音线、连奏线和反复记号请对照原谱核对。');
