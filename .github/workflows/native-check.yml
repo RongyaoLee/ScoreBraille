@@ -59,7 +59,7 @@ jobs:
       - name: Fetch and verify the published Android APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/checks/download.py ScoreBraille-debug.apk
+        run: python3 .github/checks/download.py ScoreBraille-release.apk
       - name: Enable KVM for the runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm

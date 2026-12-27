@@ -89,7 +89,7 @@ def row(number):
 
 
 def check():
-    print(adb("install", "-r", "ScoreBraille-debug.apk", timeout=60))
+    print(adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
     version = Path("VERSION").read_text(encoding="utf-8").strip().removeprefix("v").split("-")[0]
     package = adb("shell", "dumpsys", "package", PACKAGE)
     if not re.search(r"(?m)^\s*versionName=" + re.escape(version) + r"\s*$", package):

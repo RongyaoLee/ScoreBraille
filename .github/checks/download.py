@@ -11,7 +11,7 @@ def main(asset):
     tag = Path("VERSION").read_text(encoding="utf-8").strip()
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[a-z0-9.]+)?", tag):
         raise SystemExit("Invalid tag in VERSION")
-    if asset not in {"ScoreBraille-debug.apk", "ScoreBraille-win-x64.zip"}:
+    if asset not in {"ScoreBraille-release.apk", "ScoreBraille-win-x64.zip"}:
         raise SystemExit("Unknown release asset")
     manifest = "SHA256SUMS.txt"
     print(f"Checking {tag} / {asset}", flush=True)
