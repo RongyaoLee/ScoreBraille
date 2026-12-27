@@ -5,15 +5,14 @@ const {fromPgm} = require('./bulk-page.cjs');
 const scan = require('../../web/multiscan.js');
 const options = {advanced:true, clef:'G', beats:4, beatType:4, fifths:0};
 
-function read(file) {
-  const input = fromPgm(fs.readFileSync(file));
+function read(input) {
   if (!input) return {rows:[], n:0, flags:0, blank:true};
   try {
     const {result:{staves,notes}, image} = scan.recognize(input, options, 'auto');
     const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, events:[]}));
     for (const n of notes) {
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
-        id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
+        flag:!!n.review,id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
     }
     return {rows, n:notes.length, flags:notes.filter(n=>n.review).length};
   } catch (e) {
@@ -51,8 +50,62 @@ function compare(a,b) {
   return {large:summary(a),small:summary(b),matched:matches.length,shift,same};
 }
 
-if (require.main === module) {
-  const [big,small]=process.argv.slice(2);
-  process.stdout.write(JSON.stringify(compare(read(big),read(small))));
+// Re-scan overlapping halves of the *same* small raster. Use the middle line
+// to assign a staff to one half. The overlap supplies context, not new pixels.
+function halves(input) {
+  if (!input) return read(input);
+  const {width,height,data}=input, out={rows:[],n:0,flags:0};
+  for (let half=0;half<2;half++) {
+    const start=half?Math.floor(0.42*height):0;
+    const end=half?height:Math.ceil(0.58*height);
+    const crop=read({width,height:end-start,data:data.slice(start*width*4,end*width*4)});
+    const mapY=y=>(start+y*(end-start))/height;
+    for (const row of crop.rows) {
+      row.y=mapY(row.y);
+      if (Number(row.y>=0.5)!==half) continue;
+      row.gap*=(end-start)/height;
+      for (const e of row.events) e.y=mapY(e.y);
+      out.rows.push(row);
+      out.n+=row.events.length;
+      out.flags+=row.events.filter(e=>e.flag).length;
+    }
+  }
+  return out;
 }
-module.exports={compare,read};
+
+// For manual staff counts, pool darkness over the central 60% of each scan
+// line. Collapse the horizontal axis entirely. No note positions are retained.
+// This diagnostic does not use any output from the app or change its input.
+function profile({data,width:w,height:h}) {
+  let best=0, values;
+  for (let d=-24;d<=24;d++) {
+    const row=new Float64Array(h);
+    let count=0;
+    for (let x=Math.floor(w*.2);x<w*.8;x+=4) {
+      const dy=Math.round((x/w-.5)*d);
+      for(let y=Math.max(0,-dy);y<Math.min(h,h-dy);y++)
+        row[y]+=255-data[((y+dy)*w+x)*4];
+      count++;
+    }
+    const weight=row.reduce((s,v)=>s+v*v,0);
+    if (weight>best) {
+      best=weight;
+      values=Array.from(row,v=>Math.round(100*v/(255*count)));
+    }
+  }
+  return values;
+}
+
+if (require.main === module) {
+  const [big,small,inspect]=process.argv.slice(2);
+  const input=fromPgm(fs.readFileSync(big)), low=fromPgm(fs.readFileSync(small));
+  const a=read(input), b=read(low), c=halves(low);
+  const pair=compare(a,b), tile=compare(a,c);
+  delete tile.large;
+  if (inspect==='audit' && input) {
+    pair.darkness=profile(input);
+    pair.centers=[a,b,c].map(r=>r.rows.map(s=>Math.round(s.y*input.height)));
+  }
+  process.stdout.write(JSON.stringify({...pair,tile}));
+}
+module.exports={compare,read,halves};

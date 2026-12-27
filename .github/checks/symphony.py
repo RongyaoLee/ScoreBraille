@@ -21,7 +21,7 @@ SCORES = {
     "Mahler2": (209, [3, 19, 137, 162, 197, 201, 204, 207],
                 "https://s9.imslp.org/files/imglnks/usimg/e/e2/IMSLP415748-PMLP49406-GMahler_Symphony_No.2_fe_UE_reprint_RSL1.pdf"),
     # Schlesinger S.8288, 1892.
-    "Bruckner8": (135, [6, 18, 53, 99, 124, 129, 131, 133],
+    "Bruckner8": (135, [6, 12, 18, 53, 99, 124, 129, 131, 133],
                   "https://s9.imslp.org/files/imglnks/usimg/5/54/IMSLP925089-PMLP16220-WAB108-1892-Score.pdf"),
     # Breitkopf & Härtel B.9, 1864.
     "Beethoven9": (276, [8, 49, 179, 218, 254, 261, 268, 273],
@@ -30,6 +30,18 @@ SCORES = {
     "Berlioz": (148, [1, 23, 76, 91, 115, 132, 139, 144],
                 "https://ks15.imslp.org/files/imglnks/usimg/b/b6/IMSLP894499-PMLP03653-symphonie-fantastique-berlioz-fullscore-kalmus.pdf"),
 }
+
+
+# Fingerprint the first run. A changed scan requires fresh page selection.
+EXPECTED = {
+    "Mahler8": "2ce7b4c367a87cb7ffafa0b96508043f0592dade93d29f8d4bb5a0c98a4eca75",
+    "Mahler2": "e56f9fb7f1e6507483b8cee8d806e722d95d9be8a8c265adf509dcd0e7d5d3f6",
+    "Bruckner8": "bb54c1d0426a93469fd268530d522cfda0f9d00e7885c283fd4ca4a8ab2f4a6d",
+    "Beethoven9": "8cbf91e4eb1c552ea1252c57d522824812b18a33b76a11675d0e0245524bc74f",
+    "Berlioz": "38344d32d3de4ea15d67ddf4f6a36a5562e01ff4a3d722ded71ff1524d56fbb5"
+}
+AUDIT = {("Mahler8", 5), ("Mahler8", 212), ("Mahler8", 214), ("Bruckner8", 133),
+         ("Beethoven9", 268), ("Mahler2", 204), ("Berlioz", 144)}
 
 
 def source(name, root):
@@ -49,7 +61,11 @@ def source(name, root):
             if total != expected:
                 print("Changed edition", name, total, "expected", expected)
                 return None
-            print("EDITION", name, total, hashlib.sha256(path.read_bytes()).hexdigest())
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if digest != EXPECTED[name]:
+                print("Changed PDF bytes", name, digest)
+                return None
+            print("EDITION", name, total, digest)
             return path
         except (OSError, subprocess.SubprocessError, TypeError):
             continue
@@ -67,7 +83,8 @@ def measure(task):
                 subprocess.run(["pdftoppm", "-gray", "-singlefile", "-scale-to", str(size),
                                 "-f", str(number), "-l", str(number), path, base], check=True, timeout=35)
                 files.append(base.with_suffix(".pgm"))
-            result = subprocess.check_output(["node", HERE / "symphony.cjs", *files], timeout=90)
+            mode = "audit" if (name, number) in AUDIT else "pair"
+            result = subprocess.check_output(["node", HERE / "symphony.cjs", *files, mode], timeout=120)
             return {"score":name, "page":number, **json.loads(result)}
     except (ValueError, OSError, subprocess.SubprocessError) as e:
         print("Failed", name, number, type(e).__name__)
@@ -82,21 +99,27 @@ def main():
                  if paths.get(name) for page in pages]
         for row in pool.map(measure, tasks):
             if row:
+                if "darkness" in row:
+                    print("PROFILE", row["score"], row["page"], json.dumps(row.pop("darkness"), separators=(",",":")))
                 print("PAIR", json.dumps(row))
                 samples.append(row)
     report = ["## Advanced full-score scan stability", "",
               "Rows are detected staves. Active means at least one candidate note. "
               "Same events are matching candidates across resolutions, not ground truth. "
               "Identical errors can match. No attempt to identify instruments or to validate concert pitch.", "",
-              "| Score | PDF | 2700 active/rows | 1536 active/rows | Matching rows | Different index | Same events |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+              "| Score | PDF | 2700 active/rows | 1536 active/rows | Matching rows | Different index | Same events | Half-page rows / matched / same events |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in samples:
         a,b = r["large"],r["small"]
+        tile = r["tile"]
         report.append(f"| {r['score']} | {r['page']} | {a['active']}/{a['rows']} | "
-                      f"{b['active']}/{b['rows']} | {r['matched']} | {r['shift']} | {r['same']} |")
+                      f"{b['active']}/{b['rows']} | {r['matched']} | {r['shift']} | {r['same']} | "
+                      f"{tile['small']['rows']}/{tile['matched']}/{tile['same']} |")
     target = sum(len(pages) for _, pages, _ in SCORES.values())
     report.extend(["", f"{len(samples)} of {target} page pairs processed. "
-                   "Zero-output pages are retained. Missing editions or failed jobs are not counted."])
+                   "Zero-output pages are retained. Blank threshold: " +
+                   ", ".join(f"{r['score']} p{r['page']}" for r in samples
+                             if r["large"]["blank"] or r["small"]["blank"]) + ". Missing editions or failed jobs are not counted."])
     print("\n".join(report))
     if "GITHUB_STEP_SUMMARY" in os.environ:
         Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(report)+"\n", encoding="utf8")
