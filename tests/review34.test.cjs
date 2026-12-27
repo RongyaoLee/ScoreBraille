@@ -75,7 +75,7 @@ test('A borderline head displacement does not turn into both a gap and a missing
 });
 
 test('A blurred synthetic image keeps the chosen MusicXML, scores and unmodified manual modes', () => {
-  const { image } = exercise(92000003, true);
+  const { image } = exercise(92006436, true);
   const scan = enhance.recognize(image, { advanced: true });
   assert.ok(scan.disagreement && scan.result.notes.some(n => n.review));
   for (const mode of ['original', 'enhanced']) {

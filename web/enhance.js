@@ -52,7 +52,8 @@
     const r = clamp(round(w / 36), 10, 70);
     const a = new Uint32Array(w), b = new Uint32Array(w);
     const means = new Uint32Array(256), deviations = new Uint32Array(256);
-    const profile = new Float64Array(h);
+    const profile = new Float64Array(h), stripProfile = new Float64Array(h);
+    const s1 = Math.floor(0.40 * w), s2 = Math.ceil(0.60 * w);
     let gradient = 0, curvature = 0;
     function update(y, sign) {
       for (let x = 0, i = y * w; x < w; x++, i++) {
@@ -84,6 +85,7 @@
             curvature += Math.abs(dx) + Math.abs(dy);
           }
           profile[y] += dy;
+          if (x >= s1 && x < s2) stripProfile[y] += dy;
           // Faded shoulders around a blurred staff line can merge adjacent
           // spaces after thresholding. Attenuate only monotone flanks with
           // support along the line, never the dark ridge itself.
@@ -100,14 +102,16 @@
           if (center < low - 10 || center > high + 10) {
             // An isolated spot has no support from even one neighbor.
             center = 0.18 * center + 0.82 * smooth;
-          } else if (high - low < Math.max(7, 0.35 * sd)) {
+          } else if (high - low < Math.max(2.5, Math.min(7, 0.85 * sd), 0.35 * sd)) {
             center = 0.65 * center + 0.35 * smooth;
           } else {
             sharpen = clamp((smooth - center) * 0.45, -sd * 0.45, sd * 0.45);
           }
         }
-        const gain = Math.min(15, 147 / (sd + 3));
-        const ink = Math.max(0, mean - center + sharpen - sd * 0.19 - 1.5);
+        const gain = Math.min(24, 147 / (sd + 2.4));
+        const paperOffset = sd > 8 ? (sd - 8) * 0.16 - 8 * 0.19 : -sd * 0.19;
+        const floor = Math.min(1.5, 0.42 * sd + 0.35);
+        const ink = Math.max(0, mean - center + sharpen + paperOffset - floor);
         out[i] = 249 - ink * gain;
         // Use the brighter side of a neighborhood as the paper estimate.
         means[Math.min(255, round(mean + sd * 0.46))]++;
@@ -117,7 +121,7 @@
     const contrast = quantile(deviations, 0.96);
     const shading = quantile(means, 0.95) - quantile(means, 0.05);
     const sharpness = gradient ? round(100 * curvature / gradient) / 100 : 0;
-    const gap = estimateGap(profile, w, h);
+    const gap = estimateGap(profile, w, h) || estimateGap(stripProfile, Math.max(1, s2 - s1), h);
     return { out, contrast, shading, sharpness, gap };
   }
 

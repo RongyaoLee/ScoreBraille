@@ -75,12 +75,13 @@
         ink[i] = grey[i] < 60 || grey[i] * area < 0.87 * sum ? 1 : 0;
       }
     }
-    return ink;
+    return { ink, grey };
   }
 
   // Find the shear with the sharpest horizontal projections. Only sampled
   // columns are needed for estimation. Keep the inverse mapping for overlays.
-  function straighten(ink, w, h, wide = false) {
+  function straighten(bitmap, w, h, wide = false) {
+    const { ink, grey } = bitmap;
     const stride = Math.max(1, Math.ceil(w / 144));
     const samples = [];
     for (let x = 0; x < w; x += stride) {
@@ -125,8 +126,9 @@
       const d = round(slope * w);
       for (let i = 1; i < increment; i++) { evaluate(d + i); evaluate(d - i); }
     }
-    if (!slope) return { ink, slope };
+    if (!slope) return { ink, grey, slope };
     const flat = new Uint8Array(w * h);
+    const flatGrey = new Uint8Array(w * h).fill(255);
     if (wide) {
       const cos = 1 / Math.hypot(1, slope), sin = slope * cos;
       for (let y = 0; y < h; y++) {
@@ -141,19 +143,25 @@
           const top = ink[j]*(1-sx) + ink[j+1]*sx;
           const bottom = ink[j+w]*(1-sx) + ink[j+w+1]*sx;
           flat[y*w+x] = top*(1-sy) + bottom*sy >= 0.30 ? 1 : 0;
+          const gTop = grey[j]*(1-sx) + grey[j+1]*sx;
+          const gBot = grey[j+w]*(1-sx) + grey[j+w+1]*sx;
+          flatGrey[y*w+x] = round(gTop*(1-sy) + gBot*sy);
         }
       }
-      return { ink: flat, slope, cos };
+      return { ink: flat, grey: flatGrey, slope, cos };
     }
     const offsets = Int16Array.from({ length: w }, (_, x) => round((x - w / 2) * slope));
     for (let y = 0; y < h; y++) {
       const shift = round((y - h / 2) * slope);
       for (let x = 0; x < w; x++) {
         const ox = x - shift, oy = y + offsets[x];
-        if (ox >= 0 && ox < w && oy >= 0 && oy < h) flat[y * w + x] = ink[oy * w + ox];
+        if (ox >= 0 && ox < w && oy >= 0 && oy < h) {
+          flat[y * w + x] = ink[oy * w + ox];
+          flatGrey[y * w + x] = grey[oy * w + ox];
+        }
       }
     }
-    return { ink: flat, slope };
+    return { ink: flat, grey: flatGrey, slope };
   }
 
   function staffCandidates(projection, w, coverage) {
@@ -171,6 +179,19 @@
       p.moment += n * y;
       p.y = p.moment / p.sum;
       p.strength = Math.max(n, p.strength);
+    }
+    // Trim blurred/upscaled staff-line skirts down to the core (>= 65% of
+    // peak coverage) so thickened halos neither fail width guards nor wipe
+    // out hollow notehead interiors during staff-line masking.
+    for (const p of peaks) {
+      const cut = p.strength * 0.65;
+      let s = p.start, e = p.end;
+      while (s < e && projection[s] < cut) s++;
+      while (e > s && projection[e] < cut) e--;
+      let sum = 0, moment = 0;
+      for (let y = s; y <= e; y++) { sum += projection[y]; moment += projection[y] * y; }
+      p.start = s; p.end = e;
+      p.y = sum ? moment / sum : p.y;
     }
     // Fit five almost equidistant peaks, tolerating extra rows from text.
     const candidates = [];
@@ -192,7 +213,7 @@
         }
         if (rows.length !== 4) continue;
         rows.push(peaks[b]);
-        if (rows.some(r => r.end - r.start + 1 > Math.max(2, 0.36 * g))) continue;
+        if (rows.some(r => r.end - r.start + 1 > Math.max(2, 0.42 * g))) continue;
         for (const r of rows) score += r.strength / w;
         candidates.push({ g, rows, score });
       }
@@ -278,9 +299,9 @@
 
   // A camera may converge slightly towards one side of a page. Global
   // deskew then leaves each system with a different residual slope.
-  function alignStaff(ink, w, h, staff) {
+  function alignStaff(ink, grey, w, h, staff) {
     const { rows, g, x1, x2 } = staff;
-    const unchanged = { ink, staff, offset: 0, slope: 0 };
+    const unchanged = { ink, grey, staff, offset: 0, slope: 0 };
     const span = Math.floor((x2 - x1 + 1) / 4);
     if (span < 4 * g) return unchanged;
     function center(x, y) {
@@ -305,26 +326,33 @@
     const offset = Math.max(0, Math.floor(rows[0].y - 8 * g));
     const end = Math.min(h, Math.ceil(rows[4].y + 8 * g));
     const crop = new Uint8Array((end - offset) * w);
+    const cropGrey = new Uint8Array((end - offset) * w).fill(255);
     const dy = Int32Array.from({ length: w }, (_, x) => round((x - w / 2) * slope) * w);
-    for (let i = 0; i < crop.length; i++) crop[i] = ink[offset * w + i + dy[i % w]];
+    for (let i = 0; i < crop.length; i++) {
+      const src = offset * w + i + dy[i % w];
+      if (src >= 0 && src < ink.length) { crop[i] = ink[src]; cropGrey[i] = grey[src]; }
+    }
     const adjusted = findStaves(crop, w, end - offset).find(s =>
       Math.abs(s.rows[2].y + offset - rows[2].y) < 0.5 * g && Math.abs(s.g - g) < 0.12 * g);
-    return adjusted ? { ink: crop, staff: adjusted, offset, slope } : unchanged;
+    return adjusted ? { ink: crop, grey: cropGrey, staff: adjusted, offset, slope } : unchanged;
   }
 
   // Match the rim, interior and clear space around an oval separately. Omit
   // staff-line pixels and possible ledger lines from all three measurements.
   function masks(staff, y, w, whole) {
     const { g, rows } = staff;
-    const rim = [], center = [], outside = [];
+    const rim = [], center = [], core = [], outside = [];
+    const rimQ = [[], [], [], []];
     const stride = Math.max(1, Math.floor(g / 14));
     const xMax = Math.ceil((whole ? 1.08 : 0.96) * g);
     const yMax = Math.ceil(g * 0.86);
     const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
+    const coreHalf = Math.min(thickness / 2, 0.12 * g);
     for (let py = round(y) - yMax; py <= round(y) + yMax; py += stride) {
-      if (rows.some(r => py >= r.start && py <= r.end)) continue;
+      const onStaff = rows.some(r => py >= r.start && py <= r.end);
+      const onStaffCore = rows.some(r => Math.abs(py - r.y) <= coreHalf);
       const nearest = round((py - rows[0].y) / g);
-      if ((nearest < 0 || nearest > 4) && Math.abs(py - rows[0].y - nearest * g) <= thickness / 2) continue;
+      const onLedger = (nearest < 0 || nearest > 4) && Math.abs(py - rows[0].y - nearest * g) <= thickness / 2;
       for (let dx = -xMax; dx <= xMax; dx += stride) {
         const a = dx / g, b = (py - y) / g;
         const u = whole ? a : 0.936 * a - 0.352 * b;
@@ -333,20 +361,38 @@
         const inner = whole ? (u / 0.32) ** 2 + (v / 0.36) ** 2
           : (u / 0.39) ** 2 + (v / 0.215) ** 2;
         const index = py * w + dx;
-        if (inner < 0.8) center.push(index);
-        if (inner >= 1.25 && outer < 0.97) rim.push(index);
+        if (inner < 0.72) core.push(index);
+        if (!onStaffCore && !onLedger && inner < 0.8) center.push(index);
+        if (onStaff || onLedger) continue;
+        if (inner >= 1.25 && outer < 0.97) {
+          rim.push(index);
+          rimQ[(u >= 0 ? 1 : 0) + (v >= 0 ? 2 : 0)].push(index);
+        }
         if (outer > 1.64 && (whole || a * b >= 0 || Math.abs(a) < 0.37 || Math.abs(a) > 0.76)) {
           outside.push(index);
         }
       }
     }
-    return { rim, center, outside };
+    return { rim, rimQ, center, core, outside };
   }
 
   function density(ink, indices, x) {
     let n = 0;
     for (let i = 0; i < indices.length; i++) n += ink[indices[i] + x] || 0;
     return n / Math.max(1, indices.length);
+  }
+
+  function greyStat(grey, indices, x, quantile) {
+    if (!indices.length) return 255;
+    if (quantile === undefined) {
+      let sum = 0;
+      for (let i = 0; i < indices.length; i++) sum += grey[indices[i] + x] ?? 255;
+      return sum / indices.length;
+    }
+    const vals = new Uint8Array(indices.length);
+    for (let i = 0; i < indices.length; i++) vals[i] = grey[indices[i] + x] ?? 255;
+    vals.sort();
+    return vals[clamp(Math.floor(vals.length * quantile), 0, vals.length - 1)];
   }
 
   // The center column of a single note is clear beyond the head. The extra
@@ -382,7 +428,7 @@
       for (let py = near; py !== far; py += sign) {
         const i = py * w + x;
         if (ink[i]) continue;
-        if ((fine || maxMiss > 0.25 * g) && adjacent < g * 0.2 && (ink[i - 1] || ink[i + 1])) adjacent++;
+        if ((fine || maxMiss > 0.25 * g || g <= 13) && adjacent < g * 0.25 && (ink[i - 1] || ink[i + 1])) adjacent++;
         else if (++missing > (partial ? 0.62 * g : maxMiss)) break;
       }
       if (missing <= maxMiss) stems[x] = 1;
@@ -399,6 +445,21 @@
           if(d>1.65*g) tail++;
         }
         if(hits>=.56*g && tail>=.19*g) stems[x]=3;
+      } else {
+        // Recover thin stems slightly sheared (±1px) or eroded by blur near the head.
+        const maxD = round(2.75 * g);
+        let run = 0, bestRun = 0, tailHits = 0;
+        for (let d = round(0.42 * g); d <= maxD; d++) {
+          const py = round(y) + sign * d;
+          if (py < 0 || py >= h) break;
+          const i = py * w + x;
+          if (ink[i] || ink[i - 1] || ink[i + 1]) {
+            run++;
+            if (run > bestRun) bestRun = run;
+            if (d > 1.55 * g && !(ink[i - round(g * 0.38)] && ink[i + round(g * 0.38)])) tailHits++;
+          } else run = 0;
+        }
+        if (bestRun >= 1.55 * g && tailHits >= Math.max(2, 0.30 * g)) stems[x] = 1;
       }
     }
     return stems;
@@ -406,30 +467,50 @@
 
   // A beam is wider than a staff line and joins two stems. Project along
   // the line connecting their tips, so modestly slanted groups also work.
-  function beamCount(ink, w, g, a, b, staff) {
+  function beamCount(ink, grey, w, g, a, b, staff) {
     if (!a || !b || a.dir !== b.dir || b.x - a.x < 1.4 * g || b.x - a.x > 15 * g ||
-        Math.abs(b.y - a.y) > (b.x - a.x) * 0.43) return 0;
+        Math.abs(b.y - a.y) > (b.x - a.x) * 0.45) return 0;
     const bands = [];
+    const maxD = Math.ceil(1.65 * g);
+    const profGrey = new Float32Array(maxD + 1);
+    const profHits = new Uint8Array(maxD + 1);
     let start = -1;
-    for (let d = 0; d <= Math.ceil(1.6 * g); d++) {
-      let hits = 0;
-      for (let i = 0; i < 19; i++) {
-        const t = 0.13 + i * 0.74 / 18;
-        const x = round(a.x + (b.x - a.x) * t);
-        const y = round(a.y + (b.y - a.y) * t) - d * a.dir;
-        hits += ink[y * w + x] || 0;
+    for (let d = 0; d <= maxD + 1; d++) {
+      let hits = 0, gSum = 0;
+      if (d <= maxD) {
+        for (let i = 0; i < 19; i++) {
+          const t = 0.13 + i * 0.74 / 18;
+          const x = round(a.x + (b.x - a.x) * t);
+          const y = round(a.y + (b.y - a.y) * t) - d * a.dir;
+          const idx = y * w + x;
+          hits += ink[idx] || 0;
+          gSum += grey[idx] ?? 255;
+        }
+        profHits[d] = hits;
+        profGrey[d] = gSum / 19;
       }
-      if (hits >= 15) {
+      if (d <= maxD && hits >= 15) {
         if (start === -1) start = d;
       } else if (start !== -1) {
         if (d - start >= Math.max(2, 0.23 * g)) bands.push({ start, end: d });
         start = -1;
       }
     }
-    if (!bands.length || bands[0].start > 0.28 * g || bands[0].end > 0.9 * g) return 0;
+    if (!bands.length || bands[0].start > 0.28 * g) return 0;
+    const lineWidth = staff.rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
+    // Reject a bare horizontal staff line masquerading as the primary beam.
+    if (bands[0].end - bands[0].start < Math.max(3, 0.29 * g) && Math.abs(b.y - a.y) < 0.35 * g) {
+      const yA = (a.y + b.y) / 2 - bands[0].start * a.dir;
+      const yB = (a.y + b.y) / 2 - (bands[0].end - 1) * a.dir;
+      const top = Math.min(yA, yB), bot = Math.max(yA, yB);
+      if (staff.rows.some(r => top >= r.start - 0.8 && bot <= r.end + 0.8)) return 0;
+    }
+    const merged = bands[0].end > 0.9 * g;
+    if (merged && (bands[0].end > 1.72 * g || bands[0].end - bands[0].start < 0.95 * g)) return 0;
     // A long beam ending before an unrelated stem can still cover most
     // of the projection. Check that its core reaches both ends.
-    const mid = (bands[0].start + bands[0].end - 1) / 2;
+    const mid = merged ? bands[0].start + Math.min(0.28 * g, (bands[0].end - bands[0].start) * 0.22)
+      : (bands[0].start + bands[0].end - 1) / 2;
     for (const side of [0, 1]) {
       let hits = 0;
       for (const margin of [0.06, 0.10, 0.14]) {
@@ -440,14 +521,45 @@
       }
       if (!hits) return 0;
     }
-    const second = bands[1];
-    // A thin parallel staff line can resemble the inner beam of a sixteenth.
-    if (second && second.end-second.start < .58*(bands[0].end-bands[0].start)) {
-      const offset = (second.start+second.end-1)*a.dir/2;
-      if (staff.rows.some(r=>Math.abs(a.y-offset-r.y)<.22*g &&
-          Math.abs(b.y-offset-r.y)<.22*g)) return 1;
+    if (merged) {
+      const w0 = bands[0].end - bands[0].start;
+      const d1 = clamp(round(bands[0].start + 0.22 * g), 0, maxD);
+      const d2 = clamp(round(bands[0].end - 0.22 * g), 0, maxD);
+      let valley = 0;
+      for (let d = d1 + 1; d < d2; d++) valley = Math.max(valley, profGrey[d]);
+      const peakDark = Math.max(profGrey[d1], profGrey[d2]);
+      return (w0 >= 1.05 * g || valley - peakDark >= 8) ? 2 : 0;
     }
-    return second && second.start >= 0.52 * g && second.start <= 1.15 * g ? 2 : 1;
+    const isBareStaffLine = (b0, b1) => {
+      const wBand = b1 - b0;
+      if (wBand < 0.58 * (bands[0].end - bands[0].start)) {
+        const offset = (b0 + b1 - 1) * a.dir / 2;
+        if (staff.rows.some(r => Math.abs(a.y - offset - r.y) < 0.22 * g &&
+            Math.abs(b.y - offset - r.y) < 0.22 * g)) return true;
+      }
+      if (wBand <= Math.max(lineWidth + 0.8, 0.24 * g)) {
+        const yA = (a.y + b.y) / 2 - b0 * a.dir;
+        const yB = (a.y + b.y) / 2 - (b1 - 1) * a.dir;
+        const top = Math.min(yA, yB), bot = Math.max(yA, yB);
+        if (Math.abs(b.y - a.y) <= 0.45 * g &&
+            staff.rows.some(r => top >= r.start - 0.8 && bot <= r.end + 0.8)) return true;
+      }
+      return false;
+    };
+    const second = bands[1];
+    if (second && second.start >= 0.52 * g && second.start <= 1.22 * g &&
+        !isBareStaffLine(second.start, second.end)) return 2;
+    let sStart = -1;
+    const min2 = Math.max(2, round(0.24 * g), Math.ceil(0.55 * (bands[0].end - bands[0].start)));
+    for (let d = Math.max(bands[0].end + 1, Math.floor(0.52 * g)); d <= maxD + 1; d++) {
+      if (d <= maxD && profHits[d] >= 14) {
+        if (sStart === -1) sStart = d;
+      } else if (sStart !== -1) {
+        if (sStart <= 1.22 * g && d - sStart >= min2 && !isBareStaffLine(sStart, d)) return 2;
+        sStart = -1;
+      }
+    }
+    return 1;
   }
 
   // A broken stem or an overlapping staff line can displace the measured
@@ -514,7 +626,22 @@
         const p=y*w+x, d=Math.floor(minWidth*.39)*w;
         if(ink[p] && ink[p-d] && ink[p+d]) hits++;
       }
-      if(hits>=16) return 1;
+      if(hits>=16) {
+        for (const sep of [0.68, 0.78, 0.88]) {
+          let hits2 = 0;
+          const dy2 = -dir * sep * g;
+          if (Math.abs(delta) < 0.35 * span &&
+              staff.rows.some(r => Math.abs((y1 + y2) / 2 + dy2 - r.y) < 0.22 * g)) continue;
+          for (let i = 0; i < 17; i++) {
+            const t = .10 + .80 * i / 16, x = round(x1 + span * t), y = round(y1 + delta * t + dy2);
+            if (y < 1 || y >= h - 1) continue;
+            const p = y * w + x, d = Math.max(1, Math.floor(minWidth * .38)) * w;
+            if (ink[p] && ink[p - d] && ink[p + d]) hits2++;
+          }
+          if (hits2 >= 14) return 2;
+        }
+        return 1;
+      }
     }
     return 0;
   }
@@ -530,6 +657,10 @@
     if (span<1.7*g || span>9*g || Math.abs(p.y-q.y)>3*g) return false;
     const lineWidth=staff.rows.reduce((n,r)=>n+r.end-r.start+1,0)/5;
     const minWidth=Math.max(2,round(.25*g),lineWidth+.45);
+    const isStaffRun = (yMid, height) => {
+      if (height > Math.max(lineWidth + 1.0, 0.28 * g)) return false;
+      return staff.rows.some(r => Math.abs(yMid - r.y) <= Math.max(1.2, 0.24 * g));
+    };
     const cols=[];
     for(let j=0;j<17;j++){
       const t=.09+.82*j/16, x=round(p.stemX+t*span), y=round(p.y+(q.y-p.y)*t);
@@ -543,7 +674,7 @@
         if(start<0) continue;
         const height=k-start, mid=(start+k-1)/2;
         start=-1;
-        if(height<minWidth) continue;
+        if(height<minWidth || isStaffRun(y + dir * mid, height)) continue;
         const merged=height>=.99*g && height<=1.78*g;
         if(merged || (mid-prev>=.55*g && mid-prev<=1.12*g)){
           const center=merged?mid:(mid+prev)/2;
@@ -570,7 +701,7 @@
     for (let dx = -Math.ceil(0.13 * g); dx <= Math.ceil(0.13 * g); dx++) {
       const x = n.stemX + dx;
       let end = 0, blanks = 0;
-      for (let d = round(0.33 * g); d <= 6.5 * g; d++) {
+      for (let d = round(0.33 * g); d <= 11.5 * g; d++) {
         const y = round(n.y) + d * n.dir;
         if (y < 0 || y >= h) break;
         const i = y * w + x;
@@ -582,7 +713,7 @@
         best = { x, y: round(n.y) + end * n.dir, dir: n.dir };
       }
     }
-    return longest < 2 * g ? null : best;
+    return longest < 1.5 * g ? null : best;
   }
 
   // Find compact isolated blobs in the space to the right of a note. A dot
@@ -592,8 +723,8 @@
   // the lines to rule out vertical strokes and adjacent noteheads.
   function mergedDot(ink,w,h,s,n,cy,limit) {
     const g=s.g;
-    if (g<10 || n.type!=='quarter' || cy>n.y || cy<g || cy>=h-g ||
-        !s.rows.some(r=>r.end-r.start+1>.18*g)) return false;
+    if (g<7 || n.type!=='quarter' || cy>n.y || cy<g || cy>=h-g ||
+        !s.rows.some(r=>r.end-r.start+1>.16*g)) return false;
     const start=round(n.x+.72*g), end=Math.min(w-1,Math.floor(limit),round(n.x+2.55*g));
     const mid=round(cy), r=Math.max(1,round(.12*g));
     let a=-1;
@@ -602,7 +733,7 @@
       if(a<0)continue;
       const left=a, width=x-a, center=(a+x-1)/2;
       a=-1;
-      if(left<=start || width<.28*g || width>.65*g || center-n.x>2.12*g)continue;
+      if(left<=start || width<.26*g || width>.72*g || center-n.x>2.12*g)continue;
       let supported=true;
       for(const dir of [-1,1]){
         const y=mid+dir*r;
@@ -611,7 +742,7 @@
           core+=ink[y*w+xx];
           fringe+=ink[round(cy+dir*.78*g)*w+xx];
         }
-        if(core<.62*width || fringe>.18*width || ink[y*w+left-r] || ink[y*w+x+r-1])supported=false;
+        if(core<.60*width || fringe>.20*width || ink[y*w+left-r] || ink[y*w+x+r-1])supported=false;
       }
       if(supported)return true;
     }
@@ -629,13 +760,15 @@
       const top = round(cy - 0.315 * g), bottom = round(cy + 0.315 * g);
       if (top < 0 || bottom >= h || last <= first) continue;
       let dots = 0, previous = 0, left = -1, minY = bottom, maxY = top, area = 0;
-      for (let x = first; x <= last; x++) {
+      for (let x = first; x <= last + 1; x++) {
         let count = 0;
-        for (let y = top; y <= bottom; y++) {
-          if (!ink[y * w + x]) continue;
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
-          count++;
+        if (x <= last) {
+          for (let y = top; y <= bottom; y++) {
+            if (!ink[y * w + x]) continue;
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+            count++;
+          }
         }
         if (count) {
           if (left < 0) left = x;
@@ -643,8 +776,8 @@
         } else if (left >= 0) {
           const dx = x - left, dy = maxY - minY + 1;
           const cx = (x - 1 + left) / 2;
-          const soft = s.rows.some(r => r.end-r.start+1 > .22*g);
-          const maxDot = soft ? .66*g : .53*g;
+          const soft = s.rows.some(r => r.end-r.start+1 > .20*g);
+          const maxDot = soft ? .72*g : .53*g;
           // Reject the end of a slur, stem or flag sliced by the dot window.
           let connected=0;
           if (maxY===bottom || minY===top) {
@@ -653,8 +786,17 @@
               if (maxY===bottom && ink[(bottom+1)*w+xx] && ink[bottom*w+xx]) connected++;
             }
           }
+          const connLimit = soft ? Math.max(2, .35*dx) : Math.max(2, .25*dx);
+          let tall = false;
+          if (connected >= 2 && cy >= g && cy < h - g) {
+            let ext = 0;
+            for (let xx = left; xx < x; xx++) {
+              ext += (ink[round(cy - 0.72 * g) * w + xx] || 0) + (ink[round(cy + 0.72 * g) * w + xx] || 0);
+            }
+            if (ext > 0.45 * dx) tall = true;
+          }
           if (left > first && dx >= g * 0.13 && dy >= g * 0.13 &&
-              connected < Math.max(2, .25*dx) &&
+              (soft ? connected <= connLimit : connected < connLimit) && !tall &&
               dx <= maxDot && dy <= maxDot && dx > dy * 0.55 && dy > dx * 0.55 &&
               area >= dx * dy * 0.44 && Math.abs((minY + maxY) / 2 - cy) < g * 0.18 &&
               (dots ? cx - previous > 0.35 * g && cx - previous < 0.92 * g : cx - n.x < (soft ? 2.14 : 1.66)*g)) {
@@ -744,6 +886,62 @@
       }
       return doubled>=3 ? 2 : 1;
     }
+    // Engraved flags (e.g. Emmentaler, Breitkopf) taper smoothly from the stem
+    // into an attached shoulder (t in [0.15, 1.55]) that separates into an
+    // outward-sweeping tail down to t <= 2.75. Slurs sweep inward without a
+    // stem-attached shoulder, and dots lack both shoulder and tall tail.
+    if (tip && height >= 2.35 && height < 5.2 && g >= 6) {
+      const end = round(head.y + dir * g * height);
+      const maxK = Math.floor(g * Math.min(2.75, height - 0.65));
+      const c = round(g * 1.55), leftChk = round(0.45 * g);
+      let attached = 0, shoulderMax = 0, shoulderEnd = -1, shoulderStart = Infinity;
+      const tail = [];
+      for (let k = Math.max(1, round(0.15 * g)); k <= maxK; k++) {
+        const y = end - dir * k;
+        if (y < 0 || y >= h) break;
+        if (staff.rows.some(r => y >= r.start && y <= r.end)) continue;
+        const base = y * w + x;
+        // Skip rows where a horizontal stroke crosses the left side of the stem.
+        if (ink[base - leftChk] && ink[base + round(0.55 * g)]) continue;
+        // Find the continuous run attached to the stem (dx >= 0).
+        let attRight = 0;
+        for (let dx = 1; dx <= c; dx++) {
+          if (ink[base + dx]) attRight = dx;
+          else break;
+        }
+        // Find separated stroke to the right of the stem after at least 1 white px.
+        let sepLeft = 0, sepRight = 0, sepHits = 0;
+        for (let dx = attRight + 1; dx <= c; dx++) {
+          if (ink[base + dx]) {
+            if (!sepLeft) sepLeft = dx;
+            sepRight = dx;
+            sepHits++;
+          } else if (sepLeft) break;
+        }
+        const t = k / g;
+        if (t <= 1.55 && attRight >= Math.max(2, round(0.16 * g)) && attRight <= 0.95 * g && !sepLeft) {
+          attached++;
+          if (t < shoulderStart) shoulderStart = t;
+          if (attRight > shoulderMax) { shoulderMax = attRight; shoulderEnd = k; }
+        } else if (shoulderEnd >= 0 && k > shoulderEnd && sepLeft >= Math.max(2, round(0.20 * g)) &&
+            sepRight >= 0.55 * g && sepRight <= 1.45 * g && sepHits <= 0.62 * g) {
+          tail.push({ k, left: sepLeft / g, right: sepRight / g });
+        }
+      }
+      if (attached >= Math.max(2, 0.22 * g) && shoulderMax >= 0.32 * g &&
+          tail.length >= Math.max(3, 0.45 * g)) {
+        const tailSpan = (tail[tail.length - 1].k - tail[0].k) / g;
+        const maxRight = Math.max(...tail.map(p => p.right));
+        const q = Math.max(1, Math.floor(tail.length / 3));
+        const earlyLeft = tail.slice(0, q).reduce((s, p) => s + p.left, 0) / q;
+        const lateLeft = tail.slice(-q).reduce((s, p) => s + p.left, 0) / q;
+        const earlyRight = tail.slice(0, q).reduce((s, p) => s + p.right, 0) / q;
+        if (tailSpan >= 0.55 && maxRight >= 0.68 &&
+            lateLeft >= earlyLeft - 0.06 && maxRight >= earlyRight + 0.05) {
+          return 1;
+        }
+      }
+    }
     return 0;
   }
 
@@ -777,7 +975,7 @@
     return false;
   }
 
-  function advancedNotes(ink, w, h, s, candidates, bars) {
+  function advancedNotes(ink, grey, w, h, s, candidates, bars) {
     const { g } = s;
     const events = [];
     // First merge repeated matches of one note, then recover notes at a
@@ -807,7 +1005,7 @@
       const prev = accepted[i - 1];
       e.left = 0;
       if (prev && !cleanBars.some(x => prev.x < x && x < e.x)) {
-        e.left = beamCount(ink, w, g, prev.tip, e.tip, s);
+        e.left = beamCount(ink, grey, w, g, prev.tip, e.tip, s);
         if (e.left<2 && doubleBeamAcrossStems(ink,w,h,s,prev,e)) e.left=2;
         if (!e.left) e.left=bridgeBeam(ink,w,h,s,prev,e);
       }
@@ -851,7 +1049,21 @@
     return true;
   }
 
-  function scanStaff(ink, w, h, s, clef, advanced) {
+  function hasLedger(ink, w, h, x, s, lineOffset) {
+    const { g, rows } = s;
+    const y = lineOffset > 0 ? rows[0].y - lineOffset * g : rows[4].y - lineOffset * g;
+    if (y < 1 || y >= h - 1) return false;
+    const radius = round(0.68 * g);
+    let support = 0;
+    for (let j = Math.max(0, round(y - 0.18 * g)); j <= Math.min(h - 1, round(y + 0.18 * g)); j++) {
+      let hits = 0;
+      for (let i = -radius; i <= radius; i++) hits += ink[j * w + x + i] || 0;
+      support = Math.max(support, hits);
+    }
+    return support >= 0.62 * (2 * radius + 1);
+  }
+
+  function scanStaff(ink, grey, w, h, s, clef, advanced) {
     const { g, rows, x1, x2 } = s;
     const found = [], bars = barlines(ink, w, s);
     // A treble clef crosses all five lines and extends beyond both ends.
@@ -874,7 +1086,10 @@
     // The clef's lower curl can be separated by a narrow gap in a light scan.
     const clefSeen = above>.72 && (below>.72 || (advanced && above>.9 && below>.42)) &&
       covered(rows[0].y,rows[4].y)>.88;
-    if (clefSeen) first=Math.max(first,right);
+    // A bass clef spans lines 1-4 (open below) without protruding past line 1.
+    const bassClef = !clefSeen && clef === 'F' && above < 0.25 && below < 0.25 &&
+      covered(rows[0].y, rows[3].y) > 0.78;
+    if (clefSeen || bassClef) first = Math.max(first, round(x1 + (bassClef ? 3.1 : 3.4) * g));
     const last = Math.min(w - Math.ceil(g * 1.1) - 1, round(x2 - 0.68 * g));
     // Blurring broadens the staff lines and can break the thinner stems.
     const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
@@ -907,14 +1122,35 @@
         if (!stem && (center > 0.44 || !mask.center.length)) continue;
         const outside = density(ink, mask.outside, x);
         if (outside > (advanced ? 0.49 : stem ? 0.30 : 0.12)) continue;
-        const solid = stem && (center >= 0.54 || !mask.center.length);
+        let solid = stem && (center >= 0.54 || !mask.center.length);
+        let hollowScore = 1 - center;
+        // On blurred or low-resolution hollow half notes, binarization or staff
+        // masking can fill/hide the small white interior even when grayscale
+        // pixels inside an enclosed dark rim remain clearly paper-bright.
+        if (solid && rim >= 0.65 && mask.core.length && mask.rim.length &&
+            (!advanced || !bars.some(xb => Math.abs(xb - x) < 0.65 * g)) &&
+            mask.rimQ.every(q => !q.length || density(ink, q, x) >= 0.52)) {
+          const gRim = greyStat(grey, mask.rim, x, 0.30);
+          const gCore = greyStat(grey, mask.core, x, 0.65);
+          const gOut = greyStat(grey, mask.outside, x);
+          const span = gOut - gRim;
+          if (span > 20 && gCore - gRim > Math.max(22, 0.36 * span) &&
+              gCore > gOut - 0.58 * span) {
+            solid = false;
+            hollowScore = Math.max(hollowScore, clamp((gCore - gRim) / span, 0, 1));
+          }
+        }
         if (pitch > 14 && (!solid || stem !== 1 || dir !== 1 || !highLedgers(ink, w, x, s) ||
             found.some(n => n.y > y + .25 * g && n.y < y + .75 * g && Math.abs(n.x - x) < .6 * g))) continue;
         if (solid && rim < 0.63) continue;
         if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
         if (!stem && advanced && bars.some(bar => Math.abs(x-bar)<.65*g)) continue;
         if (!solid && (pitch <= -2 || pitch >= 10) && rim < 0.67) continue;
-        const score = 0.5 * rim + 0.2 * (solid ? center : 1 - center) + 0.3 * (1 - outside);
+        // Dynamic letters (e.g. italic "p") or tempo metronome glyphs above a
+        // staff can mimic hollow heads, but lack a ledger line.
+        if (advanced && !solid && ((pitch >= 10 && !hasLedger(ink, w, h, x, s, 1)) ||
+            (pitch <= -2 && !hasLedger(ink, w, h, x, s, -1)))) continue;
+        const score = 0.5 * rim + 0.2 * (solid ? center : hollowScore) + 0.3 * (1 - outside);
         if (score < (solid ? 0.74 : 0.67)) continue;
         // A slur or tie can enter the head's clear zone. Only relax that
         // test for an unmistakable solid oval outside the clef region.
@@ -927,6 +1163,7 @@
         // in the staff interior needs a stem that really ends at that head.
         // A piano barline can extend into the next staff. At a crossing
         // with a staff line or tie, require an actual hollow oval rim.
+        if (advanced && type==='half' && bars.some(xb=>Math.abs(xb-x)<.45*g)) continue;
         if (advanced && type==='half' && rim<.65 &&
             bars.some(xb=>Math.abs(xb-stemX)<.28*g)) continue;
         if (advanced && type==='half' && pitch>0 && pitch<8 &&
@@ -946,10 +1183,10 @@
           }
           if (!continues && beyond>.18*g && (score<.76 || (clefSeen && x<x1+7*g))) continue;
         }
-        // The open common-time C immediately after a clef has an oval
-        // top, but lacks the long vertical stem of a half note.
-        if (advanced && type==='half' && first>=right && x<x1+7*g &&
-            Math.abs(y-rows[2].y)<g && score<.83 &&
+        // The open common-time C immediately after a treble or bass clef has
+        // an oval arc, but lacks the long vertical stem of a half note.
+        if (advanced && type==='half' && x<x1+7.2*g &&
+            Math.abs(y-rows[2].y)<g && score<.86 &&
             !stemTip(ink,w,h,g,{stemX,dir,y})) continue;
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
         found.push({ x, y, step: names[index % 7], octave: Math.floor(index / 7),
@@ -973,7 +1210,7 @@
       byStem.get(bucket).push(n);
       return true;
     });
-    if (advanced) return advancedNotes(ink, w, h, s, heads, bars);
+    if (advanced) return advancedNotes(ink, grey, w, h, s, heads, bars);
     const notes = [];
     for (const n of heads) {
       if (!notes.some(p => Math.abs(p.x - n.x) < g * 1.16)) notes.push(n);
@@ -1125,12 +1362,12 @@
     const advanced = !!options && options.advanced === true;
     const bitmap = binarize(image);
     const { width: w, height: h } = image;
-    let { ink, slope, cos = 1 } = straighten(bitmap, w, h);
+    let { ink, grey, slope, cos = 1 } = straighten(bitmap, w, h);
     let rows = findStaves(ink, w, h);
     if (!rows.length) {
       const retry = straighten(bitmap, w, h, true);
       if (retry) {
-        ({ ink, slope, cos } = retry);
+        ({ ink, grey, slope, cos } = retry);
         rows = findStaves(ink, w, h);
       }
     }
@@ -1144,7 +1381,7 @@
     ];
     const notes = [], staves = [], totals = [];
     for (const [staff, raw] of rows.entries()) {
-      const aligned = alignStaff(ink, w, h, raw);
+      const aligned = alignStaff(ink, grey, w, h, raw);
       const s = aligned.staff;
       const lines = s.rows.map(r => h/2 + (r.y + aligned.offset - h/2) / cos);
       const dx = (lines[2] - h / 2) * slope * cos;
@@ -1153,7 +1390,7 @@
       const barLengths = [];
       const flats = advanced ? suggestFlats(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
       staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats });
-      const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced);
+      const result = scanStaff(aligned.ink, aligned.grey, w, aligned.ink.length / w, s, opts.clef, advanced);
       if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
       let previous = null;
       for (const n of result.notes) {
