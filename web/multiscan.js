@@ -20,6 +20,7 @@
     if (h < 64 || h < 0.10 * w || h * w > 6000000) return [];
     const stride = Math.max(1, Math.ceil(w / 78));
     const radius = Math.min(9, Math.max(2, round(w / 225)));
+    const rSmall = radius >= 5 && h >= 1000 ? 3 : radius;
     const cols = [];
     const at = j => data[j] + data[j + 1] * 2 + data[j + 2];
     for (let x = Math.floor(stride / 2); x < w; x += stride) {
@@ -31,7 +32,12 @@
       }
       const points = [];
       for (let y = radius; y < h - radius; y++) {
-        const change = Math.min(column[y - radius], column[y + radius]) - column[y];
+        // Test both the page-scaled radius (thick staves) and a tight radius
+        // so dense orchestral pages (gap ~= radius) do not cancel out on neighboring lines.
+        const change = Math.max(
+          Math.min(column[y - radius], column[y + radius]),
+          Math.min(column[y - rSmall], column[y + rSmall])
+        ) - column[y];
         if (change > 2 && column[y] <= column[y - 1] && column[y] <= column[y + 1]) points.push(y);
       }
       cols.push({ x, points });
@@ -84,7 +90,7 @@
     function distinct() {
       const result = [];
       for (const s of groups.filter(Boolean).sort((a, b) => b.weight - a.weight || a.gap - b.gap)) {
-        if (result.length > 24) break;
+        if (result.length > 44) break;
         if (!result.some(b => Math.abs(s.mid - b.mid) < 2.8 * (s.gap + b.gap))) result.push(s);
       }
       return result;
@@ -307,7 +313,7 @@
       return fallback();
     const rejected = [];
     const locations = locate(image, rejected);
-    if (!locations.length || locations.length > 24) return fallback();
+    if (!locations.length || locations.length > 44) return fallback();
     // Strong interrupted strokes can skew a sparse single-staff reading.
     // Retry just the confirmed staff, never adding the heading to the score.
     if (locations.length === 1) {
@@ -316,7 +322,13 @@
           !rejected.some(s => Math.abs(s.gap - gap) < gap * 0.25) ||
           merit(recover(full, 0, image.width)) >= 0.95) return fallback();
     }
-    const rows = full ? full.result.staves.map((_, i) => recover(full, i, image.width)) : [];
+    let rows = full ? full.result.staves.map((_, i) => recover(full, i, image.width)) : [];
+    // If full-page scan missed most staves on a dense page, discard wrong-scale
+    // phantom rows before recovering individual bands.
+    if (locations.length >= 6 && rows.length < locations.length / 2) {
+      const medGap = locations.map(l => l.gap).sort((a, b) => a - b)[Math.floor(locations.length / 2)];
+      rows = rows.filter(r => Math.abs(r.staff.gap - medGap) <= 0.35 * medGap);
+    }
     let improvements = 0, disagreement = false;
     for (const [i, location] of locations.entries()) {
       const { mid, gap, slope } = location;

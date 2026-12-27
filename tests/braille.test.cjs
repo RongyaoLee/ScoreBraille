@@ -285,4 +285,9 @@ test('small-value distinction carries across measures on the same line and barRa
   const dyn = '<direction><direction-type><dynamics><other-dynamics>sfz</other-dynamics></dynamics></direction-type></direction>';
   assert.equal(convert(score(dyn + c)).brf, '>SFZ"?<K');
   assert.deepEqual(convert(score(dyn + c)).warnings, []);
+  // Long measures that wrap mid-measure include the dot-5 music hyphen in barRanges.
+  const longBar = convert(score(note('C4', 'eighth').repeat(16)), {width: 12});
+  assert.match(longBar.brf, /"\r\n/);
+  const longFlat = longBar.unicode.replace(/\n/g, '');
+  assert.equal(longFlat.slice(longBar.barRanges[0].start, longBar.barRanges[0].end), longBar.barRanges[0].unicode);
 });

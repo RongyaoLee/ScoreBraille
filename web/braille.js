@@ -700,6 +700,7 @@
         let part = tokens[j].render(pitch, !line, small);
         if (line && line.length + part.s.length + tail.length > width) {
           line += '"'; // dot 5, unfinished measure, NIM §14-8
+          barBrf += '"';
           flush();
           part = tokens[j].render(null, true, false);
         }

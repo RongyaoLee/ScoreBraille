@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {layoutRisk} = require('../web/multiscan.js');
+const {bands, layoutRisk} = require('../web/multiscan.js');
 
 function layout(n, gap=7, tilt=0) {
   const width=680, height=Math.max(420,(n+1)*gap*9);
@@ -48,4 +48,8 @@ test('short exercises, blank images, and ruled paper do not trigger the dense wa
     }
   }
   assert.equal(layoutRisk(image,[],image.height),false);
+});
+test('multiscan bands recover dense 28-staff pages including when gap approaches page-scaled radius',()=>{
+  const {image}=layout(28, 7, 0);
+  assert.equal(bands(image).length, 28);
 });

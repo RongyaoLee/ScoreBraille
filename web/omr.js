@@ -361,7 +361,7 @@
         const inner = whole ? (u / 0.32) ** 2 + (v / 0.36) ** 2
           : (u / 0.39) ** 2 + (v / 0.215) ** 2;
         const index = py * w + dx;
-        if (inner < 0.72) core.push(index);
+        if (!onStaffCore && !onLedger && inner < 0.72) core.push(index);
         if (!onStaffCore && !onLedger && inner < 0.8) center.push(index);
         if (onStaff || onLedger) continue;
         if (inner >= 1.25 && outer < 0.97) {
@@ -989,10 +989,66 @@
           event.heads.some(p => Math.abs(p.y - n.y) < 0.92 * g)) continue;
       event.heads.push(n);
     }
-    const accepted = events.filter(e => !e.heads[0].clutter ||
-      (e.heads.length > 1 && (e.heads[0].type !== 'half' || e.heads[0].score >= 0.80)));
+    const accepted = events.filter(e => {
+      const h0 = e.heads[0];
+      // Stacked digits of a time signature (e.g. 3/4) or common-time C near
+      // the left header can form stemless whole-note pairs inside the staff.
+      if (h0.type === 'whole' && e.heads.length > 1 && e.x < s.x1 + 9.0 * g &&
+          e.heads.every(hd => hd.y >= s.rows[0].y - 0.3 * g && hd.y <= s.rows[4].y + 0.3 * g) &&
+          (e.heads.some(hd => hd.clutter) || e.heads.every(hd => hd.score < 0.88))) return false;
+      if (!h0.clutter) return true;
+      return e.heads.length > 1 && (h0.type !== 'half' || h0.score >= 0.80);
+    });
     accepted.sort((a, b) => a.x - b.x);
     const cleanBars = bars.filter(x => !accepted.some(e => Math.abs(e.x - x) < g * 0.9));
+    // Recover staggered second-interval chord heads sitting on the opposite
+    // side of a shared stem (lower note left of down-stem, higher note right of up-stem).
+    for (const [i, e] of accepted.entries()) {
+      const h0 = e.heads[0];
+      if (!h0.dir || h0.type !== 'quarter' || g < 7) continue;
+      const stagX0 = round(h0.stemX - h0.dir * 0.55 * g);
+      if (stagX0 < Math.ceil(g) || stagX0 >= w - Math.ceil(g)) continue;
+      if (accepted.some((o, k) => k !== i && Math.abs(o.x - stagX0) < 0.88 * g)) continue;
+      if (cleanBars.some(xb => Math.abs(xb - stagX0) < 0.45 * g)) continue;
+      const added = [];
+      for (const head of e.heads) {
+        const pitch = round((s.rows[4].y - head.y) * 2 / g) - h0.dir;
+        if (pitch < -6 || pitch > 14) continue;
+        const y = s.rows[4].y - pitch * g / 2;
+        if (y < 0.85 * g || y >= h - 0.85 * g) continue;
+        if (e.heads.some(p => Math.abs(p.y - y) < 0.35 * g) ||
+            added.some(p => Math.abs(p.y - y) < 0.35 * g)) continue;
+        const m = masks(s, y, w, false);
+        let bestX = -1, bestScore = 0;
+        const rad = Math.max(1, round(0.14 * g));
+        for (let dx = -rad; dx <= rad; dx++) {
+          const cx = stagX0 + dx;
+          const rim = density(ink, m.rim, cx);
+          const center = density(ink, m.center, cx);
+          if (rim < 0.78 || center < 0.84) continue;
+          const outside = density(ink, m.outside, cx);
+          if (outside > 0.44) continue;
+          const sc = 0.5 * rim + 0.2 * center + 0.3 * (1 - outside);
+          if (sc > bestScore) { bestScore = sc; bestX = cx; }
+        }
+        if (bestX < 0 || bestScore < 0.79) continue;
+        // Reject a neighboring independent note that has its own stem on the far side.
+        const farX = bestX - h0.dir * round(0.55 * g);
+        let farHits = 0;
+        for (let k = round(0.5 * g); k <= round(2.2 * g); k++) {
+          const py = round(y) + h0.dir * k;
+          if (py >= 0 && py < h && (ink[py * w + farX] || ink[py * w + farX - 1] || ink[py * w + farX + 1])) farHits++;
+        }
+        if (farHits > 1.3 * g) continue;
+        const idx = (s.clef === 'G' ? 30 : 18) + pitch;
+        added.push({
+          x: bestX, y, step: names[idx % 7], octave: Math.floor(idx / 7),
+          type: 'quarter', duration: lengths.quarter, score: bestScore,
+          dir: h0.dir, stemX: h0.stemX, clutter: false, faint: false
+        });
+      }
+      if (added.length) e.heads.push(...added);
+    }
     for (const [i, e] of accepted.entries()) {
       e.heads.sort((a, b) => b.y - a.y);
       const head = e.heads[0];
@@ -1158,6 +1214,9 @@
         const clutter = !slur && (outside > (stem ? 0.20 : 0.12) || verticalClutter(ink, w, x, y, s));
         if (clutter && !advanced) continue;
         const type = solid ? 'quarter' : stem ? 'half' : 'whole';
+        // Thick double/repeat barlines span the full staff height and can fill
+        // stacked solid head masks with vertical clutter right on the barline.
+        if (advanced && type==='quarter' && clutter && bars.some(xb=>Math.abs(xb-x)<.45*g)) continue;
         // A stroke running exactly from the top to the bottom line can be
         // a barline or the edge of a stacked time signature. A hollow head
         // in the staff interior needs a stem that really ends at that head.
@@ -1183,10 +1242,10 @@
           }
           if (!continues && beyond>.18*g && (score<.76 || (clefSeen && x<x1+7*g))) continue;
         }
-        // The open common-time C immediately after a treble or bass clef has
-        // an oval arc, but lacks the long vertical stem of a half note.
+        // Open time-signature glyphs (C, 3/8, 3/4, 6/8) immediately after a
+        // clef can form hollow arcs, but lack the vertical stem of a half note.
         if (advanced && type==='half' && x<x1+7.2*g &&
-            Math.abs(y-rows[2].y)<g && score<.86 &&
+            y>=rows[0].y-0.5*g && y<=rows[4].y+0.5*g && score<.86 &&
             !stemTip(ink,w,h,g,{stemX,dir,y})) continue;
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
         found.push({ x, y, step: names[index % 7], octave: Math.floor(index / 7),
@@ -1210,7 +1269,7 @@
       byStem.get(bucket).push(n);
       return true;
     });
-    if (advanced) return advancedNotes(ink, grey, w, h, s, heads, bars);
+    if (advanced) return advancedNotes(ink, grey, w, h, { ...s, clef }, heads, bars);
     const notes = [];
     for (const n of heads) {
       if (!notes.some(p => Math.abs(p.x - n.x) < g * 1.16)) notes.push(n);
