@@ -1,7 +1,7 @@
 {
-  "tag": "v0.3.3",
-  "run": 52127884926,
-  "source": "43a38bd89012819de92510f635949502c13635b8",
-  "signed_apk_blob": "635d761e44774a9be9647cf80a1abc2e6f6909c9",
-  "signed_apk_sha256": "abca3b0bebf76dec915047a965c3301da208f4f1f0a77b6b81856798f0b09d6b"
+  "tag": "v0.3.4",
+  "run": 52130936442,
+  "source": "14d31891019231e657091b125f97cd7cca51d295",
+  "signed_apk_blob": "7a63f84ca1fab36ca96b60b3f501ac4f5d689051",
+  "signed_apk_sha256": "933bc41fb10f09a080a49a971d14a4a5044568d4181c2d6b473b9a96b1704f6a"
 }
