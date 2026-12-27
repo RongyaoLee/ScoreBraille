@@ -45,6 +45,8 @@ Use the [historical score workflow](https://github.com/RongyaoLee/ScoreBraille/a
 
 有逐音标注的实验分别见[模型](model.md)、[单行回归](quality.md)、[三行回归](multiline.md)和[八分音符](eighth.md)。模型训练数据均由程序生成，扫描页只用于测试和改进规则。训练不会收集用户导入的乐谱。
 
+[0.3.3 批量复测](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52127885011)在同一抽样框架下处理了 96 页，两种模式各有 91 页产生候选音符。进阶模式检出 1151 行，1139 行读出音符。5 页没有输出，都在车尔尼这一册。非空白页可能含封底或广告，不能将无输出页一概算作漏识别。进阶模式所有有输出的页面都触发了结果差异提示，可能来自原图与增强图不一致，也可能来自局部裁切复扫后替换原结果。没有人工标注，无法根据这些统计判断哪种处理更准。另见[分行、旋转和节奏专项报告](recognition-033.md)。
+
 ## 八分音符补充验证
 
 在 0.3.1 发布后固定代码，另选 320 个未参与调试的种子，用相同生成器和匹配规则验证。每组 160 页，含 32 页只放其他时值的对照。清晰组种子为 401000019 + 433 × i，退化组为 601000017 + 433 × i，i 从 0 到 159。可通过 `scripts/eval-eighth.cjs` 导出的 `measure(exercise(seed, degraded), engine)` 逐页累加。

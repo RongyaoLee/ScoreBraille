@@ -110,7 +110,7 @@ def run(folder):
     for key, anchor in ANCHORS.items():
         pdf = folder / (key + ".pdf")
         last = page_count(pdf)
-        editions[key] = dict(empty(), pdf_pages=last)
+        editions[key] = dict(empty(), pdf_pages=last, no_notes=[], skipped_blank=[])
         references[key] = dict(pdf_page=anchor, status="unavailable")
         queue.append((key, iter(sample_order(anchor, last)), pdf))
 
@@ -128,6 +128,12 @@ def run(folder):
             for key, number, result in pool.map(scan, batch):
                 count(totals, result)
                 count(editions[key], result)
+                # Page numbers allow manual review of covers and advertising.
+                # A recognizer failure alone is never grounds to exclude a page.
+                if result.get("blank"):
+                    editions[key]["skipped_blank"].append(number)
+                elif all(result.get(mode, {}).get("zero") for mode in MODES):
+                    editions[key]["no_notes"].append(number)
                 if number == ANCHORS[key]:
                     ref = references[key]
                     ref["status"] = next((r for r in ("blank", "render_error", "runner_error")
@@ -147,7 +153,8 @@ def run(folder):
             "nonempty": "Pages producing any candidate notes. This is coverage, not accuracy.",
             "staff_rows": "Detected staff rows in returned results. Failed scans contribute zero.",
             "rows_with_notes": "Detected rows containing at least one candidate note.",
-            "disagreement": "Pages where original and enhanced results both exist but differ within a mode.",
+            "disagreement": "Pages flagged for review after enhancement or a local scan changed a staff.",
+            "no_notes": "PDF page numbers with no notes in either mode, retained in the denominator.",
             "outputs_differ": "Pages where simple and advanced both returned results but their XML differed.",
             "engine_error": "Unexpected recognition exceptions, included in zero.",
             "sampling": "Round-robin across editions. Begin with the previous reference page, then bisect later pages.",
@@ -161,12 +168,18 @@ def run(folder):
 def summary(report):
     rows = ["## Local image recognition coverage", "",
             "Both modes use automatic enhancement. A nonempty page can still be transcribed incorrectly.", "",
-            "| Edition | Pages | Simple nonempty | Advanced nonempty | Both empty | Simple / advanced disagreements with enhancement |",
+            "| Edition | Pages | Simple nonempty | Advanced nonempty | Both empty | Simple / advanced scan disagreements |",
             "| --- | ---: | ---: | ---: | ---: | ---: |"]
     for key, item in [*report["editions"].items(), ("Total", report["totals"])]:
         a, b = item["simple"], item["advanced"]
         rows.append(f"| {key} | {item['pages']} | {a['nonempty']} | {b['nonempty']} | "
                     f"{item['neither_returned']} | {a['disagreement']} / {b['disagreement']} |")
+    rows.extend(["", "### PDF pages for manual review", "",
+                 "The no-output list may include covers, ads or scores missed by both modes.", ""])
+    for key, item in report["editions"].items():
+        if item["no_notes"] or item["skipped_blank"]:
+            rows.append(f"- {key} — no notes {sorted(item['no_notes'])}, "
+                        f"excluded blank {sorted(item['skipped_blank'])}")
     total = report["totals"]
     rows.extend(["", f"Mode outputs differed on {total['outputs_differ']} of {total['both_returned']} pages "
                  f"with two results. {total['only_one_returned']} pages produced a result in just one mode.",
