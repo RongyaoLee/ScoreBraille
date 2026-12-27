@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -134,6 +135,28 @@ internal sealed partial class ScoreBraille
         }
     }
 
+    internal static int CompareNatural(string left, string right)
+    {
+        if (ReferenceEquals(left, right)) return 0;
+        if (left == null) return -1;
+        if (right == null) return 1;
+        var a = Regex.Matches(left, @"\d+|\D+");
+        var b = Regex.Matches(right, @"\d+|\D+");
+        int count = Math.Min(a.Count, b.Count);
+        for (int i = 0; i < count; i++)
+        {
+            string sa = a[i].Value, sb = b[i].Value;
+            bool na = char.IsDigit(sa[0]), nb = char.IsDigit(sb[0]);
+            int cmp = na && nb
+                ? (sa.TrimStart('0').Length != sb.TrimStart('0').Length
+                    ? sa.TrimStart('0').Length.CompareTo(sb.TrimStart('0').Length)
+                    : StringComparer.Ordinal.Compare(sa.TrimStart('0'), sb.TrimStart('0')))
+                : StringComparer.OrdinalIgnoreCase.Compare(sa, sb);
+            if (cmp != 0) return cmp;
+        }
+        return a.Count != b.Count ? a.Count.CompareTo(b.Count) : StringComparer.OrdinalIgnoreCase.Compare(left, right);
+    }
+
     internal static void FindExports(string folder, List<string> files)
     {
         if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return;
@@ -244,7 +267,7 @@ internal sealed partial class ScoreBraille
             advanced.Enabled = false;
             var files = new List<string>();
             FindExports(Path.Combine(job, "export"), files);
-            files.Sort(StringComparer.OrdinalIgnoreCase);
+            files.Sort(CompareNatural);
             if (exit != 0 || files.Count == 0)
             {
                 MessageBox.Show(this, Localized(

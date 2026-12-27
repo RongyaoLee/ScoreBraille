@@ -88,9 +88,10 @@ test('a speed change cancels Android playback and stale callbacks cannot finish 
 
 test('Web Speech uses only a matching offline voice at the selected speed', async () => {
   const local = {lang:'cmn-Hans-CN', localService:true};
+  const alt = {lang:'zh-TW', localService:true};
   const spoken = [];
   const {ui, page} = webview({speechSynthesis:{
-    getVoices:()=>[{lang:'zh-CN',localService:false}, local], speak:u=>spoken.push(u)
+    getVoices:()=>[{lang:'zh-CN',localService:false}, alt, local], speak:u=>spoken.push(u)
   }}, 'zh-CN');
   ui.speed.value = '0.8';
   const done = page.start([note(1)]);

@@ -120,6 +120,7 @@ final class OfflineSpeaker {
         String region = english ? "US" : "CN";
         Voice chosen = null;
         for (Voice voice : voices) {
+            if (voice == null || voice.getLocale() == null) continue;
             String code = voice.getLocale().getLanguage();
             boolean matchesLanguage = language.equals(code) || (!english && "cmn".equals(code));
             if (!matchesLanguage) continue;
