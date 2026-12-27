@@ -15,11 +15,11 @@
     return locate(image, []);
   }
 
-  function locate(image, rejected) {
+  function locate(image, rejected, narrow = false) {
     const { width: w, height: h, data } = image;
     if (h < 64 || h < 0.10 * w || h * w > 6000000) return [];
     const stride = Math.max(1, Math.ceil(w / 78));
-    const radius = Math.min(9, Math.max(2, round(w / 225)));
+    const radius = narrow ? 2 : Math.min(9, Math.max(2, round(w / 225)));
     const cols = [];
     const at = j => data[j] + data[j + 1] * 2 + data[j + 2];
     for (let x = Math.floor(stride / 2); x < w; x += stride) {
@@ -60,7 +60,7 @@
       for (let i = 0; i + 4 < peaks.length; i++) {
         for (let j = i + 4; j < peaks.length && j <= i + 6; j++) {
           const g = (peaks[j].y - peaks[i].y) / 4;
-          if (g < 3.8 || g > Math.min(160, w / 9)) continue;
+          if (g < (narrow ? 3.5 : 3.8) || g > Math.min(160, w / 9)) continue;
           let weight = peaks[i].v + peaks[j].v;
           let p = i + 1;
           const tolerance = Math.max(1.4, 0.15 * g);
@@ -84,7 +84,7 @@
     function distinct() {
       const result = [];
       for (const s of groups.filter(Boolean).sort((a, b) => b.weight - a.weight || a.gap - b.gap)) {
-        if (result.length > 24) break;
+        if (result.length > 48) break;
         if (!result.some(b => Math.abs(s.mid - b.mid) < 2.8 * (s.gap + b.gap))) result.push(s);
       }
       return result;
@@ -307,7 +307,29 @@
       return fallback();
     const rejected = [];
     const locations = locate(image, rejected);
-    if (!locations.length || locations.length > 24) return fallback();
+    // At orchestral spacing the usual sampling radius can land exactly on
+    // the next dark line. Look closer to the ridge and require many distinct
+    // systems at a common scale. The independent layout check is not a
+    // source of rows or notes. All recovered notes still require a scan.
+    const dense = locations.length > 24 || (image.height >= 360 &&
+      (locations.length >= 7 || !full || full.result.staves.length >= 7 ||
+       layoutRisk(image, full.result.staves, full.image.height)));
+    if (dense && image.width > 560) {
+      const fine = locate(image, [], true);
+      if (fine.length >= 7 && fine.length <= 48) {
+        const typical = fine.map(r=>r.gap).sort((a,b)=>a-b)[Math.floor(fine.length/2)];
+        const strong = fine.filter(r=>Math.abs(r.gap - typical) < .2 * typical &&
+          r.weight >= 2 * image.width / Math.ceil(image.width / 78));
+        if (strong.length >= 7) {
+          for (const row of strong) {
+            if (!locations.some(r=>Math.abs(r.mid-row.mid) < 2.6*(row.gap+r.gap)))
+              locations.push({...row, extra:true});
+          }
+          locations.sort((a,b)=>a.mid-b.mid);
+        }
+      }
+    }
+    if (!locations.length || locations.length > 48) return fallback();
     // Strong interrupted strokes can skew a sparse single-staff reading.
     // Retry just the confirmed staff, never adding the heading to the score.
     if (locations.length === 1) {
@@ -322,7 +344,8 @@
       const { mid, gap, slope } = location;
       const baseline = rows.findIndex(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap);
       const prior = rows[baseline];
-      if (prior && prior.notes.length && image.width * image.height > 2800000) continue;
+      if (prior && prior.notes.length &&
+          (locations.length > 24 || location.extra || image.width * image.height > 2800000)) continue;
       const start = Math.max(0, round(mid - 7 * gap), i ? round((locations[i - 1].mid + mid) / 2) : 0);
       const end = Math.min(image.height, round(mid + 7 * gap),
         i + 1 < locations.length ? round((locations[i + 1].mid + mid) / 2) : image.height);
