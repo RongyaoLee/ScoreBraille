@@ -53,6 +53,9 @@
     const a = new Uint32Array(w), b = new Uint32Array(w);
     const means = new Uint32Array(256), deviations = new Uint32Array(256);
     const profile = new Float64Array(h);
+    const stripLeft = Math.floor(w * 0.40), stripRight = Math.ceil(w * 0.60);
+    const stripWidth = Math.max(1, stripRight - stripLeft);
+    const stripProfile = new Float64Array(h);
     let gradient = 0, curvature = 0;
     function update(y, sign) {
       for (let x = 0, i = y * w; x < w; x++, i++) {
@@ -84,6 +87,7 @@
             curvature += Math.abs(dx) + Math.abs(dy);
           }
           profile[y] += dy;
+          if (x >= stripLeft && x < stripRight) stripProfile[y] += dy;
           // Faded shoulders around a blurred staff line can merge adjacent
           // spaces after thresholding. Attenuate only monotone flanks with
           // support along the line, never the dark ridge itself.
@@ -100,14 +104,18 @@
           if (center < low - 10 || center > high + 10) {
             // An isolated spot has no support from even one neighbor.
             center = 0.18 * center + 0.82 * smooth;
-          } else if (high - low < Math.max(7, 0.35 * sd)) {
+          } else if (high - low < Math.max(2.5, Math.min(7, 0.85 * sd), 0.35 * sd)) {
             center = 0.65 * center + 0.35 * smooth;
           } else {
             sharpen = clamp((smooth - center) * 0.45, -sd * 0.45, sd * 0.45);
           }
         }
-        const gain = Math.min(15, 147 / (sd + 3));
-        const ink = Math.max(0, mean - center + sharpen - sd * 0.19 - 1.5);
+        const gain = Math.min(24, 147 / (sd + 2.4));
+        // Near dark noteheads, local mean drops and sd jumps; lift the paper
+        // baseline above raw mean when sd is large so thin stems are not erased.
+        const paperOffset = sd > 8 ? (sd - 8) * 0.16 - 8 * 0.19 : -sd * 0.19;
+        const floor = Math.min(1.5, 0.42 * sd + 0.35);
+        const ink = Math.max(0, mean + paperOffset - center + sharpen - floor);
         out[i] = 249 - ink * gain;
         // Use the brighter side of a neighborhood as the paper estimate.
         means[Math.min(255, round(mean + sd * 0.46))]++;
@@ -117,7 +125,7 @@
     const contrast = quantile(deviations, 0.96);
     const shading = quantile(means, 0.95) - quantile(means, 0.05);
     const sharpness = gradient ? round(100 * curvature / gradient) / 100 : 0;
-    const gap = estimateGap(profile, w, h);
+    const gap = estimateGap(profile, w, h) || estimateGap(stripProfile, stripWidth, h);
     return { out, contrast, shading, sharpness, gap };
   }
 
