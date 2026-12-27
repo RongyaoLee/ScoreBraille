@@ -2,6 +2,10 @@ name: Check published native apps
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Release signed packages"]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths: [".github/workflows/native-check.yml", ".github/checks/android_ui.py"]
@@ -10,7 +14,31 @@ permissions:
   contents: read
 
 jobs:
+  targets:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.packages.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: packages
+        name: Check which packages have been published
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib
+          spec = json.loads(pathlib.Path(".github/release.json").read_text())
+          assert spec["tag"] == pathlib.Path("VERSION").read_text().strip()
+          if spec.get("platforms") == ["web", "windows"]:
+              assert "signed_apk_blob" not in spec
+              print("android=false")
+          else:
+              assert spec["signed_apk_blob"] and spec["signed_apk_sha256"]
+              print("android=true")
+          PY
   windows:
+    needs: targets
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
@@ -50,6 +78,8 @@ jobs:
           Write-Host 'Windows WebView2 loaded the bundled page and converted a test note.'
 
   android:
+    needs: targets
+    if: needs.targets.outputs.android == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -68,13 +98,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.3.3 --pattern ScoreBraille-release.apk --dir previous
-          echo 'abca3b0bebf76dec915047a965c3301da208f4f1f0a77b6b81856798f0b09d6b  previous/ScoreBraille-release.apk' | sha256sum -c -
+          gh release download v0.3.4 --pattern ScoreBraille-release.apk --dir previous
+          echo '933bc41fb10f09a080a49a971d14a4a5044568d4181c2d6b473b9a96b1704f6a  previous/ScoreBraille-release.apk' | sha256sum -c -
       - name: Enable KVM for the runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-      - name: Verify eighth notes, three-line navigation and upper staff selection in Blind mode
+      - name: Check navigation, paired staves and dotted sustains in Blind mode
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

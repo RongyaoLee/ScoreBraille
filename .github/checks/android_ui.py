@@ -19,6 +19,9 @@ BLIND = r"^(?:盲人模式|Blind mode)"
 CAMERA = r"^(?:拍照识谱|Scan with camera)"
 ADVANCED = r"^(?:进阶示例|Advanced demo)$"
 EIGHTHS = r"(?:\b4\s*个八分音符|\b4\s+eighth notes\b)"
+SUSTAIN = r"^(?:附点长音示例|Dotted sustain demo)$"
+OPEN_SUSTAIN = r"^(?:切换到附点长音|Review dotted sustains)"
+RETURN_MAIN = r"^(?:返回常规读谱|Return to main reading)"
 PAIRED = r"^(?:双谱表示例|Paired staff demo)$"
 DEMO = r"^(?:三行示例|Three[- ]line demo)"
 GUIDE = r"盲人模式已开启|Blind mode is on|跳至听读|Go to reader"
@@ -126,7 +129,7 @@ def row(number):
 def check():
     previous = Path("previous/ScoreBraille-release.apk")
     if previous.is_file():
-        print("Installing signed v0.3.3 before the upgrade", adb("install", str(previous), timeout=60))
+        print("Installing signed v0.3.4 before the upgrade", adb("install", str(previous), timeout=60))
     print(adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
     version = Path("VERSION").read_text(encoding="utf-8").strip().removeprefix("v").split("-")[0]
     package = adb("shell", "dumpsys", "package", PACKAGE)
@@ -174,6 +177,12 @@ def check():
     find(NEXT, screen, scrolls=2, tap=True)
     find(row(3), screen, scrolls=2)
     print("Paired staff demo moved from source line 1 to 3.", flush=True)
+    return_to_demos()
+    find(SUSTAIN, screen, scrolls=3, tap=True, timeout=45)
+    find(OPEN_SUSTAIN, screen, scrolls=9, tap=True, timeout=75)
+    find(RETURN_MAIN, screen, scrolls=3, tap=True, timeout=40)
+    find(OPEN_SUSTAIN, screen, scrolls=3, timeout=40)
+    print("Dotted half-note review opened and returned to the main reading.", flush=True)
     activities = adb("shell", "dumpsys", "activity", "activities")
     foreground = any("resumedactivity" in line.lower() and PACKAGE in line
                      for line in activities.splitlines())
