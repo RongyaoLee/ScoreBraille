@@ -52,13 +52,15 @@ function compare(a,b) {
 
 // Re-scan overlapping halves of the *same* small raster. Use the middle line
 // to assign a staff to one half. The overlap supplies context, not new pixels.
-function halves(input) {
-  if (!input) return read(input);
-  const {width,height,data}=input, out={rows:[],n:0,flags:0};
+function halves(input,high) {
+  if (!input && !high) return read(input);
+  const {width,height,data}=high ? {height:3600} : input;
+  const out={rows:[],n:0,flags:0};
   for (let half=0;half<2;half++) {
     const start=half?Math.floor(0.42*height):0;
     const end=half?height:Math.ceil(0.58*height);
-    const crop=read({width,height:end-start,data:data.slice(start*width*4,end*width*4)});
+    const crop=read(high ? fromPgm(fs.readFileSync(high[half]))
+                         : {width,height:end-start,data:data.slice(start*width*4,end*width*4)});
     const mapY=y=>(start+y*(end-start))/height;
     for (const row of crop.rows) {
       row.y=mapY(row.y);
@@ -97,14 +99,18 @@ function profile({data,width:w,height:h}) {
 }
 
 if (require.main === module) {
-  const [big,small,inspect]=process.argv.slice(2);
+  const [big,small,inspect,...high]=process.argv.slice(2);
   const input=fromPgm(fs.readFileSync(big)), low=fromPgm(fs.readFileSync(small));
   const a=read(input), b=read(low), c=halves(low);
   const pair=compare(a,b), tile=compare(a,c);
   delete tile.large;
   if (inspect==='audit' && input) {
-    pair.darkness=profile(input);
-    pair.centers=[a,b,c].map(r=>r.rows.map(s=>Math.round(s.y*input.height)));
+    const d=halves(null,high);
+    pair.high=summary(d);
+    pair.centers=[a,b,c,d].map(r=>r.rows.map(s=>Math.round(s.y*input.height)));
+    // Optional: print only a pooled one-dimensional trace for rechecking
+    // the reference positions. Do not emit any original page or note data.
+    if (process.env.SCOREBRAILLE_TRACE==='1') pair.darkness=profile(input);
   }
   process.stdout.write(JSON.stringify({...pair,tile}));
 }
