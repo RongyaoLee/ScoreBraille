@@ -106,7 +106,8 @@
 <div class="row export"><button class="plain" id="saveBrf">下载 BRF</button><button class="plain" id="saveXml">导出 MusicXML</button></div>
 </section>
 <section class="panel reader" aria-labelledby="readerTitle">
-<div class="panelhead"><h2 id="readerTitle" tabindex="-1"><i data-icon="audio"></i>乐谱听读</h2><span id="position"></span></div>
+<div class="panelhead"><h2 id="readerTitle" tabindex="-1" aria-describedby="layoutWarning"><i data-icon="audio"></i>乐谱听读</h2><span id="position"></span></div>
+<p id="layoutWarning" hidden></p>
 <div id="linesNav" class="row controls" hidden>
 <button id="prevLine">上一行</button><label>跳至谱行<select id="line"></select></label><button id="nextLine">下一行</button>
 </div>
@@ -150,6 +151,7 @@
 <h3>听读设置</h3><p>可以调整语速，选择“朗读概况”确认谱行、小节和需要核对的位置。打开“定位和练习”可直接跳到某小节，或记下当前音再跳回来。拍照前将纸放平，让镜头正对纸面，四边留白。识别结束后再听图像质量提示。</p>
 <h3>识谱核对</h3><p>开启自动选择后，若读法有分歧，点“下一处待核对”可听原因。也可直接跳到下一处有标记的小节。标为已核对不会修改乐谱。没有标记的音也可能读错。</p>
 <h3>多行乐谱</h3><p>用“三行示例”试读。“从头连读”会按从上到下的顺序报出谱行、小节和音符。暂停后从本段开头继续。可跳至指定行，展开“查看全部音名与时值”逐行核对。多行默认按同一旋律处理。钢琴谱可用双谱表模式单独练习上行或下行。总谱请使用 MusicXML。</p>
+<p>密集总谱会另行检查谱线位置。听到可能漏行时，请先核对声部，再逐音练习。没有提醒也不能保证谱行完整。</p>
 <p>图像处理可自动比较原图与增强图。若有漏行，可选择“增强锐化”后重新识别，或分行拍摄。请核对拍号、谱号和升降记号。</p>
 <h3>练习音高</h3><p>用“试听音高”听当前单音，按书面音高、标准音 A4 为 440 赫兹发声。可在“进阶示例”中练习辨认独立和连梁的八分音符、附点与和弦。和弦内的音会依次列出。</p>
 <h3>校对与导出</h3><p>图片识别适合清晰单旋律。选中音符可改音名、八度和时值。“更多操作”可添加、删除或调整小节。复杂曲谱建议使用 Audiveris 先识别并校对，导出 MusicXML 后导入。盲文为国际音乐盲文草稿，请由熟悉盲谱的人核校后使用。</p>

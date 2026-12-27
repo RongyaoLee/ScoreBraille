@@ -24,6 +24,7 @@ const Locale = (() => {
     '从第几小节':'From bar','读到第几小节':'To bar','选取片段':'Apply range','全部小节':'All bars',
     '多行乐谱':'Reading several lines',
     '用“三行示例”试读。“从头连读”会按从上到下的顺序报出谱行、小节和音符。暂停后从本段开头继续。可跳至指定行，展开“查看全部音名与时值”逐行核对。多行默认按同一旋律处理。钢琴谱可用双谱表模式单独练习上行或下行。总谱请使用 MusicXML。':'Try the three-line demo. Read all announces each line, bar and note in order from top to bottom. Resume restarts the current segment. Jump to a line or expand All notes and durations. Scans default to one melody. With paired piano staves, practice the upper or lower staff separately. Use MusicXML for ensembles.',
+    '密集总谱会另行检查谱线位置。听到可能漏行时，请先核对声部，再逐音练习。没有提醒也不能保证谱行完整。':'The app checks staff positions on dense pages. If a warning suggests missing staves, verify the part before practicing. A page can still have missing staves without a warning.',
     '图像处理可自动比较原图与增强图。若有漏行，可选择“增强锐化”后重新识别，或分行拍摄。请核对拍号、谱号和升降记号。':'Auto compares the original and enhanced scans. If a line is missing, choose Enhance and Rescan or photograph each line separately. Check the meter, clef and accidentals.',
     '谱点 · 五线谱转音乐盲文':'ScoreBraille · Sheet music to music braille',
     '无障碍设置':'Accessibility settings','盲人模式':'Blind mode','大字':'Large text','高对比度':'High contrast','帮助':'Help',

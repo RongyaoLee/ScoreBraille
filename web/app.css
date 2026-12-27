@@ -87,6 +87,7 @@ textarea{resize:vertical;border-radius:10px;display:block;background:var(--paper
 .save button.primary{flex:1.35}
 .export{margin-top:8px;justify-content:center}
 .reader{grid-column:1/-1}
+#layoutWarning{padding:.75rem 1rem;border-inline-start:4px solid var(--accent);background:var(--light);color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 #now{font-size:1.08rem;margin:.65rem 0 1rem;color:var(--ink);font-weight:600}
 .controls{gap:10px;margin-bottom:16px}
 details{border-top:1px solid var(--line);padding-top:.4rem}

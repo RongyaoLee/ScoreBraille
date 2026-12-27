@@ -50,7 +50,7 @@
   }
   action('resume',()=>{
     lockOutput(false);$('problem').hidden=true;
-    $('readerTitle').focus(); announce(tr('已恢复 ','Resumed ')+displayName()+endMark()+$('now').textContent);
+    $('readerTitle').focus(); announce(withLayoutWarning(tr('已恢复 ','Resumed ')+displayName()+endMark()+$('now').textContent));
   });
   function announce(text) {
     $('live').textContent='';
@@ -148,10 +148,18 @@
     if (!document.hidden) return;
     if (reader.getState()==='playing') reader.pause(); else stopVoice();
   });
+  function layoutWarning() {
+    if (!state.canvas || !state.scan?.layoutRisk) return '';
+    return tr('谱行可能漏读，按行选取的声部可能错位。请核对分谱，或导入校对过的 MusicXML。','Some staves may be missing. A selected line may belong to another instrument. Check the part or import verified MusicXML.');
+  }
+  function withLayoutWarning(text) {
+    const warning=layoutWarning();
+    return warning ? warning+' '+text : text;
+  }
   function overview() {
     const count=state.canvas?$('scanInfo').textContent:$('rangeInfo').textContent;
-    return [count, $('summary').textContent.split(' · ').slice(-2).join(', '),
-      $('now').textContent, state.priority].filter(Boolean).join(endMark());
+    return withLayoutWarning([count, $('summary').textContent.split(' · ').slice(-2).join(', '),
+      $('now').textContent, state.priority].filter(Boolean).join(endMark()));
   }
   action('orientation',()=>speak(overview()));
   function updateMark(index) {
@@ -557,6 +565,11 @@
     $('gotoBar').max=state.notes[state.notes.length-1].measure;
     $('problem').hidden=true;
     const img=!!state.canvas;
+    const banner=$('layoutWarning');
+    if (banner) {
+      banner.textContent=layoutWarning();
+      banner.hidden=!banner.textContent;
+    }
     $('filename').textContent=displayName(); $('picture').hidden=!img; $('xml').hidden=img;
     $('edit').hidden=!img; $('morebox').hidden=!img || $('more').getAttribute('aria-expanded')!=='true';
     $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
@@ -581,12 +594,22 @@
     state.priority=priority;
     if (reset && $('autoVoice').checked) speak(overview());
     else if (!reset) feedback($('now').textContent);
-    else announce(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ')+priority);
+    else announce(withLayoutWarning(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ')+priority));
   }
   function recognize(canvas,filename,demo=0) {
     const opts=scanOptions();
     const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
-    const {result:full,image:processed,...scan}=ScoreMultiScan.recognize(image,opts,$('enhancement').value);
+    let reading;
+    try { reading=ScoreMultiScan.recognize(image,opts,$('enhancement').value); }
+    catch (e) {
+      if (/^(没有找到五条等距谱线|找到谱线，但未识别|No staff with five evenly|Staff lines were found)/.test(e.message) &&
+          ScoreMultiScan.layoutRisk?.(image,[],image.height))
+        throw Error(EngineI18n.text('检测到密集谱线，但未能可靠读出音符。请近拍单独的声部，或导入校对过的 MusicXML。'));
+      throw e;
+    }
+    const {result:full,image:processed,...scan}=reading;
+    // Audit the unfiltered page. Selecting a hand or an instrument is not a missed row.
+    scan.layoutRisk=!!ScoreMultiScan.layoutRisk?.(image,full.staves,processed.height);
     const detected=opts.layout==='all'?full:ScoreHands.select(full,opts.layout,opts);
     const pageRows=full.staves.length, pairHint=ScoreHands.suggest(full);
     const original=canvas;
