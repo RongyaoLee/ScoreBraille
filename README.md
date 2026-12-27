@@ -8,15 +8,17 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 [下载试用版](https://github.com/RongyaoLee/ScoreBraille/releases) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
 
+[八分音符评测](docs/eighth.md) · [历史印刷谱测试](docs/benchmarks.md) · [多行识别测试](docs/multiline.md)
+
 ## 先试两小节
 
 打开应用会先绘制一段原创练习，再识别这张图。正确结果是 2 小节、7 个音符。打开“盲人模式”，选择“跳至听读”，按“下一小节”会定位到 B4 四分音符。展开“逐方读点”可核对每一方的行列和凸点。无需先上传自己的乐谱。
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | 下载 [ScoreBraille-debug.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.0/ScoreBraille-debug.apk)。建议更新系统 WebView 并安装离线中文语音。临时签名，仅供试用。 |
-| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.0/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
-| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.0/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
+| Android | 下载 [ScoreBraille-debug.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.1/ScoreBraille-debug.apk)。建议更新系统 WebView 并安装离线中文语音。临时签名，仅供试用。 |
+| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.1/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
+| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.1/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
 
 ## 多行练习与无障碍
@@ -27,8 +29,8 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 ## 适用范围
 
-- **图片识谱**。内置轻量 OMR 对灰度图进行局部二值化、倾斜校正、五线定位和符头匹配。适合清晰、谱线近乎水平的单声部印刷谱。选高音或低音谱号和拍号，点击重新识别。自动识别全音符、二分和四分音符，默认无升降号。打开进阶识谱后还会尝试识别带单、双横梁的八分和十六分音符、附点、复附点和同一时值的和弦。拍号、调号、独立符尾、休止符、装饰音及多声部识别不可靠，请逐音校对或改用已核对的 MusicXML。
-- **校对**。从图片识别后可以修改音高、升降、时值和小节，手动补音、休止或删除误识别结果。支持撤销，校对后可导出 MusicXML。可用进阶示例练习符梁、附点及和弦，用试听音高校对单音。原图始终保持原样。
+- **图片识谱**。内置轻量 OMR 对灰度图进行局部二值化、倾斜校正、五线定位和符头匹配。适合清晰、谱线近乎水平的单声部印刷谱。选高音或低音谱号和拍号，点击重新识别。自动识别全音符、二分和四分音符，默认无升降号。导入图片默认开启进阶识谱，会尝试识别独立符尾和连梁的八分音符、双梁十六分音符、附点、复附点和同一时值的和弦。拍号、调号、独立符尾、休止符、装饰音及多声部识别不可靠，请逐音校对或改用已核对的 MusicXML。
+- **校对**。从图片识别后可以修改音高、升降、时值和小节，手动补音、休止或删除误识别结果。支持撤销，校对后可导出 MusicXML。进阶示例中有 2 个单独的八分音符和 2 个连梁的八分音符，另有附点和和弦，用试听音高校对单音。原图始终保持原样。
 - **MusicXML**。直接读取 UTF-8 score-partwise XML 和 MXL，可选择声部与谱表。浏览器解压 MXL 需要支持 deflate-raw 的 DecompressionStream。Android 旧版 WebView 推荐导入未压缩文件。
 - **音乐盲文**。根据音高、八度、时值、拍号、调号、休止等信息转写。支持部分和弦、整小节复调和连线。输出 Unicode 与北美六点 BRF，行宽可选。尚未覆盖复杂跨谱表对位、歌词和所有演奏法，输出不能直接作为出版或考试定稿。
 - **无障碍**。盲人模式把听读放到最前，支持跳转链接、键盘、状态播报、逐音和逐小节定位、逐方读点、导出中文音名。大字、高对比度、中英文离线朗读均可选。尚需真实读屏用户和盲文校对员试用。

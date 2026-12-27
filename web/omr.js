@@ -1,6 +1,6 @@
 /*
  * Offline OMR for one rhythmic voice per staff. Opt into advanced mode
- * for beamed eighths/sixteenths, augmentation dots and aligned chords.
+ * for flags, beamed eighths/sixteenths, dots and aligned chords.
  * No network, DOM, model weights or native dependencies are required.
  */
 (function (root, factory) {
@@ -300,7 +300,7 @@
   }
 
   // Test for a narrow stem adjoining either the upper right or lower left.
-  function stemColumns(ink, w, h, y, g, x1, x2, sign, maxMiss) {
+  function stemColumns(ink, w, h, y, g, x1, x2, sign, maxMiss, fine) {
     const stems = new Uint8Array(w);
     const near = round(y + sign * 0.33 * g), far = round(y + sign * 1.90 * g);
     // Only very soft images get a second, partial-stem hypothesis. It
@@ -312,11 +312,24 @@
       for (let py = near; py !== far; py += sign) {
         const i = py * w + x;
         if (ink[i]) continue;
-        if (maxMiss > 0.25 * g && adjacent < g * 0.2 && (ink[i - 1] || ink[i + 1])) adjacent++;
+        if ((fine || maxMiss > 0.25 * g) && adjacent < g * 0.2 && (ink[i - 1] || ink[i + 1])) adjacent++;
         else if (++missing > (partial ? 0.62 * g : maxMiss)) break;
       }
       if (missing <= maxMiss) stems[x] = 1;
       else if (partial && missing + adjacent <= 0.62 * g) stems[x] = 2;
+      // Thin printed stems can be interrupted by white streaks. Only
+      // accept a weak column if the continuation contains vertical ink
+      // beyond the break, even after discounting horizontal staff lines.
+      else if (fine) {
+        let hits=0, tail=0;
+        for(let d=round(.33*g);d<=round(3.05*g);d++) {
+          const i=(round(y)+sign*d)*w+x;
+          if(!ink[i] || (ink[i-round(g*.33)] && ink[i+round(g*.33)])) continue;
+          hits++;
+          if(d>1.65*g) tail++;
+        }
+        if(hits>=.56*g && tail>=.19*g) stems[x]=3;
+      }
     }
     return stems;
   }
@@ -344,6 +357,19 @@
       }
     }
     if (!bands.length || bands[0].start > 0.28 * g || bands[0].end > 0.9 * g) return 0;
+    // A long beam ending before an unrelated stem can still cover most
+    // of the projection. Check that its core reaches both ends.
+    const mid = (bands[0].start + bands[0].end - 1) / 2;
+    for (const side of [0, 1]) {
+      let hits = 0;
+      for (const margin of [0.06, 0.10, 0.14]) {
+        const t = side ? 1 - margin : margin;
+        const x = round(a.x + (b.x - a.x) * t);
+        const y = round(a.y + (b.y - a.y) * t - mid * a.dir);
+        if (ink[y * w + x]) hits++;
+      }
+      if (!hits) return 0;
+    }
     const second = bands[1];
     return second && second.start >= 0.52 * g && second.start <= 1.15 * g ? 2 : 1;
   }
@@ -354,7 +380,7 @@
   function bridgeBeam(ink, w, h, staff, a, b) {
     const g=staff.g, left=a.heads[0], right=b.heads[0], dir=left.dir;
     if (!dir || left.type!=='quarter' || right.type!=='quarter' || dir!==right.dir ||
-        (!a.tip && !b.tip) || g<7 || a.heads.length>1 || b.heads.length>1) return 0;
+        ((!a.tip && !b.tip) && g>12) || g<7 || a.heads.length>1 || b.heads.length>1) return 0;
     const x1=left.stemX, x2=right.stemX, span=x2-x1;
     if (span<1.65*g || span>8*g) return 0;
     const lineWidth=staff.rows.reduce((v,r)=>v+r.end-r.start+1,0)/5;
@@ -379,8 +405,33 @@
       const delta=(v-u)/.64;
       if(Math.abs(delta)>.39*span) continue;
       const y1=u-.18*delta, y2=v+.18*delta;
-      if((!a.tip || Math.abs(a.tip.y-y1)>g*.58) && (!b.tip || Math.abs(b.tip.y-y2)>g*.58)) continue;
+      const error=Math.min(a.tip?Math.abs(a.tip.y-y1):Infinity, b.tip?Math.abs(b.tip.y-y2):Infinity);
+      if(error>g && g>12) continue;
       if((y1-left.y)*dir<1.9*g || (y2-right.y)*dir<1.9*g) continue;
+      // A break in a middle stem makes the measured tip drift towards a
+      // staff line. An uninterrupted beam beyond that stem provides a
+      // second constraint. Check both directions before the next pair is
+      // classified, without assuming it belongs to the same group.
+      function continues(side) {
+        const radius=Math.floor(minWidth/2)*w;
+        let hits=0;
+        for(const distance of [0.45,0.72,1.0]) {
+          const t=side ? 1+distance*g/span : -distance*g/span;
+          const x=round(x1+span*t), y=round(y1+delta*t);
+          if(x<0 || x>=w || y<0 || y>=h) continue;
+          const p=y*w+x;
+          if(ink[p] && ink[p-radius] && ink[p+radius]) hits++;
+        }
+        return hits>=2;
+      }
+      if(error>g*.58 && !continues(0) && !continues(1)) continue;
+      // With two badly truncated stems, require a thick beam that runs
+      // all the way to both stubs, in addition to the continuation.
+      if (error>g) {
+        const supported=(x,y)=>[-1,0,1].every(d=>ink[(round(y)+d)*w+x]);
+        if (span>5*g || !supported(x1+2,y1+2*delta/span) ||
+            !supported(x2-2,y2-2*delta/span)) continue;
+      }
       let hits=0;
       for(let i=0;i<17;i++) {
         const t=.08+.84*i/16, x=round(x1+span*t), y=round(y1+delta*t);
@@ -403,7 +454,7 @@
         if (y < 0 || y >= h) break;
         const i = y * w + x;
         if (ink[i] || ink[i - 1] || ink[i + 1]) { end = d; blanks = 0; }
-        else if (++blanks > g * 0.18) break;
+        else if (++blanks > g * (g<=12 && end<2.15*g ? 0.52 : 0.18)) break;
       }
       if (end > longest) {
         longest = end;
@@ -440,10 +491,21 @@
         } else if (left >= 0) {
           const dx = x - left, dy = maxY - minY + 1;
           const cx = (x - 1 + left) / 2;
+          const soft = s.rows.some(r => r.end-r.start+1 > .22*g);
+          const maxDot = soft ? .66*g : .53*g;
+          // Reject the end of a slur, stem or flag sliced by the dot window.
+          let connected=0;
+          if (maxY===bottom || minY===top) {
+            for (let xx=left;xx<x;xx++) {
+              if (minY===top && ink[(top-1)*w+xx] && ink[top*w+xx]) connected++;
+              if (maxY===bottom && ink[(bottom+1)*w+xx] && ink[bottom*w+xx]) connected++;
+            }
+          }
           if (left > first && dx >= g * 0.13 && dy >= g * 0.13 &&
-              dx <= g * 0.53 && dy <= g * 0.53 && dx > dy * 0.55 && dy > dx * 0.55 &&
+              connected < Math.max(2, .25*dx) &&
+              dx <= maxDot && dy <= maxDot && dx > dy * 0.55 && dy > dx * 0.55 &&
               area >= dx * dy * 0.44 && Math.abs((minY + maxY) / 2 - cy) < g * 0.18 &&
-              (dots ? cx - previous > 0.35 * g && cx - previous < 0.92 * g : cx - n.x < 1.66 * g)) {
+              (dots ? cx - previous > 0.35 * g && cx - previous < 0.92 * g : cx - n.x < (soft ? 2.14 : 1.66)*g)) {
             dots++;
             previous = cx;
           }
@@ -454,6 +516,73 @@
       best = Math.max(best, dots);
     }
     return best;
+  }
+
+  // Flags sit to the right of the stem in either orientation. Follow the
+  // shoulder into an arc that bends back toward the notehead. A short
+  // horizontal stub or a dot has no separated descending/ascending tail.
+  function flagsOnStem(ink, w, h, staff, head, tip) {
+    const g=staff.g, dir=head.dir, x=head.stemX;
+    if (!dir || head.type!=='quarter' || g<5 || x+1.65*g>=w) return 0;
+    const height=tip ? Math.abs(head.y-tip.y)/g : 0;
+    const lengths=height>=2.35 && height<5.5 ? [height] : [3,3.5,4,4.5];
+    for(const length of lengths) {
+      const end=round(head.y+dir*g*length);
+      if(end<0 || end>=h) continue;
+      let shoulder=0, middle=0, distal=0, visible=0;
+      let inner=0, outer=0, earliest=Infinity;
+      const a=Math.max(1,round(g*.22)), c=round(g*1.64);
+      const maxY=Math.floor(g*Math.min(2.42,length-0.79));
+      for(let k=0;k<=maxY;k++) {
+        const y=end-dir*k, base=y*w+x;
+        let left=0, right=0, hits=0;
+        for(let dx=a;dx<=c;dx++) if(ink[base+dx]){
+          if(!left) left=dx;
+          right=dx; hits++;
+        }
+        if(hits>1.19*g) continue;
+        // Suppress the staff itself and long ledgers, including broken
+        // horizontal lines that do not fill this entire sampling window.
+        if (hits>g*.78 && ink[base-round(.43*g)] && ink[base-round(.8*g)]) continue;
+        const t=k/g;
+        if (t<=1.12 && left && left<=.49*g && right>=.39*g) {
+          if (t<.9) { shoulder++; inner+=right/g; }
+          earliest=Math.min(t,earliest);
+        }
+        if (t>=.35 && t<=1.6 && right>=.55*g && left<=1.15*g) middle++;
+        if (t>=.82 && left>=.43*g && right>=.63*g && hits<=.76*g) {
+          distal++;
+          outer+=right/g;
+        }
+        if (right>=.38*g) visible++;
+      }
+      if(shoulder<Math.max(2,g*.14) || earliest>.79 || middle<.29*g ||
+        distal<Math.max(2,g*.23) || visible<.87*g || outer/distal < Math.max(.71,inner/shoulder-.05)) continue;
+      // Two flags need two distinct shoulders on several adjacent columns.
+      // Staff-line crossings alone do not qualify as a second shoulder.
+      let doubled=0;
+      for(const u of [.31,.41,.51,.61]) {
+        const col=x+round(u*g);
+        let first=-1, last=-1;
+        for(let k=0;k<=Math.min(maxY,round(1.84*g));k++) {
+          const row=(end-dir*k)*w;
+          if (!ink[row+col] || (ink[row+x-round(.48*g)] && ink[row+x+round(1.65*g)])) continue;
+          if(first<0) first=k;
+          if(last>=0 && k-last>.15*g && last-first>=.13*g && k-first>=.56*g &&
+              k-first<1.24*g && k>.67*g && k<1.55*g) {
+            let support=0;
+            for(let t=0;t<=round(g*.22);t++) {
+              const y=(end-dir*(k+t))*w;
+              if (ink[y+col] && !(ink[y+x-round(.48*g)] && ink[y+x+round(1.65*g)])) support++;
+            }
+            if(support>=.16*g) {doubled++;break;}
+          }
+          last=k;
+        }
+      }
+      return doubled>=3 ? 2 : 1;
+    }
+    return 0;
   }
 
   function advancedNotes(ink, w, h, s, candidates, bars) {
@@ -490,10 +619,13 @@
     for (const [i, e] of accepted.entries()) {
       const right = accepted[i + 1] ? accepted[i + 1].left : 0;
       const depth = Math.max(e.left, right);
+      const flagDepth = depth ? 0 : flagsOnStem(ink, w, h, s,
+        e.heads[0].dir < 0 ? e.heads[e.heads.length - 1] : e.heads[0], e.tip);
+      if (e.heads[0].faint && !depth && !flagDepth) continue;
       const beams = Array.from({ length: depth }, (_, k) =>
         e.left > k ? (right > k ? 'continue' : 'end') : 'begin');
       for (const [j, n] of e.heads.entries()) {
-        if (depth) n.type = depth === 1 ? 'eighth' : '16th';
+        if (depth || flagDepth) n.type = (depth || flagDepth) === 1 ? 'eighth' : '16th';
         n.chord = j > 0;
         n.dots = e.dots;
         n.beams = j ? [] : beams;
@@ -532,8 +664,9 @@
     for (let pitch = -6; pitch <= 14; pitch++) {
       const y = rows[4].y - pitch * g / 2;
       if (y < 0.85 * g || y >= h - 0.85 * g) continue;
-      const up = stemColumns(ink, w, h, y, g, x1, x2, -1, maxMiss);
-      const down = stemColumns(ink, w, h, y, g, x1, x2, 1, maxMiss);
+      const fine = advanced && g<=12 && thickness<.23*g;
+      const up = stemColumns(ink, w, h, y, g, x1, x2, -1, maxMiss, fine);
+      const down = stemColumns(ink, w, h, y, g, x1, x2, 1, maxMiss, fine);
       const normal = masks(s, y, w, false);
       const wide = masks(s, y, w, true);
       for (let x = first; x <= last; x += Math.max(1, Math.floor(g / 12))) {
@@ -558,7 +691,8 @@
         if (outside > (advanced ? 0.49 : stem ? 0.30 : 0.12)) continue;
         const solid = stem && (center >= 0.54 || !mask.center.length);
         if (solid && rim < 0.63) continue;
-        if (stem === 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
+        if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
+        if (!stem && advanced && bars.some(bar => Math.abs(x-bar)<.65*g)) continue;
         if (!solid && (pitch <= -2 || pitch >= 10) && rim < 0.67) continue;
         const score = 0.5 * rim + 0.2 * (solid ? center : 1 - center) + 0.3 * (1 - outside);
         if (score < (solid ? 0.74 : 0.67)) continue;
@@ -568,9 +702,14 @@
         const clutter = !slur && (outside > (stem ? 0.20 : 0.12) || verticalClutter(ink, w, x, y, s));
         if (clutter && !advanced) continue;
         const type = solid ? 'quarter' : stem ? 'half' : 'whole';
+        // The open common-time C immediately after a clef has an oval
+        // top, but lacks the long vertical stem of a half note.
+        if (advanced && type==='half' && first>=right && x<x1+7*g &&
+            Math.abs(y-rows[2].y)<g && score<.83 &&
+            !stemTip(ink,w,h,g,{stemX,dir,y})) continue;
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
         found.push({ x, y, step: names[index % 7], octave: Math.floor(index / 7),
-          type, duration: lengths[type], score, dir, stemX, clutter });
+          type, duration: lengths[type], score, dir, stemX, clutter, faint: stem===3 });
       }
     }
     // One melody only. Non-maximum suppression also merges nearby scans of
@@ -677,7 +816,7 @@
     const rows = findStaves(ink, w, h);
     if (!rows.length) throw translatedError('没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。');
     const warnings = advanced ? [
-      '高级识别会尝试读取横梁、附点和同一时值的和弦，请逐个核对。',
+      '进阶识谱尝试读取独立符尾、符梁、附点与同一时值的和弦。请核对音高和时值。',
       '独立符尾、休止符、升降记号、连音、多声部和跨谱表记号可能漏读或误读。复杂谱请导入 MusicXML。'
     ] : [
       '图片识别仅适合单声部的全、二分和四分音符。谱号与拍号采用手动设置，按无升降号处理。请逐音核对。',

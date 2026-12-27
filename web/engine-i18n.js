@@ -84,7 +84,7 @@
     ['请检查音高和音符时值。','Check the pitches and note values.'],
     ['没有找到五条等距谱线。请裁去大块空白、摆正图片，并保证线间距至少 6 像素。','No staff with five evenly spaced lines was found. Crop the margins, straighten the image and leave at least 6 pixels between staff lines.'],
     ['图片识别仅适合单声部的全、二分和四分音符。谱号与拍号采用手动设置，按无升降号处理。请逐音核对。','Image recognition supports single melodies with whole, half and quarter notes. Set the clef and meter manually. The scan assumes no sharps or flats. Check every note.'],
-    ['高级识别会尝试读取横梁、附点和同一时值的和弦，请逐个核对。','Advanced recognition attempts to read beams, augmentation dots and chords with equal note values. Check each result.'],
+    ['进阶识谱尝试读取独立符尾、符梁、附点与同一时值的和弦。请核对音高和时值。','Advanced scan looks for flags, beams, dots and chords of equal length. Check the pitches and durations.'],
     ['独立符尾、休止符、升降记号、连音、多声部和跨谱表记号可能漏读或误读。复杂谱请导入 MusicXML。','The scan can miss or misread flags, rests, accidentals, ties, slurs, multiple voices and cross-staff symbols. Use MusicXML for complex scores.'],
     ['休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。','The scan can miss or misread rests, accidentals, dots, ties, slurs, flags, chords and multiple voices. Use MusicXML for complex scores.'],
     ['找到谱线，但未识别出清晰的音符。请尝试放大裁剪或导入 MusicXML。','Staff lines were found but no clear notes were detected. Crop more closely or import MusicXML.'],

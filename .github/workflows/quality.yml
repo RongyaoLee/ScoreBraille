@@ -12,6 +12,7 @@ on:
       - scripts/train-selector.cjs
       - scripts/quality.cjs
       - scripts/eval-multiline.cjs
+      - scripts/eval-eighth.cjs
       - .github/workflows/quality.yml
   pull_request:
     paths:
@@ -23,6 +24,7 @@ on:
       - scripts/train-selector.cjs
       - scripts/quality.cjs
       - scripts/eval-multiline.cjs
+      - scripts/eval-eighth.cjs
       - .github/workflows/quality.yml
 
 permissions:
@@ -43,3 +45,5 @@ jobs:
         run: node scripts/eval-multiline.cjs --multiscan --check
       - name: Evaluate original and automatic modes on 650 independent sheets
         run: node scripts/quality.cjs
+      - name: Check single flags, beams and negative controls on 360 pages
+        run: node scripts/eval-eighth.cjs --check

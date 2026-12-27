@@ -255,6 +255,13 @@
         if (value >= 0) dots = d;
       }
     }
+    // MusicXML duration may reflect unequal playback (e.g. swung eighths).
+    // Only fall back to an unambiguous single beam after value inference.
+    if (value < 0 && !type && !rest) {
+      const beams = children(node, 'beam');
+      if (beams.length === 1 && Number(beams[0].attrs.number ?? 1) === 1 &&
+          /^(begin|continue|end)$/.test(get(node, 'beam'))) value = VALUES.indexOf('eighth');
+    }
     if (value < 0) { warn('音符时值缺失或超出全音符至 128 分音符范围，已跳过。'); return null; }
     const n = beats(value, dots);
     if (duration && Math.abs(n - duration) > 1e-4) warn('音符类型与时长不一致，优先采用谱面类型。');

@@ -28,6 +28,8 @@
   Locale.collect();
   Locale.set(Locale.initial());
   const tr=(zh,en)=>Locale.en()?en:zh;
+  // Examples choose their own mode without changing future imports.
+  let advancedImports=true;
   const endMark=()=>tr('。','. ');
   const barTitle=k=>tr('第 '+k+' 小节','Bar '+k);
   const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k);
@@ -252,8 +254,12 @@
     const clipped=state.staves.some(s=>s.x1<s.gap*.5 || state.canvas.width-s.x2<s.gap*.5 ||
       s.lines[0]<s.gap || state.canvas.height-s.lines[4]<s.gap);
     const edges=clipped?tr('谱线靠近边缘，可能裁掉了音符。请将手机稍移远再拍。','Staff near an edge. Notes may be cut off. Try moving the phone farther away.'):'';
-    $('scanInfo').textContent=[method,summary,quality,edges].filter(Boolean).join(' · ');
-    return summary+' · ';
+    const eighths=state.notes.filter(n=>n.type==='eighth' && !n.rest && !n.dots).length;
+    const rhythm=state.options.advanced ? tr(eighths+' 个八分音符（不含附点）',
+      eighths+(eighths===1?' eighth note':' eighth notes')+' (excluding dotted notes)') : '';
+    const info=[summary,rhythm].filter(Boolean).join(' · ');
+    $('scanInfo').textContent=[method,info,quality,edges].filter(Boolean).join(' · ');
+    return info+' · ';
   }
   function jumpLine(direction) {
     for(let i=now().staff+direction;state.rows[i];i+=direction) {
@@ -512,6 +518,7 @@
   action('advancedDemo',()=>demo(true));
   action('linesDemo',()=>demo(false,true));
   action('scan',()=>{ stop(); try {recognize(state.original,state.filename,state.demo);} catch(e) {error(e);} });
+  $('advanced').addEventListener('change',()=>{ advancedImports=$('advanced').checked; });
   for (const id of ['clef','meter','advanced','enhancement']) $(id).onchange=()=>announce(tr('点击重新识别应用设置，将重置手动修改。','Rescan to apply. Manual edits will be reset.'));
   function xmlView(xml,filename,parts,opts) {
     const result=BrailleMusic.convert(xml,opts);
@@ -582,7 +589,10 @@
         firstReadable(xml,file.name,parts);
       } else if (/^image\/(png|jpeg|webp)$/i.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name)) {
         const canvas=await Score.image(file);
-        if (request===state.request) recognize(canvas,file.name);
+        if (request===state.request) {
+          $('advanced').checked=advancedImports;
+          recognize(canvas,file.name);
+        }
       } else throw Error(tr('请导入 JPG、PNG、WebP、MusicXML 或 MXL。PDF 可先用 Audiveris 转换为 MusicXML。','Open a JPG, PNG, WebP, MusicXML or MXL file. For PDF, use Audiveris first.'));
     } catch(e) {
       if (request===state.request) {

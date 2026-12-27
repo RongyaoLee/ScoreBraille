@@ -18,10 +18,11 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/*.test.cjs
-      - name: Check single-line and three-line recognition before packaging
+      - name: Check single-line, three-line and eighth-note recognition before packaging
         run: |
           node scripts/quality.cjs
           node scripts/eval-multiline.cjs --multiscan --check
+          node scripts/eval-eighth.cjs --check
       - run: python3 scripts/pack.py
       - uses: actions/upload-artifact@v4
         with:

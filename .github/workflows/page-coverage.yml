@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends poppler-utils
-      - name: Compare both local recognizers on historical scans
+      - name: Check baseline and advanced scans on 96 historical pages
         run: python3 .github/checks/bulk.py
       - name: Retain summary metrics only
         if: always()

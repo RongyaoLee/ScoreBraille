@@ -27,7 +27,8 @@
     const factor = actual>0 && normal>0 ? normal/actual : 1;
     const duration = +text(node,'duration') / divisions;
     let dots = Math.min(4,parts(node,'dot').length);
-    let type = text(node,'type');
+    const written = text(node,'type');
+    let type = written;
     const full = rest && (rest.getAttribute('measure')==='yes' ||
       (rest.getAttribute('measure')!=='no' && !type && meter>0 && Math.abs(duration-meter)<1e-6));
     if (full) return {fullRest:true, type:'whole', dots:0};
@@ -39,6 +40,12 @@
         type = types.find((_,j) => Math.abs(4 / 2**j * (2 - 2**-d) * factor - duration) < 1e-6);
         if (type) dots=d;
       }
+    }
+    // Keep the single-beam fallback in sync with BrailleMusic.readValue.
+    if (!type && !written && !rest) {
+      const beams = parts(node,'beam');
+      if (beams.length===1 && Number(beams[0].getAttribute('number') ?? 1)===1 &&
+          /^(begin|continue|end)$/.test(text(node,'beam'))) type='eighth';
     }
     return {type,dots,tuplet:Number.isInteger(actual) && actual>=2 && actual<=99 ? actual : 0};
   }
@@ -136,15 +143,20 @@
     c.font='bold 55px Georgia,serif'; c.fillText('4',113,155); c.fillText('4',113,195);
     if (advanced) {
       // Two measures in 4/4: two beamed eighths and two dotted quarters,
-      // then a quarter-note dyad, a quarter note and a half note.
-      function head(x,y,open=false) {
+      // then a quarter-note dyad, a quarter, two flagged eighths and a quarter.
+      function head(x,y) {
         c.fillStyle='#19182d';
         c.beginPath(); c.ellipse(x,y,12,8.9,-.30,0,Math.PI*2); c.fill();
-        if (open) {
-          c.fillStyle='white';
-          c.beginPath(); c.ellipse(x,y,8.2,4.6,-.30,0,Math.PI*2); c.fill();
-          c.fillStyle='#19182d';
-        }
+      }
+      function flagged(x,y,d) {
+        // Both flags curve to the right, even on a downward stem.
+        const sx=x+11*d, tip=y-70*d;
+        line(sx,y,sx,tip,2.8);
+        head(x,y);
+        c.beginPath(); c.moveTo(sx-1,tip);
+        c.bezierCurveTo(sx+7,tip+4*d,sx+34,tip+14*d,sx+16,tip+42*d);
+        c.bezierCurveTo(sx+24,tip+18*d,sx+8,tip+18*d,sx-1,tip+11*d);
+        c.fill();
       }
       for (const [x,y] of [[210,196],[290,176]]) {
         line(x+11,y,x+11,110,2.8);
@@ -158,8 +170,10 @@
       }
       line(711,196,711,112,2.8);
       head(700,196); head(700,176);
-      line(831,166,831,102,2.8); head(820,166);
-      line(961,176,961,112,2.8); head(950,176,true);
+      line(791,166,791,102,2.8); head(780,166);
+      flagged(855,166,1);
+      flagged(920,146,-1);
+      line(1001,176,1001,112,2.8); head(990,176);
       return canvas;
     }
     const heights = [[196,166,176,136,156,106,186],[146,156,176,186,156,136,146],[176,136,126,166,176,156,196]][row];

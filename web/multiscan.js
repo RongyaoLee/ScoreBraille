@@ -11,9 +11,9 @@
   // Look for narrow horizontal dark ridges with lighter pixels on BOTH
   // sides. A broad shadow or a straight page boundary gets few votes.
   // Sampling columns limits the search cost even on a full phone photo.
-  function bands(image) {
+  function bands(image, local = false) {
     const { width: w, height: h, data } = image;
-    if (h < 98 || h < 0.30 * w || h * w > 6000000) return [];
+    if (h < 64 || (!local && (h < 98 || h < 0.30 * w)) || h * w > 6000000) return [];
     const stride = Math.max(1, Math.ceil(w / 78));
     const radius = Math.min(9, Math.max(2, round(w / 225)));
     const cols = [];
@@ -80,6 +80,26 @@
       if (!result.some(b => Math.abs(s.mid - b.mid) < 2.8 * (s.gap + b.gap))) result.push(s);
     }
     return result.sort((a, b) => a.mid - b.mid);
+  }
+
+  // A warped print can have a different slope on each system. Resample
+  // only unusually wide gaps between known staves, fitting a local slope.
+  // A crop is a view of the original buffer, not another full page.
+  function recoverGaps(image, known) {
+    const combined = known.slice(), width = image.width;
+    for (let i=1; i<known.length && combined.length<24; i++) {
+      const a=known[i-1], b=known[i], g=(a.gap+b.gap)/2;
+      if (b.mid-a.mid<16*g || Math.abs(a.gap-b.gap)>.22*g) continue;
+      const top=round(a.mid+4*g), bottom=round(b.mid-4*g);
+      const data=image.data.subarray(top*width*4,bottom*width*4);
+      for (const candidate of bands({width,height:bottom-top,data},true)) {
+        if (combined.length>=24 || Math.abs(candidate.gap-g)>.20*g ||
+            candidate.weight<1.65*width/Math.ceil(width/78)) continue;
+        const mid=top+candidate.mid;
+        if (mid-a.mid>6*g && b.mid-mid>6*g) combined.push({...candidate,mid});
+      }
+    }
+    return combined.sort((a,b)=>a.mid-b.mid);
   }
 
   // Column-wise paper estimation keeps a horizontal light gradient from
@@ -235,8 +255,9 @@
         !Number.isInteger(image.width) || !Number.isInteger(image.height) || image.width < 48 ||
         image.height > 10000 || image.data.length !== 4 * image.width * image.height)
       return fallback();
-    const locations = bands(image);
+    let locations = bands(image);
     if (locations.length < 2 || locations.length > 24) return fallback();
+    if (options && options.advanced && image.data.subarray) locations = recoverGaps(image,locations);
     const rows = full ? full.result.staves.map((_, i) => recover(full, i, image.width)) : [];
     let improvements = 0, disagreement = false;
     for (const [i, location] of locations.entries()) {

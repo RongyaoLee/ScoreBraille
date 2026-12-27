@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.0). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.1). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -22,7 +22,8 @@ Try **Three-line demo**. Each line has seven notes. Choose **Next line** twice t
 ## Working with a score
 
 - Open a clear PNG, JPG or WebP image of a single melody. Choose the clef and meter. **Rescan** applies your settings and discards manual corrections.
-- Try **Advanced demo** to explore beamed notes, dots and a chord. Advanced scan works best with clear staff lines at least 12 pixels apart. It is experimental. Accidentals, flags, independent voices, rests, piano grand staves and ornaments may be missed. A successful conversion can still contain errors.
+- Try **Advanced demo**. Its two bars contain ten pitches. The first two notes share a beam. Notes 8 and 9 have separate flags, one with the stem up and one down. Read overview should report four eighth notes. The count excludes dotted notes.
+- Advanced scan is on by default for image imports. Uncheck it and choose Rescan for basic mode. Your choice lasts for this session. Use clear staff lines at least 12 pixels apart. Accidentals, flags, independent voices, rests and ornaments may be missed. Use proofread MusicXML for piano or ensemble music.
 - In **Edit notes** use the arrow keys on the note buttons or the reader controls. Set pitch, octave and duration. **More options** lets you change dots, simultaneous notes and bar boundaries. Use **Undo** to reverse an edit. Save your MusicXML before closing the app.
 - For orchestral or piano scores, start from proofread MusicXML. Choose one instrument and staff at a time. Use UTF-8 score-partwise XML or MXL, up to 12 MB compressed and decompressed. For PDF, the Windows app can invoke a separate [Audiveris](https://github.com/Audiveris/audiveris) installation with Alt+A. Other platforms can import the MusicXML it exports.
 - The app stores display, language and rate preferences. Scores stay in memory during your session. Your system file picker or cloud storage provider may have its own sync settings. Audio prompts require a local voice.
