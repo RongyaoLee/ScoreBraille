@@ -24,8 +24,14 @@ test "$(dpkg-deb --field "$package" Architecture)" = amd64
 # The official installer includes its own JRE. Xvfb also supports Java font/AWT setup.
 sudo apt-get -o Acquire::Retries=3 update -qq
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  "$work/$package" xvfb xauth fonts-dejavu-core fontconfig tesseract-ocr
-test -x /opt/audiveris/bin/Audiveris
+  xvfb xauth fonts-dejavu-core fontconfig tesseract-ocr libxi6 libxtst6 libxrender1 libasound2t64
+# The .deb desktop integration hooks depend on a running desktop. The CLI is
+# a relocatable jpackage image; extract it under the ephemeral job directory.
+dpkg-deb -x "$package" "$work/image"
+find "$work/image/opt" -path '*/bin/*' -type f | head -20
+bin=$(find "$work/image/opt" -iname audiveris -type f -executable -print -quit)
+test -n "$bin"
+ln -s "$bin" "$work/engine"
 
 # Audiveris needs legacy OCR data, which the distro's LSTM-only model lacks.
 # Use the official tagged Tesseract model and check the legacy engine on a blank image.
@@ -40,7 +46,7 @@ cat > "$work/scorebraille-audiveris" <<'LAUNCH'
 #!/usr/bin/env bash
 set -euo pipefail
 export TESSDATA_PREFIX="$(dirname "$0")/tessdata"
-exec xvfb-run -a /opt/audiveris/bin/Audiveris "$@"
+exec xvfb-run -a "$(readlink -f "$(dirname "$0")/engine")" "$@"
 LAUNCH
 chmod 700 "$work/scorebraille-audiveris"
 export AUDIVERIS="$work/scorebraille-audiveris"
