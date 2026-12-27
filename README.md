@@ -8,7 +8,7 @@ Free, open-source music braille for blind music learners. No account, paid featu
 
 [下载最新正式版](https://github.com/RongyaoLee/ScoreBraille/releases/latest) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
 
-[交响曲、进行曲与练习曲实测](docs/recognition-034.md) · [倾斜、分行与节奏对比](docs/recognition-033.md) · [八分音符评测](docs/eighth.md) · [历史印刷谱测试](docs/benchmarks.md) · [多行识别测试](docs/multiline.md)
+[5 部交响曲 40 页压力测试](docs/symphony-034.md) · [交响曲、进行曲与练习曲实测](docs/recognition-034.md) · [倾斜、分行与节奏对比](docs/recognition-033.md) · [八分音符评测](docs/eighth.md) · [历史印刷谱测试](docs/benchmarks.md) · [多行识别测试](docs/multiline.md)
 
 ## 练习钢琴和总谱中的一条声部
 
