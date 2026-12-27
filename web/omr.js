@@ -618,7 +618,7 @@
     return false;
   }
 
-  function dotCount(ink, w, h, s, n, limit) {
+  function dotCount(ink, w, h, s, n, limit, marks) {
     const g = s.g;
     const line = (round((n.y - s.rows[0].y) * 2 / g) & 1) === 0;
     const spaces = line ? [n.y - 0.5 * g, n.y + 0.5 * g] : [n.y];
@@ -658,6 +658,7 @@
               dx <= maxDot && dy <= maxDot && dx > dy * 0.55 && dy > dx * 0.55 &&
               area >= dx * dy * 0.44 && Math.abs((minY + maxY) / 2 - cy) < g * 0.18 &&
               (dots ? cx - previous > 0.35 * g && cx - previous < 0.92 * g : cx - n.x < (soft ? 2.14 : 1.66)*g)) {
+            if (marks) marks.push({x:cx, y:(minY+maxY)/2});
             dots++;
             previous = cx;
           }
@@ -777,7 +778,75 @@
     return false;
   }
 
-  function advancedNotes(ink, w, h, s, candidates, bars) {
+  // Thin printed half heads can have a lower template score than a solid
+  // head at the same onset. Require ink on all four sides of an empty
+  // center, a stem, and a separate compact augmentation dot. A tie or a
+  // staff crossing a stem without the oval is insufficient.
+  function dottedHead(ink,w,h,s,n,mask) {
+    const {g}=s;
+    const marks=[];
+    if (dotCount(ink,w,h,s,n,s.x2,marks)!==1 || marks.length!==1 ||
+        !stemTip(ink,w,h,g,n)) return false;
+    const total=[0,0,0,0], filled=[0,0,0,0];
+    for (const p of mask.rim) {
+      const row=round(p/w), dx=p-row*w, dy=row-n.y;
+      const bit=ink[p+n.x];
+      if (Math.abs(dx)>.29*g) {
+        const k=dx<0 ? 0 : 1;
+        total[k]++; filled[k]+=bit;
+      }
+      if (Math.abs(dy)>.29*g) {
+        const k=dy<0 ? 2 : 3;
+        total[k]++; filled[k]+=bit;
+      }
+    }
+    if (total.some((v,i)=>!v || filled[i] < .30*v)) return false;
+    n.dot=marks[0];
+    return true;
+  }
+
+  // Collect heads on one stem before cross-voice suppression. A separate
+  // stem can point away from another voice at the same printed onset.
+  // Do not concatenate simultaneous unequal durations in a single voice.
+  function recoverDotted(accepted, hollow, g) {
+    const groups=[], sustained=[];
+    for (const n of hollow.sort((a,b)=>b.score-a.score)) {
+      const group=groups.find(e=>Math.abs(e.x-n.x)<.36*g);
+      if (!group) { groups.push({x:n.x,heads:[n]}); continue; }
+      const first=group.heads[0];
+      if (n.dir===first.dir && Math.abs(n.stemX-first.stemX)<.2*g &&
+          Math.abs(n.dot.x-first.dot.x)<.21*g &&
+          group.heads.every(p=>Math.abs(p.y-n.y)>.9*g && Math.abs(p.dot.y-n.dot.y)>.67*g))
+        group.heads.push(n);
+    }
+    for (const group of groups.sort((a,b)=>a.x-b.x)) {
+      const heads=group.heads, first=heads[0];
+      const strong=heads.length>1 || first.score>=.79;
+      if (!strong) continue;
+      const parallel=accepted.some(e=>{
+        const p=e.heads[0];
+        return p.type==='quarter' && p.dir===-first.dir &&
+          (Math.abs(e.x-first.x)<.40*g || Math.abs(p.stemX-first.stemX)<.21*g) &&
+          e.heads.every(a=>heads.every(b=>(b.y-a.y)*first.dir>.35*g));
+      });
+      const existing=accepted.findIndex(e=>e.heads[0].type==='half' &&
+        Math.abs(e.x-first.x)<.4*g && Math.abs(e.heads[0].stemX-first.stemX)<.21*g);
+      if (parallel) {
+        if (existing>=0) accepted.splice(existing,1);
+        heads.sort((a,b)=>b.y-a.y);
+        for (const [i,n] of heads.entries())
+          sustained.push({...n, dots:1, chord:i>0, beams:[], duration:3});
+      } else if (existing>=0) {
+        const event=accepted[existing];
+        for (const n of heads) if (event.heads.every(p=>Math.abs(n.y-p.y)>.9*g)) event.heads.push(n);
+      } else if (accepted.every(e=>Math.abs(e.x-first.x)>1.16*g)) {
+        accepted.push(group);
+      }
+    }
+    return sustained;
+  }
+
+  function advancedNotes(ink, w, h, s, candidates, bars, hollow) {
     const { g } = s;
     const events = [];
     // First merge repeated matches of one note, then recover notes at a
@@ -793,6 +862,7 @@
     }
     const accepted = events.filter(e => !e.heads[0].clutter ||
       (e.heads.length > 1 && (e.heads[0].type !== 'half' || e.heads[0].score >= 0.80)));
+    const sustained=recoverDotted(accepted,hollow,g);
     accepted.sort((a, b) => a.x - b.x);
     if (accepted.length && meterMark(ink, w, h, s, accepted[0])) accepted.shift();
     const cleanBars = bars.filter(x => !accepted.some(e => Math.abs(e.x - x) < g * 0.9));
@@ -831,16 +901,16 @@
         notes.push(n);
       }
     }
-    return { notes, bars: cleanBars };
+    return { notes, bars: cleanBars, sustained };
   }
 
-  // Check the three ledger strokes nearest the staff. A descending
-  // stem alone can belong to a fingering, a beam or a different staff.
-  function highLedgers(ink, w, x, s) {
+  // Check the three ledger strokes nearest the staff. An isolated
+  // stem can belong to a fingering, a beam or a different staff.
+  function ledgers(ink, w, x, s, below=false) {
     const { g, rows } = s;
     const radius = round(.71 * g);
     for (let k = 1; k <= 3; k++) {
-      const y = rows[0].y - k * g;
+      const y = below ? rows[4].y + k * g : rows[0].y - k * g;
       let support = 0;
       for (let j = round(y - .16 * g); j <= round(y + .16 * g); j++) {
         let hits = 0;
@@ -927,7 +997,7 @@
 
   function scanStaff(ink, w, h, s, clef, advanced) {
     const { g, rows, x1, x2 } = s;
-    const found = [], bars = barlines(ink, w, s);
+    const found = [], hollow = [], bars = barlines(ink, w, s);
     // A treble clef crosses all five lines and extends beyond both ends.
     // Its curled foot can otherwise look like a C4 with an upward stem.
     // Do not mask the left edge unconditionally: some scans omit the clef.
@@ -953,7 +1023,7 @@
     // Blurring broadens the staff lines and can break the thinner stems.
     const thickness = rows.reduce((sum, r) => sum + r.end - r.start + 1, 0) / 5;
     const maxMiss = clamp(1.5 * thickness, 0.20 * g, 0.39 * g);
-    for (let pitch = -6; pitch <= (advanced ? 17 : 14); pitch++) {
+    for (let pitch = advanced && g>=8 ? -8 : -6; pitch <= (advanced ? 17 : 14); pitch++) {
       const y = rows[4].y - pitch * g / 2;
       if (y < 0.85 * g || y >= h - 0.85 * g) continue;
       const fine = advanced && g<=12 && thickness<.23*g;
@@ -982,10 +1052,19 @@
         const outside = density(ink, mask.outside, x);
         if (outside > (advanced ? 0.49 : stem ? 0.30 : 0.12)) continue;
         const solid = stem && (center >= 0.54 || !mask.center.length);
-        if (pitch > 14 && (!solid || stem !== 1 || dir !== 1 || !highLedgers(ink, w, x, s) ||
+        if (pitch > 14 && (!solid || stem !== 1 || dir !== 1 || !ledgers(ink, w, x, s) ||
             found.some(n => n.y > y + .25 * g && n.y < y + .75 * g && Math.abs(n.x - x) < .6 * g))) continue;
         if (solid && rim < 0.63) continue;
         if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
+        const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
+        if (advanced && stem===1 && g>=8 && center<.18 && rim>=.53 && outside<.27 &&
+            !bars.some(b=>Math.abs(b-stemX)<.24*g)) {
+          const score=.5*rim+.2*(1-center)+.3*(1-outside);
+          const n={x,y,dir,stemX,score,type:'half',step:names[index%7],octave:Math.floor(index/7)};
+          if (score>=.70 && (pitch>=-6 || ledgers(ink,w,x,s,true)) &&
+              dottedHead(ink,w,h,s,n,mask)) hollow.push(n);
+        }
+        if (pitch < -6) continue;
         if (!stem && advanced && bars.some(bar => Math.abs(x-bar)<.65*g)) continue;
         if (!solid && (pitch <= -2 || pitch >= 10) && rim < 0.67) continue;
         const score = 0.5 * rim + 0.2 * (solid ? center : 1 - center) + 0.3 * (1 - outside);
@@ -1025,7 +1104,6 @@
         if (advanced && type==='half' && first>=right && x<x1+7*g &&
             Math.abs(y-rows[2].y)<g && score<.83 &&
             !stemTip(ink,w,h,g,{stemX,dir,y})) continue;
-        const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
         found.push({ x, y, step: names[index % 7], octave: Math.floor(index / 7),
           type, duration: lengths[type], score, dir, stemX, clutter, faint: stem===3 });
       }
@@ -1047,7 +1125,7 @@
       byStem.get(bucket).push(n);
       return true;
     });
-    if (advanced) return advancedNotes(ink, w, h, s, heads, bars);
+    if (advanced) return advancedNotes(ink, w, h, s, heads, bars, hollow);
     const notes = [];
     for (const n of heads) {
       if (!notes.some(p => Math.abs(p.x - n.x) < g * 1.16)) notes.push(n);
@@ -1216,7 +1294,8 @@
       '当前使用基础识谱，支持单旋律的全、二分和四分音符。要读八分音符，请开启进阶识谱后重新识别。',
       '休止符、升降记号、附点、连音、符尾、和弦和多声部可能被漏读或误读。复杂谱请导入 MusicXML。'
     ];
-    const notes = [], staves = [], totals = [];
+    const notes = [], staves = [], totals = [], sustained = [];
+    let sustainedGroup=0;
     for (const [staff, raw] of rows.entries()) {
       const aligned = alignStaff(ink, w, h, raw);
       const s = aligned.staff;
@@ -1228,6 +1307,21 @@
       const flats = advanced ? suggestFlats(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
       staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats });
       const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced);
+      function pageNote(n,measure) {
+        const { step, octave, type, duration } = n;
+        const y = n.y + aligned.offset + (n.x - w / 2) * aligned.slope;
+        return { x: round(w/2 + cos * (n.x - w/2 - (y - h/2) * slope)),
+          y: round(h/2 + cos * (y - h/2 + (n.x - w/2) * slope)),
+          step, octave, type, duration, staff, measure,
+          ...(opts.fifths ? { alter: keyAlter(step, opts.fifths) } : {}),
+          ...(advanced ? { chord: n.chord, dots: n.dots, beams: n.beams } : {}) };
+      }
+      // Group numbers are local to the isolated candidates. Their timing
+      // relative to the main voice is deliberately not inferred.
+      for (const n of result.sustained || []) {
+        if (!n.chord) sustainedGroup++;
+        sustained.push(pageNote(n,sustainedGroup));
+      }
       if (!result.notes.length) warnings.push('第 ' + (staff + 1) + ' 行未识别出音符。');
       let previous = null;
       for (const n of result.notes) {
@@ -1238,13 +1332,7 @@
           if (boundary || totals[totals.length - 1] >= opts.capacity) totals.push(0);
           totals[totals.length - 1] += n.duration;
         }
-        const { step, octave, type, duration } = n;
-        const y = n.y + aligned.offset + (n.x - w / 2) * aligned.slope;
-        notes.push({ x: round(w/2 + cos * (n.x - w/2 - (y - h/2) * slope)),
-          y: round(h/2 + cos * (y - h/2 + (n.x - w/2) * slope)),
-          step, octave, type, duration, staff, measure: totals.length,
-          ...(opts.fifths ? { alter: keyAlter(step, opts.fifths) } : {}),
-          ...(advanced ? { chord: n.chord, dots: n.dots, beams: n.beams } : {}) });
+        notes.push(pageNote(n,totals.length));
         previous = n;
       }
     }
@@ -1254,7 +1342,8 @@
     const unmatched = totals.flatMap((n, i) => n !== opts.capacity ? [i + 1] : []);
     if (unmatched.length) warnings.push('第 ' + unmatched.slice(0, 12).join('、') +
       (unmatched.length > 12 ? ' 等' : '') + ' 小节的时值与拍号不符，请核对分节、弱起或漏识别的音符。');
-    return { xml: toMusicXML(notes, opts), warnings:warnings.map(localize), notes, staves };
+    return { xml: toMusicXML(notes, opts), warnings:warnings.map(localize), notes, staves,
+      ...(sustained.length ? {sustained} : {}) };
   }
 
   // Inform the reader only. Totals alone cannot distinguish 3/4 from 6/8

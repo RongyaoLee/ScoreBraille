@@ -148,6 +148,47 @@
     return { data, width, height };
   }
 
+  // A small deskewed strip can still jump by one pixel where the original
+  // scan and the deskew rounded in different columns. Before enlargement,
+  // shift the whole column together, only with agreement across at least
+  // three staff strokes and five neighbouring columns. Leave smaller gaps
+  // alone: one-pixel corrections there can make ambiguous noteheads worse.
+  function alignRidges(gray, w, h, gap) {
+    if (gap < 5 || gap > 6 || w < 460 || h > 16 * gap) return;
+    const weight = new Uint32Array(h);
+    for (let y = 0, i = 0; y < h; y++) {
+      for (let x = 0; x < w; x++, i++) weight[y] += 255 - gray[i];
+    }
+    let best = 0, top = 0;
+    for (let y = 1; y < h - 4 * gap - 1; y++) {
+      let sum = 0;
+      for (let k = 0; k < 5; k++) sum += weight[y + k * gap];
+      if (sum > best) { best = sum; top = y; }
+    }
+    if (best < 5 * 120 * w) return;
+    const shifts = new Int8Array(w);
+    for (let x = 0; x < w; x++) {
+      let vote = 0;
+      for (let k = 0; k < 5; k++) {
+        const i = (top + k * gap) * w + x;
+        if (gray[i] < 155) continue;
+        if (gray[i - w] < 80 && gray[i + w] > 200) vote--;
+        if (gray[i + w] < 80 && gray[i - w] > 200) vote++;
+      }
+      if (Math.abs(vote) >= 3) shifts[x] = Math.sign(vote);
+    }
+    for (let x = 0; x < w; x++) {
+      let tally = 0;
+      for (let j = Math.max(0, x - 4); j < Math.min(w, x + 5); j++) tally += shifts[j];
+      if (Math.abs(tally) < 5) continue;
+      if (tally > 0) {
+        for (let i = x; i < gray.length - w; i += w) gray[i] = gray[i + w];
+      } else {
+        for (let i = gray.length - w + x; i >= w; i -= w) gray[i] = gray[i - w];
+      }
+    }
+  }
+
   function enhance(image) {
     const { data, width, height } = image || {};
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
@@ -167,6 +208,7 @@
       }
     }
     const { out, contrast, shading, sharpness, gap } = normalize(gray, w, h);
+    alignRidges(out, w, h, gap);
     const small = gap ? gap < 9 : w < 760;
     const target = !small ? 1 : gap && gap <= 4 ? 3 : 2;
     const scale = Math.max(1, Math.min(target, Math.floor(3400 / Math.max(w, h)),

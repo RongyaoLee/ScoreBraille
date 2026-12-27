@@ -201,11 +201,13 @@
       x1: round(transform(s.x1)), x2: round(transform(s.x2)),
       lines: s.lines.map(y => transform(y) + offset) };
     const sourceNotes = scan.result.notes.filter(n => n.staff === idx);
-    const notes = sourceNotes.map(n => {
+    const remap = n => {
       const x = round(transform(n.x));
       return { ...n, x, y: round(transform(n.y) + offset + (x - width / 2) * slope) };
-    });
-    return { staff, notes, scan, scale, offset, slope, sourceNotes };
+    };
+    const notes = sourceNotes.map(remap);
+    const sustained = (scan.result.sustained || []).filter(n=>n.staff===idx).map(remap);
+    return { staff, notes, sustained, scan, scale, offset, slope, sourceNotes };
   }
 
   function merit(candidate) {
@@ -262,7 +264,8 @@
   }
 
   function merge(image, rows, options, disagreement) {
-    const notes = [], totals = [], staves = [], warnings = new Set();
+    const notes = [], totals = [], staves = [], sustained = [], warnings = new Set();
+    let group=0;
     const capacity = (+options.beats || 4) * 4 / (+options.beatType || 4);
     let quality = 'normal';
     for (const [staff, row] of rows.entries()) {
@@ -270,6 +273,10 @@
       if (scan.quality !== 'normal') quality = scan.quality;
       disagreement ||= scan.disagreement;
       staves.push(row.staff);
+      for (const n of row.sustained || []) {
+        if (!n.chord) group++;
+        sustained.push({...n,staff,measure:group});
+      }
       // Retain fixed limitations and recompute all row and bar references.
       for (const warning of scan.result.warnings) {
         if (locale && locale.isMeterWarning(warning)) continue;
@@ -289,7 +296,7 @@
     if (mismatch.length) warnings.add(tr('第 ' + mismatch.slice(0, 12).join('、') +
       (mismatch.length > 12 ? ' 等' : '') + ' 小节的时值与拍号不符，请核对分节、弱起或漏识别的音符。'));
     const preview = renderPreview(image, rows);
-    return { result: { notes, staves, warnings: Array.from(warnings), xml: omr.toMusicXML(notes, options) },
+    return { result: { notes, staves, ...(sustained.length ? {sustained} : {}), warnings: Array.from(warnings), xml: omr.toMusicXML(notes, options) },
       image: preview, used: preview === image ? 'original' : 'enhanced', quality, disagreement,
       multi: true, rows: rows.length };
   }
@@ -330,7 +337,7 @@
         }
       }
     }
-    const conflict = dense && completeGrid(image, locations, full);
+    const conflict = dense && completeGrid(image, locations);
     if (!locations.length || locations.length > 48) return fallback();
     // Strong interrupted strokes can skew a sparse single-staff reading.
     // Retry just the confirmed staff, never adding the heading to the score.
@@ -485,7 +492,53 @@
   // A narrow, central slice tolerates faded margins and page curl. Require
   // five separate ridges with clear gaps on multiple parts of the page.
   // Empty (but confirmed) staves must keep a slot in the instrument order.
-  function completeGrid(image, locations, full) {
+  // An old scan can bend locally. A single page-wide skew then misses a
+  // whole run of staves. Search only unoccupied bands at the consensus gap.
+  // Four of five real ridges must coincide in each supporting column and
+  // there must be support on both halves, not just a cluster of text.
+  function localRidges({data,width:w,height:h}, g, slots) {
+    if (g<4.7 || slots.length<10 || slots.length>47) return;
+    const side=round(.47*g), pad=Math.max(1,round(g*.15));
+    const samples=[];
+    for (let j=0;j<36;j++) {
+      const x=round(w*(.15+.7*(j+.5)/36));
+      const ink=new Uint8Array(h), ridge=new Uint8Array(h);
+      for (let y=0,p=x*4;y<h;y++,p+=4*w) {
+        ink[y]=(255-((data[p]+2*data[p+1]+data[p+2])>>2))*data[p+3]/255;
+      }
+      for (let y=side;y<h-side;y++) {
+        const dark=Math.max(ink[y],ink[y-1],ink[y+1]);
+        if (dark < 44 || dark < Math.max(ink[y-side],ink[y+side])+32) continue;
+        if (pad===1) ridge[y]=1;
+        else ridge.fill(1,y-pad+1,y+pad);
+      }
+      samples.push({dx:x/w-.5,ridge});
+    }
+    const peaks=[], offsets=[-2,-1,0,1,2].map(k=>round(k*g));
+    for (let y=Math.ceil(2.5*g);y<h-2.5*g;y++) {
+      if (slots.some(t=>Math.abs(t.mid-y)<5*g)) continue;
+      let best=0, slope=0;
+      for (let d=-Math.ceil(w*.016);d<=w*.016;d+=Math.max(1,round(.25*g))) {
+        let a=0,b=0;
+        for (const {dx,ridge} of samples) {
+          const m=y+round(d*dx);
+          const count=ridge[m+offsets[0]]+ridge[m+offsets[1]]+ridge[m]+ridge[m+offsets[3]]+ridge[m+offsets[4]];
+          if (count>=4 && !ridge[m-round(3*g)] && !ridge[m+round(3*g)]) {
+            if (dx<0) a++; else b++;
+          }
+        }
+        if (a>=6 && b>=6 && a+b>best) { best=a+b; slope=d/w; }
+      }
+      if (best>=18) peaks.push({mid:y,gap:g,slope,weight:0,extra:true,confirmed:true,best});
+    }
+    for (const t of peaks.sort((a,b)=>b.best-a.best)) {
+      if (slots.length>=48) break;
+      if (slots.some(s=>Math.abs(s.mid-t.mid)<5*g)) continue;
+      if (continuous({data,width:w,height:h},t)) slots.push(t);
+    }
+  }
+
+  function completeGrid(image, locations) {
     const {width:w,height:h}=image;
     if (w<360 || h<360 || w*h>6000000) return null;
     const base = gridPeaks(image,.17,.83);
@@ -504,6 +557,7 @@
       slots.push(slot);
     }
     if (slots.length<7 || slots.length>48) return null;
+    localRidges(image,typical,slots);
     const overlaps = (y,g)=>slots.some(r=>Math.abs(y-r.mid)<2.2*(r.gap+g));
     const conflict = (y,g)=>Math.abs(g-typical)>.38*typical && overlaps(y,g);
     for (let i=locations.length-1;i>=0;i--) {
