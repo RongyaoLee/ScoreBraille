@@ -50,6 +50,10 @@ jobs:
           Write-Host 'Windows WebView2 loaded the bundled page and converted a test note.'
 
   android:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [default, google_apis]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -68,7 +72,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
+          target: ${{ matrix.target }}
+          ram-size: 3072M
           arch: x86_64
           profile: pixel_5
           emulator-boot-timeout: 200

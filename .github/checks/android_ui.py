@@ -67,9 +67,25 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
                 last = f"{len(nodes)} nodes, no visible app labels, packages={packages}"
                 if empty in (1, 4, 8):
                     print(last, [n.get("class") for n in nodes[:10]], flush=True)
-                    focus = adb("shell", "dumpsys", "window", "windows")
+                    focus = adb("shell", "dumpsys", "window")
                     print([line.strip() for line in focus.splitlines()
                            if "mCurrentFocus" in line or "mFocusedApp" in line], flush=True)
+                if packages == ["android"]:
+                    dialog = " ".join(n.get("text", "") for n in nodes).strip()
+                    print("Emulator system dialog:", dialog[:350], flush=True)
+                    if re.search("ScoreBraille|谱点|"+re.escape(PACKAGE), dialog, re.I):
+                        raise SystemExit(f"System dialog for app under test: {dialog[:350]}")
+                    # Slow boot can stall the launcher or System UI. Only select Wait
+                    # on that unrelated ANR. Never dismiss an app failure or permission.
+                    if re.search(r"System UI|Pixel Launcher|Launcher3|Google Play services|system process",
+                                 dialog, re.I):
+                        for n in nodes:
+                            if n.get("resource-id") != "android:id/aerr_wait" or n.get("text") != "Wait":
+                                continue
+                            left, top, right, bottom = map(int, re.findall(r"\d+", n.get("bounds", "")))
+                            adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
+                            print("Waiting for the emulator system UI.", flush=True)
+                            break
                 if empty == 4 and pattern == BLIND and tap and PACKAGE not in packages:
                     # On a cold emulator the boot UI can take focus after am start.
                     # Only restore the initial activity, never restart during navigation.
@@ -152,4 +168,5 @@ if __name__ == "__main__":
         check()
     except (SystemExit, subprocess.SubprocessError):
         print(adb("logcat", "-b", "crash", "-d", "-t", "80"))
+        print(adb("logcat", "-b", "events", "-d", "-s", "am_anr", "am_crash"))
         raise
