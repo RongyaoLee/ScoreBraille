@@ -153,14 +153,15 @@ def main():
                    "Pairs give matched five-line clusters and extra detections. Clusters are estimated "
                    "from horizontal darkness, not verified voice assignments. The 3600 px crops "
                    "are rendered from the PDF, not by enlarging the 1536 px input.", "",
-                   "| Score | PDF | Clusters | 2700 | 1536 | 1536 halves | 3600 halves |",
-                   "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"])
+                   "| Score | PDF | Clusters | 2700 | 1536 | 1536 halves | 3600 halves | Layout warning 2700 / 1536 |",
+                   "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
     for row in samples:
         if "groups" not in row:
             continue
         key = (row["score"], row["page"])
         counts = " | ".join(f"{n} + {extra}" for n, extra in row["groups"])
-        report.append(f"| {key[0]} | {key[1]} | {len(AUDIT[key][1])} | {counts} |")
+        alerts = " / ".join("yes" if row[k].get("risk") else "no" for k in ("large", "small"))
+        report.append(f"| {key[0]} | {key[1]} | {len(AUDIT[key][1])} | {counts} | {alerts} |")
     target = sum(len(pages) for _, pages, _ in SCORES.values())
     report.extend(["", f"{len(samples)} of {target} page pairs processed. "
                    "Zero-output pages are retained. Blank threshold: " +

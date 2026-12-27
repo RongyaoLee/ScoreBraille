@@ -14,16 +14,17 @@ function read(input) {
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
         flag:!!n.review,id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
     }
-    return {rows, n:notes.length, flags:notes.filter(n=>n.review).length};
+    return {rows, n:notes.length, flags:notes.filter(n=>n.review).length,
+      risk:scan.layoutRisk(input,staves,image.height)};
   } catch (e) {
     if (!/^(没有找到五条等距谱线|找到谱线，但未识别出清晰的音符)/.test(e.message||'')) throw e;
-    return {rows:[], n:0, flags:0};
+    return {rows:[], n:0, flags:0, risk:scan.layoutRisk(input,[],input.height)};
   }
 }
 
 function summary(r) {
   return {rows:r.rows.length, active:r.rows.filter(s=>s.events.length).length,
-    notes:r.n, flags:r.flags, blank:!!r.blank};
+    notes:r.n, flags:r.flags, blank:!!r.blank, ...(r.risk==null?{}:{risk:r.risk})};
 }
 
 function compare(a,b) {

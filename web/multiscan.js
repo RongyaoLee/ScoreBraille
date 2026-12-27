@@ -368,5 +368,82 @@
     return merge(image, rows, options || {}, disagreement);
   }
 
-  return { recognize, bands };
+  // A second, note-independent check. Never insert, delete or renumber staves.
+  // A score with a missing stave can still have a multiple of the group size.
+  // Compare the middle lines of repeated 5-line groups in *source* coordinates.
+  function layoutRisk(image, staves, outputHeight) {
+    const {width:w, height:h, data} = image;
+    if (w < 280 || h < 360 || w*h > 6000000 || !data || data.length !== 4*w*h ||
+        !(outputHeight > 0) || !Array.isArray(staves)) return false;
+    const columns = [];
+    for (let x=round(.2*w); x<.8*w; x+=Math.ceil(.6*w/128)) {
+      const col = new Uint8Array(h);
+      for (let y=0, i=x*4; y<h; y++,i+=4*w) {
+        col[y] = (255-((data[i]+2*data[i+1]+data[i+2])>>2))*data[i+3]/255;
+      }
+      columns.push({col, dx:x/w-.5});
+    }
+    const v = new Uint16Array(h);
+    let best = 0, profile;
+    const limit = Math.min(26, Math.ceil(w*.016));
+    for (let d=-limit; d<=limit; d++) {
+      v.fill(0);
+      for (const {col,dx} of columns) {
+        const dy=round(d*dx), last=Math.min(h,h-dy);
+        for (let y=Math.max(0,-dy); y<last; y++) v[y]+=col[y+dy];
+      }
+      let score=0;
+      for (let y=0; y<h; y++) score+=v[y]*v[y];
+      if (score>best) { profile=v.slice(); best=score; }
+    }
+    if (!profile) return false;
+    const norm=columns.length*255;
+    const peaks=[];
+    for (let y=1; y<h-1; y++) {
+      if (profile[y]<.17*norm || profile[y]<=profile[y-1] || profile[y]<profile[y+1]) continue;
+      const j=peaks.length-1;
+      if (j>=0 && y-peaks[j]<3) {
+        if (profile[y]>profile[peaks[j]]) peaks[j]=y;
+      } else peaks.push(y);
+    }
+    const candidates=[];
+    for (let i=0; i+4<peaks.length; i++) {
+      const start=peaks[i];
+      for (let j=i+4; j<=i+7 && j<peaks.length; j++) {
+        const g=(peaks[j]-start)/4;
+        if (g<3.5 || g>Math.min(32,h/45)) continue;
+        let k=i+1, strength=profile[start]+profile[peaks[j]], ok=true;
+        for(let t=1;t<4;t++) {
+          const target=start+t*g;
+          while(k+1<j && Math.abs(peaks[k+1]-target)<Math.abs(peaks[k]-target)) k++;
+          if (k>=j || Math.abs(peaks[k]-target)>Math.max(1.1,.14*g)) { ok=false; break; }
+          strength+=profile[peaks[k++]];
+        }
+        if (!ok) continue;
+        const mid=start+2*g;
+        const spaces=[-1.5,-.5,.5,1.5].map(n=>profile[round(mid+n*g)]).sort((a,b)=>a-b);
+        const contrast=strength/5-(spaces[1]+spaces[2])/2;
+        if (contrast<.13*norm) continue;
+        // Reject a continuous run of ruled lines or fabric.
+        if ([-3,3].some(t=>{
+          const p=round(mid+t*g);
+          return Math.max(profile[p-1]||0,profile[p]||0,profile[p+1]||0)>.75*strength/5;
+        })) continue;
+        candidates.push({mid,g,contrast});
+      }
+    }
+    const groups=[];
+    for (const c of candidates.sort((a,b)=>b.contrast-a.contrast)) {
+      if (groups.every(t=>Math.abs(t.mid-c.mid)>2.2*(t.g+c.g))) groups.push(c);
+    }
+    if (groups.length<7) return false;
+    const typical=groups.map(t=>t.g).sort((a,b)=>a-b)[Math.floor(groups.length/2)];
+    const regular=groups.filter(t=>Math.abs(t.g-typical)<.2*typical);
+    if (regular.length<7) return false;
+    const centers=staves.map(s=>s.lines[2]*h/outputHeight);
+    const missing=regular.filter(t=>!centers.some(y=>Math.abs(y-t.mid)<1.25*t.g));
+    return missing.length>=2 || (regular.length>=12 && missing.length===1);
+  }
+
+  return { recognize, bands, layoutRisk };
 });
