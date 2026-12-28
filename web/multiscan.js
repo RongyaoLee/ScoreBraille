@@ -459,7 +459,8 @@
 
   // Check separate horizontal slices of the original oval and two
   // lengths of a terminating stem. A bar line continues past the head.
-  function printedHead(ink,x,y,g,dir) {
+  function printedHead(ink,x,cy,g,dir) {
+    const y=round(cy);
     const a=round(.2*g), b=round(.88*g), side=round(.37*g);
     let head=0;
     for(let d=-round(.34*g);d<=round(.34*g);d++) {
@@ -467,6 +468,16 @@
       if(inner>Math.max(ink(x-b,y+d),ink(x+b,y+d))+20)head++;
     }
     if(head<.35*g)return false;
+    // Measure the oval again in source pixels. Reject a stem attached
+    // to a neighbouring pitch even when the three raster passes agree.
+    let mass=0,moment=0;
+    for(let v=y-round(.85*g);v<=y+round(.85*g);v++) {
+      const val=Math.max(0,(ink(x-a,v)+ink(x+a,v)+ink(x,v))/3-
+        (ink(x-b,v)+ink(x+b,v))/2);
+      mass+=val;
+      moment+=val*(v-cy);
+    }
+    if (!mass || Math.abs(moment)>.21*g*mass) return false;
     for(let r=round(.4*g);r<=round(.7*g);r++){
       const u=x-dir*r;
       let near=0,far=0,beyond=0;
@@ -483,12 +494,12 @@
 
   function readVacant(image,rows,i,options) {
     const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
-    if (g<4 || g>16 || w/g>500 || w<20*g) return;
+    if (g<3.75 || g>16 || w/g>500 || w<20*g) return;
     const top=i?(rows[i-1].staff.lines[2]+mid)/2:0;
     const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
     if(Math.min(mid-top,bottom-mid)<3*g)return;
     const fit=traceLines(image,s);
-    if(!fit)return;
+    if(!fit) {console.error('TRACE',g,'noFit');return;}
     const {center,valid,ink}=fit;
     const readings=[];
     // Independent subpixel lattices. Use the source image every time.
@@ -508,17 +519,18 @@
           data[q]=data[q+1]=data[q+2]=255-value;
         }
       }
-      const scan=omr.readStrip({data,width,height},size,options.clef||'G');
+      const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
         if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
         const x=round((n.x+.5)/scale-.5);
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
-          mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,y,g,n.dir)) continue;
+          mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
       }
+      console.error("TRACE",g,size,scan.notes.length,events.length);
       readings.push(events);
     }
     const notes=[];

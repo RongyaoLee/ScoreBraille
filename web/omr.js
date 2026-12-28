@@ -1453,9 +1453,9 @@
 
   // The page reader has measured and rectified these strips. Read the
   // original ink at this geometry without drawing any missing staff lines.
-  function readStrip(image, g, clef) {
+  function readStrip(image, g, clef, sourceGap) {
     const {width:w,height:h}=image;
-    const ink=binarize(image, g===10 ? .65 : g===13 ? .56 : .71);
+    const ink=binarize(image,sourceGap<5 ? (g===10?.68:g===13?.6:.75) : (g===10?.65:g===13?.56:.71));
     const rows=[-2,-1,0,1,2].map(k=>{
       const y=h/2+k*g;
       return {y,start:y-1,end:y+1};
