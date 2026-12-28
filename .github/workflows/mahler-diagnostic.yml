@@ -25,3 +25,21 @@ jobs:
           fi
           cd .github/checks
           python3 -u profile-mahler.py '${{ matrix.pages }}'
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      matrix:
+        index: [15000, 157335]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cp -R web previous
+          cp web/probe.cjs web/multiscan.js
+          node --test tests/subpixel.test.cjs
+          node -e "const {run}=require('./scripts/eval-staff-recall.cjs'),prior=require('./previous/multiscan.js'),current=require('./web/multiscan.js'); for(let r of [prior,current]) console.log('LABELS',JSON.stringify(run(${{ matrix.index }},112,r,null,true)))"
