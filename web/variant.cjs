@@ -646,6 +646,11 @@
       notes.sort((a,b)=>a.x-b.x);
     }
     if (readings[3]) {
+      // An isolated quarter may actually be a short note with an
+      // unresolved beam. It must not unlock a row on the extra pass.
+      if (notes.length && notes.at(-1).x-notes[0].x<3*g) {
+        for(let j=notes.length-1;j>=0;j--)if(notes[j].type==='quarter')notes.splice(j,1);
+      }
       for(const n of readings[3]){
         // Missing flags and merged beams can mimic a quarter. Keep the
         // stricter original rule for a quarter, including dotted ones.
