@@ -579,17 +579,21 @@
     return false;
   }
 
-  // A staff fragment or the stem of a later note can share the
-  // dot window. Check for a compact spot in both directions.
+  // A grey speck can be part of the staff or a stroke running through
+  // the dot window. Subtract the local ruling and check for a small
+  // island with a clear interval either side.
   function dotSpot(ink,x,y,g,onLine) {
-    const row=round(y-(onLine ? .5*g : 0));
+    const cy=y-(onLine ? .5*g : 0);
+    const row=round(cy);
+    const residual=(a,b)=>{
+      const bg=[-4,-3,-2,2,3,4].map(dx=>ink(a+dx,b)).sort((a,b)=>a-b)[2];
+      return ink(a,b)-bg;
+    };
     for(let a=x+round(.9*g);a<=x+round(1.55*g);a++){
       for(let b=row-1;b<=row+1;b++){
-        const at=ink(a,b);
-        if(at<58)continue;
-        const edges=[[-1,0],[1,0],[0,-1],[0,1]].map(([u,v])=>
-          at-Math.min(ink(a+u,b+v),ink(a+2*u,b+2*v)));
-        if(edges.filter(t=>t>30).length>=3)return true;
+        if(Math.abs(b-cy)>.30*g || residual(a,b)<48)continue;
+        const joined=(u,v)=>residual(a+u,b+v)>32 && residual(a+2*u,b+2*v)>32;
+        if(!joined(0,-1) && !joined(0,1) && !joined(1,0) && !joined(-1,0))return true;
       }
     }
     return false;
@@ -677,19 +681,19 @@
           if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
             mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
           if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+          if(g>=3.75 && g<=4.25 && n.type==='quarter') {
+            let peak=0,dip=0;
+            for(let r=y-1;r<=y+1;r++){
+              const left=Math.max(ink(x-1,r),ink(x-2,r));
+              const right=Math.max(ink(x+1,r),ink(x+2,r));
+              const v=(left+right)/2-ink(x,r);
+              peak=Math.max(peak,v);dip+=v;
+            }
+            if(peak>42 && dip>30)continue;
+          }
           if(deep) {
             if(n.type!=='quarter' && n.type!=='half')continue;
             if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<(n.type==='half' ? .80 : .88))continue;
-            if(n.type==='quarter'){
-              let peak=0,dip=0;
-              for(let r=y-1;r<=y+1;r++){
-                const left=Math.max(ink(x-1,r),ink(x-2,r));
-                const right=Math.max(ink(x+1,r),ink(x+2,r));
-                const v=(left+right)/2-ink(x,r);
-                peak=Math.max(peak,v);dip+=v;
-              }
-              if(peak>42 && dip>30)continue;
-            }
             const cy=center[x]+off, onLine=round(2*off/g)%2===0;
             if(possibleDot(ink,x,cy,g,onLine)) {
               if(dotSpot(ink,x,cy,g,onLine))continue;
@@ -715,6 +719,7 @@
           }
           if(g<=4.25 && !deep) {
             if(n.type==='quarter' && !n.dots &&
+               (g<3.75 || dotSpot(ink,x,center[x]+off,g,round(2*off/g)%2===0)) &&
                possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
             if(n.type==='eighth' && n.beams?.length &&
                splitBeam(scan.notes,j,scale,height,center,ink,g))continue;

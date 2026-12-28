@@ -39,6 +39,8 @@ for(const i of empty){
 for (let i=0; i<rows.length;i++) {
  const prior=rows[i].notes;
  if(!prior.length)continue;
+ const gone=prior.filter(n=>!test.notes.some(p=>p.staff===i&&n.x===p.x&&n.y===p.y&&n.type===p.type&&n.step===p.step&&n.octave===p.octave&&n.dots===p.dots));
+ if(gone.length)console.log('EXTRA removed',page,i+1,gone.length,agreement(gone,i),agreement(gone,i,alt));
  const changed=test.notes.filter(n=>n.staff===i&&!prior.some(p=>n.x===p.x&&n.y===p.y&&n.type===p.type&&n.dots===p.dots&&n.step===p.step&&n.octave===p.octave));
  if(changed.length)console.log('EXTRA',page,i+1,changed.length,agreement(changed,i),agreement(changed,i,alt));
 }
