@@ -172,7 +172,7 @@ const path=require('node:path');
     await click('nextBar');
     await page.locator('#live').filter({hasText:/No notes detected on lines 2, 3.*Line 4/}).waitFor({state:'attached',timeout:3000});
     await click('next');
-    await page.waitForFunction(()=>document.getElementById('live').textContent.includes('note 6'));
+    await page.locator('#live').filter({hasText:'note 6'}).waitFor({state:'attached',timeout:3000});
     assert.doesNotMatch(await read('live'),/No notes detected/);
     console.log('Verified line and bar navigation across both kinds of empty staff');
     assert.deepEqual(errors,[]);
