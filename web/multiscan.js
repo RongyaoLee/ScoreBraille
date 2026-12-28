@@ -648,5 +648,5 @@
     return conflict;
   }
 
-  return { recognize, bands, layoutRisk };
+  return { recognize, bands, layoutRisk, strip,level,gridPeaks,locate,completeGrid,recover,merit };
 });

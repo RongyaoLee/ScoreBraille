@@ -1,8 +1,8 @@
-name: Compare old and new on orchestral scores and marches
+name: Check aligned crops on confirmed but unreadable staves
 on:
   workflow_dispatch:
   push:
-    branches: [test/orchestral-038]
+    branches: [test/strip-038]
     paths: ["web/multiscan.js", "web/omr.js", "web/enhance.js", ".github/checks/symphony.*", ".github/workflows/symphony.yml"]
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        score: [SousaBand, SousaPiano, Mahler8, Mahler2, Beethoven9, Bruckner8, Berlioz]
+        score: [SousaPiano, Mahler8, Bruckner8]
     steps:
       - uses: actions/checkout@v4
         with:

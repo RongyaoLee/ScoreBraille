@@ -52,7 +52,32 @@ function compare(a,b) {
 }
 
 
-const [big,small]=process.argv.slice(2).map(f=>fromPgm(fs.readFileSync(f)));
-const previous=require('../../previous/web/multiscan.js');
-const stats=engine=>compare(read(big,engine),read(small,engine));
-console.log(JSON.stringify({before:stats(previous),after:stats(scan)}));
+
+const selector=require('../../web/enhance.js');
+function diagnose(input) {
+  const {result:{staves},image}=scan.recognize(input,options,'auto');
+  const list=scan.bands(input);
+  scan.completeGrid(input,list);
+  const rows=[];
+  for(const s of staves.filter(v=>v.placeholder).slice(0,5)){
+    const expected=s.lines[2]*input.height/image.height, g=s.gap*input.height/image.height, w=input.width;
+    const i=list.findIndex(r=>Math.abs(r.mid-expected)<1.6*g);
+    if(i<0) continue;
+    const {mid,slope}=list[i];
+    const trials=[];
+    const lo=i? Math.round((list[i-1].mid+mid)/2):0,hi=i+1<list.length?Math.round((list[i+1].mid+mid)/2):input.height;
+    for(const radius of [7,5.2,4]) for(const d of new Set([slope,0,slope+g*.35/w,slope-g*.35/w])) {
+      const start=Math.max(Math.round(mid-radius*g),lo),end=Math.min(Math.round(mid+radius*g),hi);
+      const crop=scan.strip(input,start,end,d);
+      scan.level(crop.data,crop.width,crop.height);
+      try{
+        const segment=selector.recognize(crop,{...options,densePage:true});
+        const row=scan.recover(segment,0,w,start,d);
+        trials.push([radius,+(d*w).toFixed(2),segment.result.staves.length,+((row.staff.lines[2]-mid)/g).toFixed(2),+(row.staff.gap/g).toFixed(2),row.notes.length,+scan.merit(row).toFixed(2),row.notes.filter(n=>n.review).length]);
+      }catch{}
+    }
+    rows.push({mid,g,w,dy:slope*w,confirmed:!!list[i].confirmed,lo,hi,trials});
+  }
+  return {size:input.height,rows};
+}
+console.log(JSON.stringify({sizes:process.argv.slice(2).map(f=>diagnose(fromPgm(fs.readFileSync(f))))}));
