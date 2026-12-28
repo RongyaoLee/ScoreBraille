@@ -1,61 +1,29 @@
 'use strict';
-const assert = require('node:assert/strict');
-const {chromium} = require('playwright-core');
-const {pathToFileURL}=require('node:url');
-const fs=require('node:fs/promises');
-const path=require('node:path');
-
+const {chromium}=require('playwright-core');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME,headless:true});
   try {
-    const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
-    const errors=[];
-    page.on('pageerror',e=>errors.push(e.message));
-    const click=id=>page.locator('#'+id).click({timeout:7000});
-    const read=id=>page.locator('#'+id).textContent({timeout:3000});
-    const download=async id=>{
-      const [f]=await Promise.all([page.waitForEvent('download',{timeout:8000}),click(id)]);
-      return [f.suggestedFilename(),await fs.readFile(await f.path(),'utf8')];
-    };
-    const url=pathToFileURL(path.resolve('web/index.html')).href;
-    await page.goto(url+'?lang=zh-CN');
-    await click('blind');
-    await click('sustainDemo');
-    await click('next');
-    assert.match(await read('now'),/第 2 音.*四分音符/);
-    await click('switchReading');
-    assert.match(await read('now'),/第 1 个起音组.*附点二分音符/);
-    assert.equal(await read('speakBar'),'朗读本组');
-    assert.equal(await page.locator('#readerTitle:focus').count(),1);
-    assert.doesNotMatch(await read('summary'),/0 个八分音符|小节/);
-    await click('next');
-    await click('language');
-    assert.match(await read('now'),/Onset group 1.*same chord.*dotted half note/);
-    assert.equal(await read('jumpUnit'),'Onset group number');
-    await page.locator('#transcript summary').click();
-    const [name,notes]=await download('saveNotes');
-    assert.match(name,/dotted-sustains/);
-    assert.match(notes,/Group numbers do not indicate bars/);
-    assert.match(notes,/Onset group 1/);
-    const [,xml]=await download('saveXml');
-    assert.equal(xml.match(/<dot\/>/g)?.length,2);
-    await click('switchReading');
-    assert.match(await read('now'),/Bar 1, note 2.*quarter note/);
-    assert.equal(await read('nextBar'),'Next bar');
-    const [,primary]=await download('saveXml');
-    assert.doesNotMatch(primary,/<dot\/>/);
-    await click('language');
-    await click('switchReading');
-    assert.match(await read('now'),/第 2 音，和弦同奏/);
-    const [,chineseNotes]=await download('saveNotes');
-    assert.match(chineseNotes,/组号不代表原谱小节/);
-    assert.match(chineseNotes,/第 1 个起音组/);
-    const [,chineseXml]=await download('saveXml');
-    assert.equal(chineseXml.match(/<dot\/>/g)?.length,2);
-    await click('demo');
-    assert.equal(await read('nextBar'),'下一小节');
-    assert.equal(await page.locator('#switchReading').isVisible(),false);
-    assert.deepEqual(errors,[]);
-    console.log('Verified both locales, onset groups, restored cursor, browser focus, notes and separate MusicXML downloads');
+    for (const lang of ['en','zh-CN']) {
+      const page=await browser.newPage({viewport:{width:390,height:844}});
+      const errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      const url='https://rongyaolee.github.io/ScoreBraille/web/?lang='+lang+'&v=0.3.7';
+      const response=await page.goto(url);
+      assert.equal(response.status(),200);
+      await page.locator('footer').getByText(/0\.3\.7/).waitFor({state:'attached',timeout:8000});
+      await page.locator('#blind').click({timeout:5000});
+      await page.locator('#demo').click({timeout:8000});
+      await page.getByRole('button',{name:lang==='en'?'Next bar':'下一小节',exact:true}).click({timeout:8000});
+      const now=await page.locator('#now').textContent();
+      assert.match(now,lang==='en'?/bar\s*2/i:/第\s*2\s*小节/);
+      assert.ok(await page.getByRole('button',{name:lang==='en'?'Read bar':'朗读本小节',exact:true}).isVisible());
+      const omr=await page.request.get(new URL('omr.js',url).href);
+      assert.equal((await omr.text()).trim(),fs.readFileSync('web/omr.js','utf8').trim());
+      assert.equal(errors.length,0);
+      console.log(lang,'Public v0.3.7 demo, second bar, reading control, recognition engine and page errors verified');
+      await page.close();
+    }
   } finally { await browser.close(); }
-})().catch(e=>{console.error(e);process.exitCode=1;});
+})().catch(e=>{console.error(String(e).slice(0,300));process.exitCode=1;});

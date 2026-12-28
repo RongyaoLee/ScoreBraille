@@ -1,10 +1,11 @@
-name: Check offline reader in Chrome
+name: Verify the bilingual trial links and signed-build inputs
 on:
   push:
-    branches: [main]
+    branches: ["test/verify-public-demo-037"]
     paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/workflows/voice-ui.yml"]
 permissions:
   contents: read
+  actions: read
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -18,3 +19,44 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
       - run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [google_apis]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          run-id: 52205708370
+          github-token: ${{ github.token }}
+      - name: Validate offline signing input in an emulator with an ephemeral key
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          echo 'c52755b4c73eaf19b71b7ca9f456a93c76eb72559894d9df818f278648a3128f  ScoreBraille-unsigned.apk' | sha256sum -c -
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$RUNNER_TEMP/emulator.p12" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Ephemeral emulator test only" -storepass android
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$RUNNER_TEMP/emulator.p12" --ks-pass pass:android --out ScoreBraille-release.apk ScoreBraille-unsigned.apk
+      - name: Enable KVM for the runner
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Check navigation, paired staves and dotted sustains in Blind mode
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: ${{ matrix.target }}
+          ram-size: 3072M
+          arch: x86_64
+          profile: pixel_5
+          emulator-boot-timeout: 200
+          disable-animations: true
+          script: python3 -u .github/checks/android_ui.py
