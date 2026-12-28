@@ -1,0 +1,38 @@
+name: Verify empty staves against independent renderings
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/staff-recall-r2]
+    paths: ["web/**", ".github/checks/empty-audit.*", ".github/workflows/empty-audit.yml"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [Mahler8, Bruckner8, Mahler2, Beethoven9, Berlioz, SousaPiano, SousaBand]
+    env:
+      SCOREBRAILLE_GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d96a8e5a3468dbb095cedc85cee54c7a52791c66
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare the PDF renderer
+        run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update -qq -o Acquire::Retries=1 -o Acquire::http::Timeout=12
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+      - name: Compare two page sizes with the built-in advanced reader
+        run: python3 -u .github/checks/empty-audit.py
