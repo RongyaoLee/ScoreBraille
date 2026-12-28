@@ -466,6 +466,24 @@
       center[x]=mid+(x-w/2)*tilt+a.dy+(b.dy-a.dy)*t;
       if(Math.min(Math.abs(x-a.x),Math.abs(x-b.x))<1.3*stride) valid[x]=1;
     }
+    // Check for a sixth ruling outside the fit. Long narrow strokes
+    // provide better evidence than fragments of ledgers or noteheads.
+    function longest(k) {
+      let best=0, run=0;
+      const r=round(.42*g);
+      for(let x=0;x<w;x++){
+        const y=round(center[x]+k*g);
+        const peak=Math.max(ink(x,y-1),ink(x,y),ink(x,y+1));
+        const bg=Math.max(ink(x,y-r),ink(x,y+r));
+        run=peak>bg+23?run+1:0;
+        best=Math.max(best,run);
+      }
+      return best;
+    }
+    for(const k of [-2,2]) {
+      const edge=longest(k);
+      if(edge<2.5*g || (edge<.16*w && longest(-1.5*k)>1.4*edge))return;
+    }
     return {center,valid,ink};
   }
 
@@ -477,7 +495,8 @@
       let core=0;
       for(let k=-1;k<=1;k++) {
         const d=ink(x,y+k)-(ink(x-4,y+k)+ink(x+4,y+k))/2;
-        if(d>20)core++;
+        if(d>20 && Math.min(ink(x-1,y+k),ink(x+1,y+k))>
+          Math.max(ink(x-4,y+k),ink(x+4,y+k))+10)core++;
       }
       if(core<2)return false;
       // At a spacing of four pixels the stem can fall between sample
@@ -527,6 +546,21 @@
     return false;
   }
 
+  // In a tiny scan an unresolved flag or beam often looks like a
+  // quarter. Veto lateral ink around the tip relative to the same row.
+  function bareTip(ink,x,y,g,dir) {
+    const stem=x-dir*round(.54*g);
+    for(let d=round(1.9*g);d<=round(4.1*g);d++){
+      const v=y+d*dir;
+      const bg=[-12,-9,-6,6,9,12].map(dx=>ink(stem+dx,v)).sort((a,b)=>a-b)[2];
+      for(const side of [-1,1]) {
+        const at=j=>ink(stem+j*side,v);
+        if(at(2)+at(3)+at(4)>3*bg+132)return false;
+      }
+    }
+    return true;
+  }
+
   function readVacant(image,rows,i,options) {
     const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
     if (g<3.75 || g>16 || w/g>500 || w<20*g) return;
@@ -570,6 +604,7 @@
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
           mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
+        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
       }
