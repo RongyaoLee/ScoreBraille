@@ -1,0 +1,33 @@
+name: Test the offline Android release checks
+on:
+  push:
+    branches: ["test/verify-offline-037"]
+    paths: [".github/workflows/verify-offline.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check-previous-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch public release metadata and compare the last signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          gh api 'repos/RongyaoLee/ScoreBraille/contents/.github/release.json?ref=v0.3.5' -H 'Accept: application/vnd.github.raw+json' > previous.json
+          gh run download 52130936442 -n android-unsigned --dir staged/android-unsigned
+          python3 - <<'PY'
+          import os,sys,json
+          from pathlib import Path
+          sys.path.insert(0,'.github/checks')
+          import publish
+          spec = json.loads(Path('previous.json').read_text())
+          assert spec['tag']=='v0.3.4' and spec['signed_apk_sha256']=='933bc41fb10f09a080a49a971d14a4a5044568d4181c2d6b473b9a96b1704f6a'
+          publish.verify_signed(spec,os.environ['GITHUB_REPOSITORY'],Path('staged'))
+          print('Previous release verified, including certificate, versionCode, v1, v2 and v3.')
+          PY
