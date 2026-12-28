@@ -139,36 +139,36 @@ nav button:not(#blind) svg{display:none}.intro{padding:17px 0}.actions{width:100
 input[type=checkbox]{width:1.2rem;height:1.2rem;margin:0;accent-color:var(--accent);flex-shrink:0}
 #language{color:var(--accent);border-color:var(--line)}
 #morebox .option{margin:0}#dotCount{max-width:14rem}
-html[lang=en] .brand b{display:none}html[lang=en] .brand span{color:var(--ink);font-weight:720;font-size:1.35rem}
-html[lang=en] .actions button{padding-inline:.8rem}html[lang=en] #hint{font-size:.94rem}
-html[lang=en] #edit label{flex-direction:column;align-items:flex-start;gap:2px}
-html[lang=en] #edit{align-items:end}
-html[lang=en] .settings{gap:10px}html[lang=en] .privacy{margin-left:8px}
-@media(max-width:1180px){html[lang=en] h1{font-size:1.8rem}}
-@media(max-width:1050px){html[lang=en] .intro{align-items:flex-start;flex-direction:column}}
+html:not([lang|=zh]) .brand b{display:none}html:not([lang|=zh]) .brand span{color:var(--ink);font-weight:720;font-size:1.35rem}
+html:not([lang|=zh]) .actions button{padding-inline:.8rem}html:not([lang|=zh]) #hint{font-size:.94rem}
+html:not([lang|=zh]) #edit label{flex-direction:column;align-items:flex-start;gap:2px}
+html:not([lang|=zh]) #edit{align-items:end}
+html:not([lang|=zh]) .settings{gap:10px}html:not([lang|=zh]) .privacy{margin-left:8px}
+@media(max-width:1180px){html:not([lang|=zh]) h1{font-size:1.8rem}}
+@media(max-width:1050px){html:not([lang|=zh]) .intro{align-items:flex-start;flex-direction:column}}
 @media(max-width:690px){
 nav button{padding-inline:.25rem;min-height:44px}
 #language{position:absolute;top:calc(9px + env(safe-area-inset-top));right:14px;min-height:40px;padding:0 .7rem}
-.actions button,html[lang=en] .actions button{padding:.35rem .45rem;font-size:.9rem}
+.actions button,html:not([lang|=zh]) .actions button{padding:.35rem .45rem;font-size:.9rem}
 .actions button svg{display:none}
-html[lang=en] nav button{font-size:.83rem}
-html[lang=en] nav button svg{display:none}
-html[lang=en] .privacy{margin:0}
-html[lang=en] h1{font-size:1.51rem}
-html[lang=en] .actions{gap:5px}
-html[lang=en] .actions button{font-size:.84rem}
-html[lang=en] .settings{gap:6px}
-html[lang=en] #scan{margin-left:0}
+html:not([lang|=zh]) nav button{font-size:.83rem}
+html:not([lang|=zh]) nav button svg{display:none}
+html:not([lang|=zh]) .privacy{margin:0}
+html:not([lang|=zh]) h1{font-size:1.51rem}
+html:not([lang|=zh]) .actions{gap:5px}
+html:not([lang|=zh]) .actions button{font-size:.84rem}
+html:not([lang|=zh]) .settings{gap:6px}
+html:not([lang|=zh]) #scan{margin-left:0}
 #chips button{flex-shrink:0}
 .save button{padding-inline:.55rem}
 }
 @media(max-width:450px){
-html[lang=en] nav{display:grid;grid-template-columns:1fr 1fr;gap:1px}
-html[lang=en] nav button{font-size:.96rem}
-html[lang=en] .actions{display:grid;grid-template-columns:1fr 1.2fr}
-html[lang=en] #import{grid-column:1/-1}
+html:not([lang|=zh]) nav{display:grid;grid-template-columns:1fr 1fr;gap:1px}
+html:not([lang|=zh]) nav button{font-size:.96rem}
+html:not([lang|=zh]) .actions{display:grid;grid-template-columns:1fr 1.2fr}
+html:not([lang|=zh]) #import{grid-column:1/-1}
 }
-@media(max-width:350px){.brand span{font-size:.9rem}html[lang=en] .brand span{font-size:1.1rem}}
+@media(max-width:350px){.brand span{font-size:.9rem}html:not([lang|=zh]) .brand span{font-size:1.1rem}}
 #scanInfo,#rangeInfo{font-size:.9rem;line-height:1.6;margin-top:6px}
 #linesNav{margin:12px 0;padding:10px;background:var(--shade);border-radius:12px}
 #playing{color:var(--accent);font-weight:600}
@@ -208,3 +208,17 @@ html[lang=en] #import{grid-column:1/-1}
 #binding .row button{flex:1 1 10rem;min-height:48px;padding:.5rem;line-height:1.4}
 #binding #sheetInfo{padding:.75rem 1rem;border-radius:10px;background:var(--light);color:var(--accent);font-weight:600}
 #binding #sheetInfo[data-error]{border:2px solid currentColor}
+
+#language{max-width:100%;min-height:44px;font-size:1rem}
+html:not([lang|=zh]) :is(button,label,h1,h2,h3,p,li,summary,footer){overflow-wrap:anywhere}
+html:not([lang|=zh]) :is(.settings,.controls,.actions,.panelhead)>*{max-width:100%;min-width:0}
+html:not([lang|=zh]) select{max-width:100%}
+@media(max-width:690px){
+  .brand{max-width:calc(100% - 8.4rem);gap:.25rem}
+  #language{max-width:8.25rem;padding-left:.4rem;min-height:44px}
+  .blind #language{font-size:1rem}
+  html:not([lang|=zh]) nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  html:not([lang|=zh]) nav button{white-space:normal;height:auto}
+  html:not([lang|=zh]) .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:380px){.brand span{display:none}html:not([lang|=zh]) .brand span{display:inline;font-size:1rem}}

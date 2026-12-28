@@ -20,6 +20,7 @@
   function describe(n) {
     const name=Score.describe(n);
     if (!n.review || n.reviewed) return name;
+    if (typeof Locale!=='undefined' && Locale.extra?.())return name+Locale.review(n.review);
     const reason=reasons[n.review] || reasons.multiple;
     return name+(english()?', check, '+reason[1]:'，待核对，'+reason[0]);
   }
@@ -35,13 +36,14 @@
   // scan always starts a new segment, even if the bar number did not change.
   function segment(notes, start, previousLine, details, measureLabel) {
     const en = english(), note = notes[start];
+    const local=typeof Locale!=='undefined' && Locale.extra?.();
     const line = lineOf(note), measure = note.measure;
     const parts = [];
     if (line !== null && line !== previousLine)
-      parts.push(en ? 'Line ' + line : '第 ' + line + ' 行');
+      parts.push(local ? Locale.term('第 {1} 行',line) : en ? 'Line ' + line : '第 ' + line + ' 行');
     if (measure != null)
-      parts.push(measureLabel?.(measure) || (en ? 'Measure ' + measure : '第 ' + measure + ' 小节'));
-    const separator = en ? '. ' : '。';
+      parts.push(measureLabel?.(measure) || (local ? Locale.term('第 {1} 小节',measure) : en ? 'Measure ' + measure : '第 ' + measure + ' 小节'));
+    const separator = local ? Locale.term('。') : en ? '. ' : '。';
     let end = start, size = parts.join(separator).length;
     while (end < notes.length) {
       const n = notes[end];

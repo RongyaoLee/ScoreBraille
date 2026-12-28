@@ -1,0 +1,97 @@
+name: Check the six-language reader
+on:
+  push:
+    branches: [test/reader-038]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.cjs
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-save playwright-core@1.55.0
+      - run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - run: python3 android/build.py --unsigned
+      - name: Prepare offline signing input
+        run: |
+          cp .build/android/ScoreBraille-unsigned.apk .
+          sha256sum ScoreBraille-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-unsigned
+          path: ScoreBraille-unsigned.apk
+          if-no-files-found: error
+      - name: Fetch Android Open Source Project signing library from Google Maven
+        if: github.event_name != 'pull_request'
+        run: |
+          url=https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
+          curl -fsSL --retry 3 "$url" -o apksig.jar
+          echo "$(curl -fsSL --retry 3 "$url.sha1")  apksig.jar" | sha1sum --check
+          sha256sum apksig.jar
+          curl -fsSL --retry 3 https://www.apache.org/licenses/LICENSE-2.0.txt -o LICENSE-2.0.txt
+          echo 'com.android.tools.build:apksig:8.7.3 — The Android Open Source Project' > NOTICE
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: offline-signing-library
+          path: |
+            apksig.jar
+            LICENSE-2.0.txt
+            NOTICE
+          retention-days: 3
+  offline-signing-kit:
+    if: github.event_name != 'pull_request'
+    needs: android
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          path: sign-input/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-signing-library
+          path: sign-input/library
+      - name: Build the local signer and reject a modified input
+        id: kit
+        env:
+          PYTHONUTF8: "1"
+        run: python android/build-offline-kit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScoreBraille-offline-signing-${{ steps.kit.outputs.version }}
+          path: outputs/offline-signing/
+          if-no-files-found: error
+          retention-days: 14

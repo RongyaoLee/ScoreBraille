@@ -27,14 +27,14 @@
   }
   Locale.collect();
   Locale.set(Locale.initial());
-  const tr=(zh,en)=>Locale.en()?en:zh;
+  const tr=(zh,en,key=zh,...args)=>Locale.translate ? Locale.translate(key,zh,en,args) : Locale.en()?en:zh;
   // Examples choose their own mode without changing future imports.
   let advancedImports=true;
   const endMark=()=>tr('。','. ');
-  const barTitle=k=>state.longVoice ? tr('第 '+k+' 个起音组','Onset group '+k) : tr('第 '+k+' 小节','Bar '+k);
-  const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k);
+  const barTitle=k=>state.longVoice ? tr('第 '+k+' 个起音组','Onset group '+k,"第 {1} 个起音组",k) : tr('第 '+k+' 小节','Bar '+k,"第 {1} 小节",k);
+  const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k,"第 {1} 谱表",k);
   const rowNumber=i=>(state.staves?.[i]?.sourceStaff ?? i)+1;
-  const rowName=i=>tr('第 '+rowNumber(i)+' 行','Line '+rowNumber(i));
+  const rowName=i=>tr('第 '+rowNumber(i)+' 行','Line '+rowNumber(i),"第 {1} 行",rowNumber(i));
   const displayName=()=>state.demo===5?tr('附点长音示例','Dotted sustain demo'):state.demo===4?tr('双谱表示例','Paired staff demo'):state.demo===3?tr('三行示例','Three-line demo'):state.demo===1?tr('内置示例','Basic demo'):state.demo===2?tr('进阶示例','Advanced demo'):state.filename;
   const state = {notes:[], index:0, cell:0, xml:'', canvas:null, undo:[], options:null,
     mode:'unicode', filename:'', warnings:[], result:null, parts:[], request:0};
@@ -60,7 +60,7 @@
   function error(e) {
     clearTimeout(announce.timer);
     $('problem').hidden=false;
-    $('problem').textContent=String(e.message || e);
+    $('problem').textContent=(Locale.message||String)(e.message || e);
     $('problem').focus();
     if($('autoVoice').checked) speak($('problem').textContent);
   }
@@ -82,7 +82,7 @@
       try {
         if (bridge) return bridge.speakSegment(text,document.documentElement.lang,id);
         const engine=window.speechSynthesis;
-        const voice=engine?.getVoices().find(v=>v.localService && (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang));
+        const voice=engine?.getVoices().find(v=>v.localService && (Locale.matchesVoice ? Locale.matchesVoice(v.lang) : (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang)));
         if (!voice) return voiceEnd(id,false);
         const utterance=new SpeechSynthesisUtterance(text);
         utterance.lang=voice.lang; utterance.voice=voice; utterance.rate=+$('speed').value;
@@ -153,12 +153,12 @@
     if (!state.canvas || state.longVoice) return '';
     const group=prop=>state.staves.flatMap((s,i)=>s[prop]?[rowNumber(i)]:[]);
     const format=rows=>rows.slice(0,6).join(tr('、',', '))+(rows.length>6 ?
-      tr(' 等 '+rows.length+' 行',' and '+(rows.length-6)+' more') : '');
+      tr(' 等 '+rows.length+' 行',' and '+(rows.length-6)+' more'," 等 {1} 行",rows.length) : '');
     const blank=group('placeholder'), retry=group('retried');
     return (blank.length ? tr('第 '+format(blank)+' 行仅保留位置，未读出音符。请单独拍摄或核对分谱。',
-      'No notes read on '+(blank.length===1?'line ':'lines ')+format(blank)+'. Positions preserved. Check the part or photograph it separately. ') : '')+
+      'No notes read on '+(blank.length===1?'line ':'lines ')+format(blank)+'. Positions preserved. Check the part or photograph it separately. ',"第 {1} 行仅保留位置，未读出音符。请单独拍摄或核对分谱。",format(blank)) : '')+
       (retry.length ? tr('第 '+format(retry)+' 行经过局部重读，请核对声部和音符。',
-        (retry.length===1?'Line ':'Lines ')+format(retry)+' rescanned. Check the part and notes. ') : '')+
+        (retry.length===1?'Line ':'Lines ')+format(retry)+' rescanned. Check the part and notes. ',"第 {1} 行经过局部重读，请核对声部和音符。",format(retry)) : '')+
       (group('partial').length ? tr('只补回了部分候选音，小节可能不完整。练习或压印前请核对分谱和小节号。',
         'Only some candidate notes were recovered. Bars may be incomplete. Check the part and bar numbers before practice or embossing. ') : '');
   }
@@ -170,7 +170,7 @@
     const before=state.scan.initialRows, after=state.pageRows;
     if (Number.isInteger(before) && after>before)
       return tr('整页初读 '+before+' 行，分行复读后检测到 '+after+' 行。声部可能错位，请核对分谱或导入校对过的 MusicXML。',
-        'The first scan found '+before+' staves. A second pass found '+after+'. Check the selected part or import verified MusicXML.');
+        'The first scan found '+before+' staves. A second pass found '+after+'. Check the selected part or import verified MusicXML.',"整页初读 {1} 行，分行复读后检测到 {2} 行。声部可能错位，请核对分谱或导入校对过的 MusicXML。",before,after);
     return tr('谱行可能漏读，按行选取的声部可能错位。请核对分谱，或导入校对过的 MusicXML。','Some staves may be missing. A selected line may belong to another instrument. Check the part or import verified MusicXML.');
   }
   function withLayoutWarning(text) {
@@ -186,7 +186,7 @@
   function updateMark(index) {
     state.mark=index;
     unavailable('goMark',index==null);
-    $('markInfo').textContent=index==null?'':tr('已标记第 '+(index+1)+' 音','Note '+(index+1)+' marked');
+    $('markInfo').textContent=index==null?'':tr('已标记第 '+(index+1)+' 音','Note '+(index+1)+' marked',"已标记第 {1} 音",(index+1));
   }
   action('setMark',()=>{updateMark(state.index);feedback($('markInfo').textContent);});
   action('goMark',()=>select(state.mark));
@@ -237,11 +237,11 @@
   function keyName(n) {
     if (!n) return tr('无升降号','No sharps or flats');
     const count=Math.abs(n);
-    return tr(count+' 个'+(n<0?'降':'升')+'号', count+(n<0?' flat':' sharp')+(count>1?'s':''));
+    return tr(count+' 个'+(n<0?'降':'升')+'号', count+(n<0?' flat':' sharp')+(count>1?'s':''),"{1} 个{2}号",count,(n<0?tr('降','flat'):tr('升','sharp')));
   }
   function localizedMenus(){
     setOptions('fifths',[0,-1,-2,-3,-4,-5,-6,-7,1,2,3,4,5,6,7].map(k=>[k,keyName(k)]),$('fifths').value || 0);
-    setOptions('pitch',[...'CDEFGAB'].flatMap(k=>[[k,k], [k+'#',tr('升 '+k,k+' sharp')],[k+'b',tr('降 '+k,k+' flat')]]).concat([['rest',tr('休止符','Rest')]]));
+    setOptions('pitch',[...'CDEFGAB'].flatMap(k=>[[k,k], [k+'#',tr('升 '+k,k+' sharp',"升 {1}",k)],[k+'b',tr('降 '+k,k+' flat',"降 {1}",k)]]).concat([['rest',tr('休止符','Rest')]]));
   setOptions('octave',Array.from({length:10},(_,i)=>[i,i]));
   setOptions('duration',Score.types.slice(0,5).map(t=>[t,Score.lengths[t]]));
   }
@@ -257,7 +257,7 @@
     setOptions('partRow',Array.from({length:size},(_,i)=>[i+1,i+1]),Math.min(size,+$('partRow').value||1));
   }
   layoutMenu();
-  const speakLabel = (n,i) => (state.canvas?rowName(n.staff)+tr('，',', '):'')+barTitle(n.measure)+tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ')+ScoreReader.describe(n);
+  const speakLabel = (n,i) => (state.canvas?rowName(n.staff)+tr('，',', '):'')+barTitle(n.measure)+tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ',"，第 {1} 音，",(i+1))+ScoreReader.describe(n);
   const xmlOptions = () => ({part:+$('part').value,staff:+$('staff').value||1,width:+$('width').value});
   const scanOptions = () => {
     const [beats,beatType]=$('meter').value.split('/').map(Number);
@@ -299,11 +299,11 @@
     });
     const count=rows.filter(r=>r.count).length;
     const summary=state.longVoice ?
-      tr('检测到 '+rows.length+' 行，其中 '+count+' 行有重叠长音',count+' of '+rows.length+' lines contain overlapping sustains') :
-      tr('检测到 '+rows.length+' 行，'+count+' 行有音符',rows.length+(rows.length===1?' line detected':' lines detected')+', '+count+' with notes');
+      tr('检测到 '+rows.length+' 行，其中 '+count+' 行有重叠长音',count+' of '+rows.length+' lines contain overlapping sustains',"检测到 {1} 行，其中 {2} 行有重叠长音",rows.length,count) :
+      tr('检测到 '+rows.length+' 行，'+count+' 行有音符',rows.length+(rows.length===1?' line detected':' lines detected')+', '+count+' with notes',"检测到 {1} 行，{2} 行有音符",rows.length,count);
     $('linesNav').hidden=rows.length<2;
     setOptions('line',rows.map((r,i)=>[i,rowName(i)+(state.longVoice && !r.count
-      ? tr('，未检出重叠长音',', no overlapping sustains detected') : tr('，'+r.count+' 个音符',', '+r.count+' notes'))]));
+      ? tr('，未检出重叠长音',', no overlapping sustains detected') : tr('，'+r.count+' 个音符',', '+r.count+' notes',"，{1} 个音符",r.count))]));
     rows.forEach((r,i)=>{ $('line').options[i].disabled=!r.count; });
     const quality={
       'low-resolution':tr('分辨率较低，可分行近拍。','Low resolution. Try a closer photo.'),
@@ -318,10 +318,10 @@
     const edges=clipped?tr('谱线靠近边缘，可能裁掉了音符。请将手机稍移远再拍。','Staff near an edge. Notes may be cut off. Try moving the phone farther away.'):'';
     const eighths=state.notes.filter(n=>n.type==='eighth' && !n.rest && !n.dots).length;
     const rhythm=state.options.advanced && !state.longVoice ? tr(eighths+' 个八分音符（不含附点）',
-      eighths+(eighths===1?' eighth note':' eighth notes')+' (excluding dotted notes)') : '';
+      eighths+(eighths===1?' eighth note':' eighth notes')+' (excluding dotted notes)',"{1} 个八分音符（不含附点）",eighths) : '';
     const sixteenths=state.notes.filter(n=>n.type==='16th' && !n.rest && !n.dots).length;
     const short=sixteenths ? tr(sixteenths+' 个十六分音符（不含附点）',
-      sixteenths+(sixteenths===1?' sixteenth note':' sixteenth notes')+' (excluding dotted notes)') : '';
+      sixteenths+(sixteenths===1?' sixteenth note':' sixteenth notes')+' (excluding dotted notes)',"{1} 个十六分音符（不含附点）",sixteenths) : '';
     const {clef,beats,beatType,fifths}=state.options;
     const settings=[clef==='F'?tr('低音谱号','Bass clef'):tr('高音谱号','Treble clef'),
       beats+'/'+beatType, keyName(fifths)].join(tr('，',', '));
@@ -329,16 +329,16 @@
     const hints=state.hints=state.undo.length || state.otherVoice?.undo?.length || state.longVoice || pending ? {} : StaffOMR.suggestions(state.staves,state.options);
     const suggested=[hints.fifths?keyName(hints.fifths):'',hints.meter].filter(Boolean).join(tr('，',', '));
     const hint=pending ? tr('新设置尚未应用。','New settings not yet applied.') : suggested ? tr('可能是 '+suggested+'，尚未应用，请核对。',
-      'Possible match, '+suggested+'. Check before applying.') : '';
+      'Possible match, '+suggested+'. Check before applying.',"可能是 {1}，尚未应用，请核对。",suggested) : '';
     $('tryHints').hidden=!suggested;
     $('tryHints').textContent=tr('按建议重新识别 · ','Rescan with ')+suggested;
     const layout=state.options.layout;
     const {groupSize,partRow}=state.options;
-    const chosen=layout==='part'?tr('每 '+groupSize+' 行只读第 '+partRow+' 行','Staff '+partRow+' of each '+groupSize):
+    const chosen=layout==='part'?tr('每 '+groupSize+' 行只读第 '+partRow+' 行','Staff '+partRow+' of each '+groupSize,"每 {1} 行只读第 {2} 行",groupSize,partRow):
       layout==='upper'?tr('只读上谱表','Upper staves only'):tr('只读下谱表','Lower staves only');
-    const page=layout==='all' ? summary : tr('原图 '+state.pageRows+' 行，','Source, '+state.pageRows+' lines. ')+chosen+
-      (state.longVoice ? tr('，'+count+' / '+rows.length+' 行有重叠长音',', '+count+' of '+rows.length+' with overlapping sustains') :
-        tr('，'+count+' / '+rows.length+' 行有音符',', '+count+' of '+rows.length+' with notes'));
+    const page=layout==='all' ? summary : tr('原图 '+state.pageRows+' 行，','Source, '+state.pageRows+' lines. ',"原图 {1} 行，",state.pageRows)+chosen+
+      (state.longVoice ? tr('，'+count+' / '+rows.length+' 行有重叠长音',', '+count+' of '+rows.length+' with overlapping sustains',"，{1} / {2} 行有重叠长音",count,rows.length) :
+        tr('，'+count+' / '+rows.length+' 行有音符',', '+count+' of '+rows.length+' with notes',"，{1} / {2} 行有音符",count,rows.length));
     const layoutHint=!state.longVoice && layout==='all' && state.pairHint ? tr('可能是双谱表，当前按连续旋律读谱。','Possible paired staves. Reading as a continuous melody.'):'';
     state.flagged=state.notes.filter(n=>n.review);
     const open=state.flagged.filter(n=>!n.reviewed);
@@ -347,14 +347,14 @@
     const review=state.flagged.length ? reviewSummary() : '';
     const voice=state.longVoice ? tr('附点长音校对稿，按起音分组','Dotted sustain review, grouped by onset') :
       state.otherVoice ? tr('另有 '+state.otherVoice.notes.length+' 个附点长音可单独核对',
-        'Check '+state.otherVoice.notes.length+' overlapping dotted noteheads separately') : '';
+        'Check '+state.otherVoice.notes.length+' overlapping dotted noteheads separately',"另有 {1} 个附点长音可单独核对",state.otherVoice.notes.length) : '';
     const info=[page,voice,layoutHint,layout!=='all'&&tr('请核对漏行和休止小节','Check for missing staves and bars of rests'),review,rhythm,short,tr('当前设置为','Current settings, ')+settings,hint].filter(Boolean).join(' · ');
     $('scanInfo').textContent=[method,info,quality,edges].filter(Boolean).join(' · ');
     return info+' · ';
   }
   function reviewSummary() {
     const n=state.remaining, b=state.barsToCheck;
-    return n ? tr(b+' 个小节共 '+n+' 处待核对',n+(n===1?' flagged note in ':' flagged notes in ')+b+(b===1?' bar':' bars')) :
+    return n ? tr(b+' 个小节共 '+n+' 处待核对',n+(n===1?' flagged note in ':' flagged notes in ')+b+(b===1?' bar':' bars'),"{1} 个小节共 {2} 处待核对",b,n) :
       tr('已核对所有标记','All flagged notes reviewed');
   }
   try { $('reviewDetails').checked=localStorage.getItem('scorebraille.reviewDetails')==='true'; } catch {}
@@ -485,7 +485,7 @@
         if(delta<0 || delta+activeBar.clientHeight>list.clientHeight) list.scrollTop+=delta;
       }
     }
-    $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count);
+    $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count,"第 {1} / {2} 音",(i+1),count);
     $('now').textContent=speakLabel(n,i);
     showReview(n);
     unavailable('prev',i===0); unavailable('next',i===count-1);
@@ -576,9 +576,9 @@
     const first=empty.slice(0,6);
     const missing=empty.length>first.length
       ? tr('共有 '+empty.length+' 行未识别出音符，前六行是第 '+first.join('、')+' 行。',
-        'No notes detected on '+empty.length+' lines, including lines '+first.join(', ')+'.')
+        'No notes detected on '+empty.length+' lines, including lines '+first.join(', ')+'.',"共有 {1} 行未识别出音符，前六行是第 {2} 行。",empty.length,first.join(tr('、',', ')))
       : tr('第 '+first.join('、')+' 行未识别出音符。',
-        'No notes detected on '+(first.length===1?'line ':'lines ')+first.join(', ')+'.');
+        'No notes detected on '+(first.length===1?'line ':'lines ')+first.join(', ')+'.',"第 {1} 行未识别出音符。",first.join(tr('、',', ')));
     return withLayoutWarning(missing);
   }
   function readFrom(index) {
@@ -613,7 +613,7 @@
     state.cell=index;
     unavailable('before',index===0); unavailable('after',index===n-1);
     const row=state.lineEnds.findIndex(end=>end>index), col=index-(state.lineEnds[row-1]||0)+1;
-    $('currentDot').textContent=(col===1&&row?tr('换行，','New line. '):'')+tr('第 '+(row+1)+' 行，第 '+col+' 方，','Line '+(row+1)+', cell '+col+', ')+Score.dots(state.cells[index]);
+    $('currentDot').textContent=(col===1&&row?tr('换行，','New line. '):'')+tr('第 '+(row+1)+' 行，第 '+col+' 方，','Line '+(row+1)+', cell '+col+', ',"第 {1} 行，第 {2} 方，",(row+1),col)+Score.dots(state.cells[index]);
     $('cells').querySelector('.active')?.classList.remove('active');
     if (!quiet) {
       $('cells').querySelector('[data-cell="'+index+'"]')?.classList.add('active');
@@ -625,7 +625,7 @@
   action('speakDot',()=>speak($('currentDot').textContent));
   function output() {
     const {unicode,brf}=state.result;
-    const labels=Locale.en()?{unicode:'Unicode music braille',brf:'Braille ASCII',dots:'Raised dots'}:{unicode:'Unicode 音乐盲文',brf:'BRF 盲文编码',dots:'六点盲文点位'};
+    const labels={unicode:tr('Unicode 音乐盲文','Unicode music braille'),brf:tr('BRF 盲文编码','Braille ASCII'),dots:tr('六点盲文点位','Raised dots')};
     for (const id of Object.keys(labels)) $(id).setAttribute('aria-pressed',String(id===state.mode));
     const lines=unicode.split('\n');
     state.cells=unicode.replace(/\n/g,'');
@@ -655,17 +655,17 @@
         $('cells').append(div);
       }
     }
-    $('count').textContent=tr(lines.length+' 行 · '+state.cells.length+' 方',lines.length+(lines.length===1?' line':' lines')+' · '+state.cells.length+' cells');
-    $('download').lastChild.textContent=(Locale.en()?{unicode:'Save braille',brf:'Export BRF',dots:'Save dot numbers'}:{unicode:'导出盲文',brf:'导出 BRF',dots:'导出点位'})[state.mode];
+    $('count').textContent=tr(lines.length+' 行 · '+state.cells.length+' 方',lines.length+(lines.length===1?' line':' lines')+' · '+state.cells.length+' cells',"{1} 行 · {2} 方",lines.length,state.cells.length);
+    $('download').lastChild.textContent={unicode:tr('导出盲文','Save braille'),brf:tr('导出 BRF','Export BRF'),dots:tr('导出点位','Save dot numbers')}[state.mode];
     cell(Math.min(state.cell,state.cells.length-1),true);
     if ($('binding').open) printLayout();
   }
   for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
   function refreshScanSummary() {
     const count=state.result.measures, n=state.notes.length;
-    const units=state.longVoice ? tr(count+' 个起音组',count+(count===1?' onset group':' onset groups')) :
-      tr(count+' 小节',count+(count===1?' bar':' bars'));
-    $('summary').textContent=scanSummary()+units+' · '+tr(n+' 个音符',n+(n===1?' note':' notes'));
+    const units=state.longVoice ? tr(count+' 个起音组',count+(count===1?' onset group':' onset groups'),"{1} 个起音组",count) :
+      tr(count+' 小节',count+(count===1?' bar':' bars'),"{1} 小节",count);
+    $('summary').textContent=scanSummary()+units+' · '+tr(n+' 个音符',n+(n===1?' note':' notes'),"{1} 个音符",n);
     if (state.canvas) $('line').value=now().staff;
   }
   function readingLabels() {
@@ -705,7 +705,7 @@
         tr('仅显示重叠的附点长音。同时起音的音符放在一组。组号不代表原谱小节。仅导出当前声部。',
           'Overlapping dotted notes only. Notes starting together form one group. Group numbers do not indicate bars in the score. Only this reading is exported.') :
         tr('当前是常规读谱。另检出 '+state.otherVoice.notes.length+' 个重叠的附点长音，可单独听读、校对和导出。',
-          'Main reading. Review and export '+state.otherVoice.notes.length+' overlapping dotted noteheads separately.');
+          'Main reading. Review and export '+state.otherVoice.notes.length+' overlapping dotted noteheads separately.',"当前是常规读谱。另检出 {1} 个重叠的附点长音，可单独听读、校对和导出。",state.otherVoice.notes.length);
       $('switchReading').textContent=state.longVoice?tr('返回常规读谱','Return to main reading'):tr('切换到附点长音','Review dotted sustains');
     }
     $('filename').textContent=displayName(); $('picture').hidden=!img; $('xml').hidden=img;
@@ -733,6 +733,7 @@
     });
     $('saveXml').textContent=state.result.isExcerpt?tr('导出完整 MusicXML','Save full MusicXML'):tr('导出 MusicXML','Save MusicXML');
     messages.push(tr('结果为试读稿，正式使用前请由熟悉音乐盲文的人核校。','This is a draft. Ask a music braille reader to proofread it before use.'));
+    if(Locale.message) for(let i=0;i<messages.length;i++) messages[i]=Locale.message(messages[i]);
     $('warnings').replaceChildren(...messages.map(t=>{ const li=document.createElement('li');li.textContent=t;return li; }));
     const source=img?'':EngineI18n.text(state.parts[state.options.part].name)+', '+namedStaff(state.options.staff)+', ';
     const priority=messages.find(t=>/不符|不一致|未识别|不支持|略过|differ|mismatch|omitted|unsupported|No notes were detected/i.test(t))||messages[0];
@@ -740,7 +741,7 @@
     if (quiet) return;
     if (reset && $('autoVoice').checked) speak(overview());
     else if (!reset) feedback($('now').textContent);
-    else announce(withLayoutWarning(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ')+priority));
+    else announce(withLayoutWarning(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ',"。共 {1} 条提示。",messages.length)+priority));
   }
   function recognize(canvas,filename,demo=0) {
     const opts=scanOptions();
@@ -805,7 +806,7 @@
         if (state.options.layout==='part') $('partRow').value=state.options.partRow;
         refreshScanSummary();
       }
-      error(tr('重新识别失败，仍显示上一次的结果。','Rescan failed. Previous result retained. ')+e.message);
+      error(tr('重新识别失败，仍显示上一次的结果。','Rescan failed. Previous result retained. ')+(Locale.message||String)(e.message));
     }
   });
   action('tryHints',()=>{
@@ -848,7 +849,7 @@
     for(const key of ['fromBar','toBar']) {
       $(key).max=result.totalMeasures; $(key).value=result[key];
     }
-    $('rangeInfo').textContent=tr('当前为第 '+result.fromBar+' 至 '+result.toBar+' 小节，共 '+result.totalMeasures+' 小节。','Bars '+result.fromBar+'–'+result.toBar+' of '+result.totalMeasures+'.');
+    $('rangeInfo').textContent=tr('当前为第 '+result.fromBar+' 至 '+result.toBar+' 小节，共 '+result.totalMeasures+' 小节。','Bars '+result.fromBar+'–'+result.toBar+' of '+result.totalMeasures+'.',"当前为第 {1} 至 {2} 小节，共 {3} 小节。",result.fromBar,result.toBar,result.totalMeasures);
     setOptions('part',parts.map((p,i)=>[i,EngineI18n.text(p.name)||tr('声部 ','Part ')+(i+1)]),opts.part);
     setOptions('staff',Array.from({length:parts[opts.part].staves},(_,i)=>[i+1,namedStaff(i+1)]),opts.staff);
   }
@@ -858,7 +859,7 @@
       opts.fromBar=$('fromBar').valueAsNumber;
       opts.toBar=$('toBar').valueAsNumber;
       if(!Number.isInteger(opts.fromBar)||!Number.isInteger(opts.toBar)||opts.fromBar<1||opts.toBar>state.result.totalMeasures||opts.fromBar>opts.toBar)
-        return error(tr('请按先后顺序输入 1 到 '+state.result.totalMeasures+' 之间的整数。','Use whole bar numbers from 1 to '+state.result.totalMeasures+' in order.'));
+        return error(tr('请按先后顺序输入 1 到 '+state.result.totalMeasures+' 之间的整数。','Use whole bar numbers from 1 to '+state.result.totalMeasures+' in order.',"请按先后顺序输入 1 到 {1} 之间的整数。",state.result.totalMeasures));
     }
     try { xmlView(state.xml,state.filename,state.parts,opts); } catch(e) {error(e);}
   }
@@ -894,6 +895,7 @@
     stop();
     const request=++state.request;
     const prior={layout:$('layout').value,clef:$('clef').value,advanced:$('advanced').checked};
+    $('resume').hidden=true;
     lockOutput(true);
     feedback(tr('正在识别乐谱，请稍候。','Reading your score. Please wait.'));
     try {
@@ -924,7 +926,7 @@
     }
   }
   function showFailure(){
-    error(tr('导入失败。','Import failed. ')+EngineI18n.text(state.importError)+tr(' 已暂停导出，请重新导入或恢复上一份乐谱。',' Export paused. Retry or resume the previous score.'));
+    error(tr('导入失败。','Import failed. ')+(Locale.message||EngineI18n.text)(EngineI18n.text(state.importError))+tr(' 已暂停导出，请重新导入或恢复上一份乐谱。',' Export paused. Retry or resume the previous score.'));
   }
   if (location.hostname==='app.scorebraille.local') window.importAudiveris=(base64,name)=>{
     if (typeof base64!=='string'||base64.length>16*1024*1024) return;
@@ -1024,7 +1026,13 @@
     let info=tr('已复制','Copied');
     try {
       if (!msg.trim()) throw Error('empty');
-      if (bridge) bridge.copyText(msg);
+      if (bridge) {
+        if(msg.length>350000) info=tr('内容较长，请改用导出文件。','Too much text to copy. Export a file instead.');
+        else {
+          bridge.copyText(msg);
+          info=tr('已请求复制，请查看系统提示。','Copy requested. Check the system notification.');
+        }
+      }
       else if(navigator.clipboard?.writeText) await navigator.clipboard.writeText(msg);
       else {
         const area=feedback?$('message'):$('out');area.focus();area.select();
@@ -1059,10 +1067,10 @@
       const edition=state.longVoice ? tr('附点长音稿','Dotted sustains') :
         state.result.isExcerpt ? tr('节选','Excerpt') : tr('当前读谱','Current reading');
       info.textContent=layoutWarning()+edition+' · '+tr(n+' 页，共 '+sheets+' 张纸，正文每行最多 '+sheet.bodyWidth+' 方。',
-        n+(n===1?' page, ':' pages, ')+sheets+(sheets===1?' sheet, ':' sheets, ')+sheet.bodyWidth+' music cells per line.')+
+        n+(n===1?' page, ':' pages, ')+sheets+(sheets===1?' sheet, ':' sheets, ')+sheet.bodyWidth+' music cells per line.',"{1} 页，共 {2} 张纸，正文每行最多 {3} 方。",n,sheets,sheet.bodyWidth)+
         (config.gutter ? (config.duplex ?
-          tr('奇数页左侧、偶数页右侧留 '+config.gutter+' 方。',' Leave '+config.gutter+(config.gutter===1?' cell':' cells')+' on the left of odd pages and right of even pages.') :
-          tr('左侧留 '+config.gutter+' 方。',' Left margin of '+config.gutter+(config.gutter===1?' cell.':' cells.'))) :
+          tr('奇数页左侧、偶数页右侧留 '+config.gutter+' 方。',' Leave '+config.gutter+(config.gutter===1?' cell':' cells')+' on the left of odd pages and right of even pages.',"奇数页左侧、偶数页右侧留 {1} 方。",config.gutter) :
+          tr('左侧留 '+config.gutter+' 方。',' Left margin of '+config.gutter+(config.gutter===1?' cell.':' cells.'),"左侧留 {1} 方。",config.gutter)) :
           tr('不额外留装订边。',' No extra binding margin.'))+
         (config.spacing===2 ? tr('隔行留空。',' Double spacing.') : tr('单行。',' Single spacing.'))+
         (config.numbered ? tr('首行右侧有页码。',' Page numbers at top right.') : tr('无页码。',' No page numbers.'))+
@@ -1072,7 +1080,7 @@
       for (const id of controls) $(id).disabled=false;
       return sheet;
     } catch (e) {
-      info.textContent=e.message;
+      info.textContent=(Locale.message||String)(e.message);
       info.dataset.error='true';
       for (const id of controls) $(id).disabled=true;
     }
@@ -1119,6 +1127,8 @@
   action('saveNotes',()=>{
     const lines=Array.from($('allNotes').children,p=>p.textContent);
     if (state.longVoice) lines.unshift($('voiceHint').textContent);
+    const warning=layoutWarning().trim();
+    if(warning) lines.unshift(warning);
     save('-notes.txt',lines.join('\r\n'));
   });
   function dialog(report) {
@@ -1130,9 +1140,14 @@
   action('feedback',()=>dialog(true));
   action('close',()=>$('manual').close());
   action('copyMessage',()=>copy($('message').value,true));
-  action('language',()=>{
+  $('language').onchange=()=>{
+    if(document.querySelector('.workspace').getAttribute('aria-busy')==='true') {
+      $('language').value=document.documentElement.lang;
+      feedback(tr('请先等待乐谱导入完成，再切换语言。','Please wait for the score to load before changing languages.'));
+      return;
+    }
     stop();
-    const lang=Locale.en()?'zh-CN':'en';
+    const lang=$('language').value;
     Locale.set(lang);
     try {
       localStorage.setItem('scorebraille.lang',lang);
@@ -1149,7 +1164,7 @@
     const failed=!$('resume').hidden;
     render(false);
     if (failed) {lockOutput(true);$('resume').hidden=false;showFailure();}
-  });
+  };
   demo();
   if (!bridge && 'serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='app.scorebraille.local') {
     if (navigator.serviceWorker.controller) {
