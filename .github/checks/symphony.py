@@ -116,6 +116,8 @@ def measure(task):
                     high.append(base.with_suffix(".pgm"))
             result = subprocess.check_output(["node", HERE / "symphony.cjs", *files, mode, *high], timeout=160)
             item = {"score":name, "page":number, **json.loads(result)}
+            old = subprocess.check_output(["node", Path("previous/.github/checks/symphony.cjs"), *files, "pair"], timeout=160)
+            item["before"] = json.loads(old)
             if mode == "audit":
                 ref = AUDIT[name, number]
                 item["groups"] = [group_check(pos, ref) for pos in item["centers"]]
@@ -126,6 +128,15 @@ def measure(task):
 
 
 def main():
+    # New pages at 20, 40, 60 and 80 percent, skipping the original set.
+    for name,(count,used,url) in list(SCORES.items()):
+        extra = []
+        for i in range(1,5):
+            page = round(i * count / 5)
+            while page in used or page in extra:
+                page += 1
+            extra.append(page)
+        SCORES[name]=(count,extra,url)
     samples = []
     with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as pool:
         paths = dict(zip(SCORES, pool.map(lambda name: source(name, Path(folder)), SCORES)))
