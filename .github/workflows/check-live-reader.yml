@@ -1,0 +1,40 @@
+name: Verify deployed reader revision
+on:
+  push:
+    branches: [test/live-reader-037r1]
+    paths: [".github/workflows/check-live-reader.yml"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the two public landing pages and every changed reader asset
+        run: |
+          python3 - <<'PY'
+          import time
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          from urllib.error import URLError
+          base = 'https://rongyaolee.github.io/ScoreBraille/web/'
+          checks = {'?lang='+lang+'&v=0.3.7-r1':'index.html' for lang in ['zh-CN','en']}
+          for name in ('app.js','locale.js','reader.js','multiscan.js','omr.js','sw.js'):
+              checks[name+'?v=0.3.7-r1']=name
+          for attempt in range(12):
+              for path,name in list(checks.items()):
+                  try:
+                      with urlopen(Request(base+path,headers={'Cache-Control':'no-cache'}),timeout=12) as resp:
+                          data=resp.read(200000)
+                      if data == (Path('web')/name).read_bytes():
+                          print('Exact match',path, flush=True)
+                          del checks[path]
+                  except URLError as exc:
+                      print(exc)
+              if not checks: break
+              time.sleep(10)
+          if checks: raise SystemExit('Not yet verified: '+str(checks))
+          PY
