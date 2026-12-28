@@ -656,9 +656,15 @@
     if(normal || g<3.75 || g>=5 || rows.length<7)return normal;
     const dark=sample(true);
     if(dark || g>4.25 || rows.length<12)return dark;
-    return sample('thin');
+    const thin=sample('thin');
+    if(thin)return thin;
+    // On a full-width orchestral staff neighbouring parts and glyphs
+    // can touch the dot or beam window. Keep the previous multi-event
+    // consensus for review if all stricter readings are empty. This pass
+    // cannot return a singleton or extend a surviving reading.
+    if(w>=100*g)return sample(false,true);
 
-    function sample(deep) {
+    function sample(deep,prior=false) {
       const readings=[];
       let referenceBars;
       // Independent subpixel lattices. Use the source image every time.
@@ -701,7 +707,7 @@
             mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
           if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
           let reading=n;
-          if(!options.noOpening && g>=3.75 && g<=4.25 && n.type==='quarter') {
+          if(!prior && g>=3.75 && g<=4.25 && n.type==='quarter') {
             const hole=opening(ink,x,y);
             if(hole) {
               if(deep || hole!==2 || n.clutter || n.score<.8 ||
@@ -737,11 +743,11 @@
             // only when the ruling continues on both sides of the stem.
             if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
           }
-          if(g<=4.25 && !deep) {
-            if(!options.noSpot && n.type==='quarter' && !n.dots &&
+          if(!prior && g<=4.25 && !deep) {
+            if(n.type==='quarter' && !n.dots &&
                (g<3.75 || dotSpot(ink,x,center[x]+off,g,round(2*off/g)%2===0)) &&
                possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
-            if(!options.noBeam && n.type==='eighth' && n.beams?.length &&
+            if(n.type==='eighth' && n.beams?.length &&
                splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
           }
           events.push({x,y,step:n.step,octave:n.octave,type:reading.type,duration:reading.duration,dots:n.dots||0,dir:n.dir,

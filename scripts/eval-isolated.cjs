@@ -1,5 +1,6 @@
 'use strict';
-// Antialias pairs of thin stalks and hollow or filled heads at quarter-pixel offsets.
+// Draw the five symbols at 4x resolution and average blocks to simulate
+// a dense scan. The decoder only receives the pixels and staff geometry.
 function sample(k,solid,dot,g=4){
   const w=Math.round(34*g), h=Math.round(14*g), n=4, width=w*n,height=h*n;
   const ink=new Uint8Array(width*height), labels=[];
@@ -15,11 +16,11 @@ function sample(k,solid,dot,g=4){
   }
   const lines=[-2,-1,0,1,2].map(d=>y0+g*d);
   for(const y of lines)paint(2,y-.275,w-2,y+.275);
-  const thick=k<16 ? (k%2?.08:.065) : (k%2?.074:.09);
+  const thick=k<16 ? (k%2 ? .08 : .065) : (k%2 ? .074 : .09);
   for(let i=0;i<5;i++){
     const pitch=(i*2+Math.floor(k/2))%10, x=(11.5+i*3.75)*g+((i+k*3)%5)*.2;
     const y=y0+(4-pitch)*g/2, dir=pitch>4?1:-1, stem=x-dir*.54*g, top=y+3.5*g*dir;
-    const tilt=k<16?.32:.18+(k%7)*.043;
+    const tilt=k<16 ? .32 : .18+(k%7)*.043;
     const c=Math.cos(tilt),s=Math.sin(tilt);
     paint(x-3,y-3,x+3,y+3,(a,b)=>{
       const dx=(a-x)/g,dy=(b-y)/g;
@@ -54,7 +55,7 @@ function check(engine,g=4,count=16) {
          q.type===n.type&&q.dots===n.dots&&q.step===n.step&&q.octave===n.octave);
       if(j<0){
         stats.bad++;
-        const type=labels[0]?.type+'-'+Number(dot)+'-'+n.type+'-'+n.dots;
+        const type=(solid?'quarter':'half')+'-'+Number(dot)+'-'+n.type+'-'+n.dots;
         stats.types[type]=(stats.types[type]||0)+1;
       } else {stats.correct++;labels.splice(j,1);}
     }
@@ -62,5 +63,10 @@ function check(engine,g=4,count=16) {
   return stats;
 }
 module.exports={sample,check};
-if(require.main===module)for(const gap of [3.75,4,4.125,4.25])for(const reader of ['../previous/multiscan.js','../web/multiscan.js'])
- console.log('GUARD',reader,JSON.stringify(check(require(reader),gap,32)));
+if(require.main===module){
+  // Optionally supply a prior web directory for a side-by-side comparison.
+  const engines=[require('../web/multiscan.js')];
+  if(process.argv[2])engines.unshift(require(require('node:path').resolve(process.argv[2],'multiscan.js')));
+  for(const gap of [3.75,4,4.125,4.25])for(const engine of engines)
+    console.log('GUARD',JSON.stringify(check(engine,gap,32)));
+}

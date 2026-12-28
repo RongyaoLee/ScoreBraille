@@ -8,7 +8,7 @@ jobs:
   check:
     strategy:
       matrix:
-        pages: ['208,211,212,213,214']
+        pages: ['207,208,211', '212,213,214', '204,215,216']
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     steps:
@@ -25,3 +25,22 @@ jobs:
           fi
           cd .github/checks
           python3 -u profile-mahler.py '${{ matrix.pages }}'
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      matrix:
+        index: [15000, 875033]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cp -R web previous
+          cp web/probe.cjs web/multiscan.js
+          if [ "${{ matrix.index }}" = "15000" ]; then node scripts/eval-isolated.cjs previous; fi
+          node --test tests/subpixel.test.cjs tests/isolated.test.cjs
+          node -e "const {run}=require('./scripts/eval-staff-recall.cjs'),prior=require('./previous/multiscan.js'),current=require('./web/multiscan.js'); for(let r of [prior,current]) console.log('LABELS',JSON.stringify(run(${{ matrix.index }},128,r,null,true)))"
