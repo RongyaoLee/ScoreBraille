@@ -20,12 +20,19 @@ function agreement(notes,i,reference=target){
 const scan=require('../../web/probe.cjs');
 const rows=base.staves.map((staff,i)=>({staff,notes:base.notes.filter(n=>n.staff===i)}));
 const empty=rows.map((r,i)=>i).filter(i=>!base.notes.some(n=>n.staff===i));
-const data=[];
+const test=scan.recognize(im,opts,'auto').result;
+const out={page,removed:0,remaining:0,newRows:0,notes:0,pos:0,either:0,both:0,first:0,second:0,examples:[]};
+for(const note of base.notes)if(!test.notes.some(n=>n.x===note.x&&n.y===note.y&&n.staff===note.staff&&n.type===note.type&&n.step===note.step&&n.octave===note.octave&&n.dots===note.dots))out.removed++;
 for(const i of empty){
- const notes=scan.readVacant(im,rows,i,opts,true)||[];
+ const notes=test.notes.filter(n=>n.staff===i);
+ if(!notes.length){out.remaining++;continue}
+ out.notes+=notes.length;out.newRows++;let pos=0,hits=0;
  for(const n of notes){
+   if(n.review!=='rescan'||!test.staves[i].partial)throw Error("Unflagged reread");
    const a=agreement([n],i),b=agreement([n],i,alt);
-   data.push([...n.f,Math.max(a[1],b[1]),Math.max(a[2],b[2]),Math.min(a[2],b[2])]);
+   out.pos+=Math.max(a[1],b[1]);pos+=Math.max(a[1],b[1]);out.first+=a[2];out.second+=b[2];
+   out.either+=Math.max(a[2],b[2]);hits+=Math.max(a[2],b[2]);out.both+=Math.min(a[2],b[2]);
  }
+ out.examples.push([i+1,notes.length,pos,hits]);
 }
-console.log('STATS',page,JSON.stringify(data));
+console.log('VERIFY',JSON.stringify(out));
