@@ -1,17 +1,15 @@
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9)
 
-**谱点 v0.3.8** 面向盲人音乐学习者，免费、开源，在本机处理乐谱。
+**谱点 v0.3.9** 面向盲人音乐学习者，全部功能免费，乐谱留在本机。
 
-- 增加俄语、韩语、日语、法语。切换语言会暂停播报，保留手动修改、当前位置和盲文。设备须有对应的离线语音。
-- 自动处理和进阶识谱开启时，尝试补读密集总谱的空位。补回的音仍需核对，可能漏掉音符或小节。按 Alt + Shift + N 跳至下一处待核对。
-- 导出音名时保留缺行和局部补读提示。改进导入过程中切换语言的处理，避免误导出旧谱。
-- 本次先提供 Windows 和离线网页版。Android 仍可使用 v0.3.7 原签名包，新 APK 待同证书签名核验后再添加。
+- 开启「自动选择」和「进阶识谱」后，密集总谱中没读出音符的行会再次检查。极小谱距下，检查附点和双符梁，减少把附点四分读成四分、把十六分读成八分的风险。
+- 按 Alt + Shift + N 跳到待核对音符。补读可能只恢复一个音，不能据此判断整行、小节或声部完整。建议优先使用分谱或 MusicXML，练习和压印前请核对。
+- Windows 与离线网页版可在下方下载。Android 暂用 [v0.3.7 原签名安装包](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk)，新包待原证书签名核验。
 
-**ScoreBraille v0.3.8** is free and open source. Your score stays on your device.
+**ScoreBraille v0.3.9** is free and open source. Scores stay on your device.
 
-- Choose Chinese, English, Russian, Korean, Japanese or French. Install a matching offline voice or use your screen reader.
-- Advanced scan with Auto retries empty staff positions in dense scores. Use Alt + Shift + N to visit flagged notes. Note-name exports retain incomplete-bar notices.
-- Proofread the selected part, clef, pitches, rhythms and braille before practice or embossing. The interface language does not imply certification for national braille conventions.
-- Windows and offline web downloads are available. Android v0.3.7 remains available until the new APK is signed and verified.
+- With Auto and Advanced scan enabled, the reader checks empty staves again. At very small staff spacings it checks for faint dots and merged double beams before accepting durations.
+- Press Alt + Shift + N to review flagged notes. A recovered staff may contain just one candidate. Check parts, bars, pitches, durations and braille before practice or embossing. Prefer a separate part or MusicXML when available.
+- Windows and offline web downloads are below. The last signed Android download is v0.3.7 until verification of the new APK.
 
-[测试说明 / Test notes](https://github.com/RongyaoLee/ScoreBraille/blob/main/docs/reader-update-3.md)
+[识谱测试与局限 / Test notes and limitations](https://github.com/RongyaoLee/ScoreBraille/blob/main/docs/reader-039.md)

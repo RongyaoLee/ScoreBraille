@@ -109,12 +109,19 @@ internal static class SignOffline {
         Require(!File.Exists(result), "签名结果文件已存在。请另存已有 APK 或把工具重新解压到空目录。");
         string java = Java();
         if (java == null) return 1;
-        Run(java, "--check-runtime", null);
+        try {
+            Run(java, "--check-runtime", null);
+        } catch (InvalidOperationException) {
+            java = Pick("当前 Java 不兼容，请选择可信的 Java 17 或更高版本的 bin\\java.exe", "java.exe");
+            if (java == null) return 1;
+            Run(java, "--check-runtime", null);
+        }
         string key = FindKey();
         if (key == null) return 1;
         string dpapi = Path.Combine(Path.GetDirectoryName(key), Secret);
         Require(File.Exists(dpapi), "请确认原签名目录内有配套的 " + Secret + "。");
-        string prompt = "为谱点 " + Kit.Version + " 签名？\n\n原签名文件\n" + key +
+        string prompt = "为谱点 " + Kit.Version + " 签名？\n构建 " + Kit.RunId + " · " + Kit.Source +
+            "\n\n原签名文件\n" + key +
             "\n\nJava\n" + java + "\n\nAPK SHA-256\n" + Kit.Apk +
             "\n\n原证书 SHA-256\n" + Kit.Certificate +
             "\n\n仅限原 Windows 用户，操作在本机完成。请确认以上程序和文件均来自可信位置。";
@@ -131,8 +138,14 @@ internal static class SignOffline {
             Array.Clear(raw, 0, raw.Length);
             if (File.Exists(temp)) File.Delete(temp);
         }
-        MessageBox.Show("已通过原证书及 Android v1、v2、v3 签名校验。\n只需交回这个 APK\n" +
-            result + "\n切勿发送密钥、凭据或整个目录。", Title);
+        string digest;
+        using (var apk = File.OpenRead(result))
+        using (var hash = SHA256.Create()) {
+            digest = BitConverter.ToString(hash.ComputeHash(apk)).Replace("-", "").ToLowerInvariant();
+        }
+        MessageBox.Show("谱点 " + Kit.Version + " 已通过原证书及 Android v1、v2、v3 签名校验。" +
+            "\n构建 " + Kit.RunId + " · " + Kit.Source + "\n只需交回这个 APK\n" + result +
+            "\n\n签名后 SHA-256\n" + digest + "\n切勿发送密钥、凭据或整个目录。", Title);
         return 0;
     }
 

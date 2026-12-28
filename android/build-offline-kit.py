@@ -25,6 +25,10 @@ def run(*args):
 
 def build():
     tag = (root / "VERSION").read_text(encoding="utf-8").strip()
+    run_id = os.environ.get("GITHUB_RUN_ID", "local")
+    source_sha = os.environ.get("GITHUB_SHA", "local")
+    if not re.fullmatch(r"(?:[0-9]{1,24}|local)", run_id) or not re.fullmatch(r"(?:[a-f0-9]{40}|local)", source_sha):
+        raise ValueError("Unexpected build identifier")
     certificate = (tools / "release-cert.sha256").read_text(encoding="utf-8").strip()
     if not re.fullmatch(r"v\d+\.\d+\.\d+(-[a-z0-9.]+)?", tag):
         raise ValueError("Unexpected version")
@@ -43,7 +47,7 @@ def build():
         run("jar", "--create", "--file", out / "signer.jar", "-C", temp, "SignRelease.class")
         run("java", "-cp", os.pathsep.join(str(out / k) for k in ("signer.jar", "apksig.jar")),
             "SignRelease", "--check-runtime")
-        constants = dict(Version=tag, Certificate=certificate, Library=expected_lib,
+        constants = dict(Version=tag, RunId=run_id, Source=source_sha[:12], Certificate=certificate, Library=expected_lib,
                          Apk=sha(out / apk_name), Signer=sha(out / "signer.jar"))
         generated = temp / "Kit.cs"
         generated.write_text("internal static class Kit {\n" + "".join(
@@ -64,6 +68,9 @@ def build():
             raise ValueError("Tampered input accepted")
     readme = """谱点 {version} 离线签名工具，仅供原签名维护者使用
 
+构建编号 {run_id}，源代码版本 {source_sha}
+请核对确认窗口中的构建编号和代码版本与本次下载一致。
+
 1. 从自己仓库已核对的构建下载，完整解压到新的本机目录。核对构建日志中的 SignOffline.exe SHA-256。请勿从压缩包内直接运行。
 2. 在原 Windows 账户下双击 SignOffline.exe。需要 Windows 10 或 11 x64、.NET Framework 4.8 和可信的 Java 17 或以上版本。若提示选择 Java，请选择已安装的 JDK 的 bin 文件夹内的 java.exe。
 3. 若未找到原签名文件，请在本地对话框中选择原项目 .signing 文件夹内的 ScoreBraille-release.p12。与之配套的 ScoreBraille-release.dpapi 必须保留在原目录。核对版本、证书、APK 指纹和路径后确认。
@@ -71,7 +78,7 @@ def build():
 
 APK SHA-256  {apk}
 原发布证书 SHA-256  {cert}
-""".format(version=tag, apk=constants["Apk"], cert=certificate)
+""".format(version=tag, run_id=run_id, source_sha=source_sha, apk=constants["Apk"], cert=certificate)
     (out / "README.txt").write_text(readme, encoding="utf-8-sig")
     for item in sorted(out.iterdir()):
         print(sha(item), item.name)
