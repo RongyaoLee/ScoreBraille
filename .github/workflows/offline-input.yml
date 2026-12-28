@@ -1,0 +1,23 @@
+name: Prepare verified public offline signing input
+on:
+  push:
+    branches: ["test/offline-input-037"]
+    paths: [".github/workflows/offline-input.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          github-token: ${{ github.token }}
+          run-id: 52205708370
+      - name: Encode only the pinned unsigned application for the offline machine
+        run: |
+          echo 'c52755b4c73eaf19b71b7ca9f456a93c76eb72559894d9df818f278648a3128f  ScoreBraille-unsigned.apk' | sha256sum -c -
+          stat --printf='APK_BYTES %s\n' ScoreBraille-unsigned.apk
+          base64 -w 384 ScoreBraille-unsigned.apk | sed 's/^/UNSIGNED37 /'
