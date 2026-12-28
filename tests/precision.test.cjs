@@ -110,3 +110,25 @@ test('faint outer rulings retain paper order and do not turn rests or bars into 
     }
   }
 });
+
+test('partial rows respect the selected bass clef and key signature',()=>{
+  const opts={advanced:true,clef:'F',fifths:-2};
+  const {staves,notes}=multi.recognize(page(6,2,225),opts).result;
+  assert.deepEqual(staves.map(s=>!!s.partial),[false,true,true,false,false,false,false]);
+  const bass=notes.filter(n=>n.staff===2);
+  assert.equal(bass.length,5);
+  assert.ok(bass.every(n=>n.step==='B' && n.octave===2 && n.alter===-1 && n.review==='rescan'));
+});
+
+test('a stronger ruling outside the fit prevents a whole-space pitch shift',()=>{
+  const {fixture}=require('../scripts/eval-staff-recall.cjs');
+  for(const k of [288,5139]){
+    const {image,labels,g}=fixture(k);
+    const {staves,notes}=multi.recognize(image,{advanced:true}).result;
+    assert.equal(staves.length,7);
+    for(const n of notes.filter(n=>n.staff===5)){
+      assert.ok(labels.some(q=>q.row===5 && Math.abs(q.x-n.x)<.67*g &&
+        n.step===q.step && n.octave===q.octave));
+    }
+  }
+});

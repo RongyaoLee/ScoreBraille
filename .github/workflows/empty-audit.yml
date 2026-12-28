@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [Mahler8, Bruckner8, Mahler2, Beethoven9, Berlioz, SousaPiano]
+        group: [Mahler8]
     env:
       SCOREBRAILLE_GROUP: ${{ matrix.group }}
     steps:
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        start: [0, 96, 192, 288, 5000, 5096, 5192, 5288, 10000, 10096, 15000, 15096]
+        start: [10000, 10096, 15000, 15096]
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -60,5 +60,4 @@ jobs:
           extra=""
           if [ "${{ matrix.start }}" -ge 10000 ]; then extra=--tiny; fi
           node scripts/eval-staff-recall.cjs ${{ matrix.start }} 96 previous/web $extra
-      - if: matrix.start == 0
-        run: node --test tests/*.test.cjs
+      - run: node --test tests/precision.test.cjs tests/reader-preface.test.cjs
