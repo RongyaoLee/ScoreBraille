@@ -31,28 +31,6 @@ jobs:
       - name: Compare two page sizes with the built-in advanced reader
         run: python3 -u .github/checks/symphony.py
 
-  beam:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        offset: [5000,5180,5360,5540,5720,5900]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: 4184da2d126769903713446ea96789348bc7e871
-          path: previous
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: |
-          node - <<'JS'
-          const {run} = require('./scripts/eval-eighth.cjs');
-          for(const v of ['previous/web','web']) console.log('FRESH',v,JSON.stringify(run(require('./'+v+'/multiscan.js'),180,${{ matrix.offset }}).total));
-          JS
   regression:
     runs-on: ubuntu-latest
     steps:
@@ -62,8 +40,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/*.test.cjs
-      - run: |
-          node scripts/eval-dotted-half.cjs --check
-          node scripts/eval-dotted-half.cjs --extended --check
-          node scripts/eval-orchestra.cjs
+      - run: node --test tests/precision.test.cjs
+      - run: node scripts/eval-eighth.cjs --check

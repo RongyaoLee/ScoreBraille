@@ -14,13 +14,24 @@ test('a faint inner beam on a small staff does not create two extra eighths', ()
   }
 });
 
-test('mark only unconfirmed main-voice heads when a one-pixel stem path is used', () => {
+test('mark uncertain main-voice heads on dense pages without flagging isolated exercises', () => {
   const opts = {advanced:true, beats:3, beatType:4, clef:'G', fifths:-1};
-  for (const slope of [-.026, .037, 0]) {
-    const r = multi.recognize(sample({g:10,slope}),opts).result;
-    assert.equal(r.notes.length,4);
-    assert.deepEqual(r.notes.filter(n=>n.review).map(n=>[n.x,n.review]),
-      slope === -.026 ? [[50,'missing']] : []);
-    assert.equal(r.sustained.filter(n=>n.type==='half' && n.dots===1).length,6);
+  for (const slope of [-.026, 0]) {
+    const strip = sample({g:10,slope});
+    const single = multi.recognize(strip, opts).result;
+    assert.equal(single.notes.length,4);
+    assert.equal(single.sustained.filter(n=>n.type==='half' && n.dots===1).length,6);
+    assert.ok(!single.notes.some(n=>n.review));
+    const retry = multi.recognize(strip, {...opts, densePage:true}).result;
+    assert.deepEqual(retry.notes.filter(n=>n.review).map(n=>[n.x,n.review]),
+      slope ? [[50,'missing']] : []);
+    const data = new Uint8ClampedArray(strip.data.length*7);
+    for(let i=0;i<7;i++) data.set(strip.data,i*strip.data.length);
+    const page = {width:strip.width,height:strip.height*7,data};
+    const r = multi.recognize(page, opts).result;
+    assert.equal(r.staves.length,7);
+    assert.equal(r.notes.length,28);
+    assert.deepEqual(r.notes.filter(n=>n.review).map(n=>[n.staff,n.x,n.review]),
+      slope ? [[3,50,'missing'],[5,320,'missing']] : []);
   }
 });

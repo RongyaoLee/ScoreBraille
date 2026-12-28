@@ -413,7 +413,7 @@
       let segment;
       const crop = strip(image, start, end, slope);
       const leveled = level(crop.data, crop.width, crop.height);
-      try { segment = selector.recognize(crop, options); }
+      try { segment = selector.recognize(crop, dense ? {...options, densePage:true} : options); }
       catch (_) { continue; }
       if (leveled) { segment.used = 'enhanced'; segment.quality = 'low-contrast'; }
       if (segment.result.staves.length !== 1) continue;

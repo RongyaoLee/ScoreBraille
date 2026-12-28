@@ -1331,7 +1331,7 @@
       const result = scan(shear);
       // Recheck only rows where the one-pixel path actually rescued a stem.
       // Preserve the isolated sustain part and mark uncertain main-voice heads.
-      if (shear && shear.used && result.notes.length) {
+      if (shear && shear.used && (rows.length >= 7 || options?.densePage) && result.notes.length) {
         const control = scan(null).notes;
         for (const n of result.notes) {
           if (!control.some(p => p.y === n.y && Math.abs(p.x - n.x) <= .5*s.g))
