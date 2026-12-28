@@ -579,6 +579,25 @@
     return false;
   }
 
+  // Check source pixels before a binary threshold has filled the oval.
+  // A weak depression vetoes an uncertain quarter. Strong support also
+  // requires a dark rim on both sides and ink above and below the hole.
+  function opening(ink,x,y) {
+    let peak=0,dip=0,closed=false;
+    for(let r=y-1;r<=y+1;r++){
+      const left=Math.max(ink(x-1,r),ink(x-2,r));
+      const right=Math.max(ink(x+1,r),ink(x+2,r));
+      const centre=ink(x,r);
+      const v=(left+right)/2-centre;
+      peak=Math.max(peak,v);dip+=v;
+      const above=Math.max(ink(x,r-1),ink(x,r-2));
+      const below=Math.max(ink(x,r+1),ink(x,r+2));
+      if(Math.min(left,right)>centre+70 && Math.min(above,below)>centre+44)closed=true;
+    }
+    if(peak<=42 || dip<=30)return 0;
+    return closed && dip>70 ? 2 : 1;
+  }
+
   // A grey speck can be part of the staff or a stroke running through
   // the dot window. Subtract the local ruling and check for a small
   // island with a clear interval either side.
@@ -681,15 +700,16 @@
           if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
             mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
           if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+          let reading=n;
           if(g>=3.75 && g<=4.25 && n.type==='quarter') {
-            let peak=0,dip=0;
-            for(let r=y-1;r<=y+1;r++){
-              const left=Math.max(ink(x-1,r),ink(x-2,r));
-              const right=Math.max(ink(x+1,r),ink(x+2,r));
-              const v=(left+right)/2-ink(x,r);
-              peak=Math.max(peak,v);dip+=v;
+            const hole=opening(ink,x,y);
+            if(hole) {
+              if(deep || hole!==2 || n.clutter || n.score<.8 ||
+                 x<Math.max(.12*w,8*g) || x>w-3*g)continue;
+              if(!!n.dots!==dotSpot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+              reading={...n,type:'half'};
+              reading.duration=omr.durationOf(reading);
             }
-            if(peak>42 && dip>30)continue;
           }
           if(deep) {
             if(n.type!=='quarter' && n.type!=='half')continue;
@@ -724,7 +744,7 @@
             if(n.type==='eighth' && n.beams?.length &&
                splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
           }
-          events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+          events.push({x,y,step:n.step,octave:n.octave,type:reading.type,duration:reading.duration,dots:n.dots||0,dir:n.dir,
             measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
         }
         // Require unanimity on the darker profile. Stop as soon as
@@ -752,12 +772,13 @@
       }
       for(const n of readings[0]) {
         const votes=readings.slice(1,3).filter(list=>list.some(p=>same(p,n,.55,.45)));
-        if(votes.length>=(g<5?1:2))accept(n);
+        if(votes.length>=(g<5 && n.type!=='half'?1:2))accept(n);
       }
       // At small gaps the middle scale can miss a head that both other
       // passes found. A nearby dissenting read takes priority over recovery.
       if(g<5) {
         for(const n of readings[1]){
+          if(n.type==='half')continue;
           if(readings[0].some(p=>Math.abs(p.x-n.x)<1.16*g))continue;
           if(readings[2].some(p=>same(p,n,.4,.4)))accept(n);
         }

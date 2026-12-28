@@ -3,7 +3,7 @@
 function sample(k,solid,dot,g=4){
   const w=Math.round(34*g), h=Math.round(14*g), n=4, width=w*n,height=h*n;
   const ink=new Uint8Array(width*height), labels=[];
-  const y0=h/2+(k%4)*.25-.375;
+  const y0=h/2+(k%4)*.25-.375+(k<16?0:.11);
   function paint(l,t,r,b,cond=null){
     for(let v=Math.max(0,Math.floor((t+.5)*n));v<Math.min(height,(b+.5)*n);v++){
       const y=(v+.5)/n-.5;if(y<t||y>b)continue;
@@ -15,11 +15,12 @@ function sample(k,solid,dot,g=4){
   }
   const lines=[-2,-1,0,1,2].map(d=>y0+g*d);
   for(const y of lines)paint(2,y-.275,w-2,y+.275);
-  const thick=k%2?.08:.065;
+  const thick=k<16 ? (k%2?.08:.065) : (k%2?.074:.09);
   for(let i=0;i<5;i++){
     const pitch=(i*2+Math.floor(k/2))%10, x=(11.5+i*3.75)*g+((i+k*3)%5)*.2;
     const y=y0+(4-pitch)*g/2, dir=pitch>4?1:-1, stem=x-dir*.54*g, top=y+3.5*g*dir;
-    const c=Math.cos(.32),s=Math.sin(.32);
+    const tilt=k<16?.32:.18+(k%7)*.043;
+    const c=Math.cos(tilt),s=Math.sin(tilt);
     paint(x-3,y-3,x+3,y+3,(a,b)=>{
       const dx=(a-x)/g,dy=(b-y)/g;
       const u=dx*c-dy*s,v=dx*s+dy*c;
@@ -61,5 +62,5 @@ function check(engine,g=4,count=16) {
   return stats;
 }
 module.exports={sample,check};
-if(require.main===module)for(const gap of [4,4.25])for(const reader of ['../previous/multiscan.js','../web/multiscan.js'])
- console.log('GUARD',reader,JSON.stringify(check(require(reader),gap)));
+if(require.main===module)for(const gap of [3.75,4,4.125,4.25])for(const reader of ['../previous/multiscan.js','../web/multiscan.js'])
+ console.log('GUARD',reader,JSON.stringify(check(require(reader),gap,32)));

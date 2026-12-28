@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 9
     strategy:
       matrix:
-        index: [15000, 157335]
+        index: [15000, 362731]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,4 +43,4 @@ jobs:
           cp web/probe.cjs web/multiscan.js
           if [ "${{ matrix.index }}" = "15000" ]; then node scripts/eval-isolated.cjs; fi
           node --test tests/subpixel.test.cjs
-          node -e "const {run}=require('./scripts/eval-staff-recall.cjs'),prior=require('./previous/multiscan.js'),current=require('./web/multiscan.js'); for(let r of [prior,current]) console.log('LABELS',JSON.stringify(run(${{ matrix.index }},112,r,null,true)))"
+          node -e "const {run}=require('./scripts/eval-staff-recall.cjs'),prior=require('./previous/multiscan.js'),current=require('./web/multiscan.js'); for(let r of [prior,current]) console.log('LABELS',JSON.stringify(run(${{ matrix.index }},128,r,null,true)))"
