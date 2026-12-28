@@ -1,6 +1,6 @@
 # 谱点 · 试用指南
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8-r1) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8-r1) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8-r1) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8-r1) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8-r1) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8-r1)
 
 在顶部“语言”菜单选择中文、英语、俄语、韩语、日语或法语。按“下一小节”试听示例的第二小节。自动朗读需安装所选语言的本机离线语音。读屏用户也可以关闭自动播报，用系统读屏阅读音名和时值。更换界面语言不会自动变更谱号、调号或音乐盲文规范。
 
@@ -85,3 +85,7 @@ Android 请安装 ScoreBraille-release.apk。0.3.2 正式版可直接覆盖升�
 3. A4 校样 PDF 用于目视检查布局。普通打印机不会生成可触摸凸点。装订宜用活页环或梳式装订，避免挤压正文。盲文仍需人工校对。
 
 [DBT 导入已排版的 BRF](https://duxburysystems.com/documentation/dbtmac12.7/Content/miscellaneous/brf_files.htm)
+
+## 网页中的空行提示
+
+网页修订 1 会在跨过没读出音符的谱行时，先说原图行号，再读当前位置。只练一个声部时，其他声部的行不算缺音。展开“查看全部音名与时值”，可按标题核对各行，包括没有读出音符的行。计数只包含软件已定位的谱行。

@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8-r1) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8-r1) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8-r1) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8-r1) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8-r1) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8-r1)
 
 Use Language to select a language and install a matching offline voice. The built-in sample has two bars. Choose Next bar to check the second one. Switching languages keeps the score and your place. Review partial readings before practicing or embossing. Language selection does not change the braille code.
 
@@ -70,3 +70,7 @@ Ask a music braille reader to proofread output before using it for a lesson, exa
 Open **Printing and binding** in the reader. The selected part, staff, excerpt or reading is retained. The default 32 cells include 3 for binding. Set the extra margin to 0 if the embosser adds it. The page number and spacer use two of the 25 lines. If a bar does not fit, increase the width within your device's limits or reduce the margin.
 
 Use **Test first page (BRF)** with a six-dot embosser. [Preserve the formatted BRF](https://duxburysystems.com/documentation/dbtmac12.7/Content/miscellaneous/brf_files.htm), including spaces, line breaks and page breaks. Disable translation, reflow and additional numbering. Check both ends of each line, the page number and hole positions by touch. Export the bound BRF after checking the sample. For two-sided work, enable interpoint on the device too. The file mirrors the margin on even pages. Ring or comb binding allows pages to lie flat. The A4 PDF is a visual proof only. An ordinary printer cannot raise dots. Proofread the music before embossing.
+
+## If the reader skips a line
+
+On the updated web app, you hear the original line number before the reader moves past a detected staff with no notes. Selecting one part excludes the other instruments from these warnings. Expand **All notes and durations** and navigate by heading to review each detected line. A missing reading does not establish a rest.
