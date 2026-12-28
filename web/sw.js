@@ -1,5 +1,5 @@
 // Cache only the static shell. No user file, blob, or feedback is stored.
-const name = 'scorebraille-shell-0.3.7-binding';
+const name = 'scorebraille-shell-0.3.7-print';
 const files=['./','./index.html','./app.js','./app.css','./locale.js','./engine-i18n.js','./omr.js','./reader.js','./enhance.js','./multiscan.js','./hands.js','./model.js','./braille.js','./score.js',
   './icon-192.png','./icon-512.png','./manifest.webmanifest','./icon.svg'];
 const paths=new Set(files.map(path=>new URL(path,self.registration.scope).href));

@@ -12,6 +12,8 @@
     return typeof document !== 'undefined' && /^en(?:-|$)/i.test(document.documentElement?.lang || '');
   }
   const messages = [
+    ['每行 20 至 48 方，每页 8 至 40 行，装订边 0 至 6 方，行距 1 或 2 行，请填写整数。','Use whole numbers. Set 20–48 cells, 8–40 lines, a 0–6 cell margin and spacing of 1 or 2.'],
+    ['调号或拍号组合超出正文宽度，请增加每行方数。','A signature exceeds the available width. Increase the cell count.'],
     ['校样过长，请选择较短的节选。','Proof too large. Choose a shorter excerpt.'],
     // Import and file errors.
     ['不支持带自定义实体的 XML。','XML with custom entities is not supported.'],
