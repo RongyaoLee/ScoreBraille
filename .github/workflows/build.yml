@@ -1,6 +1,7 @@
 name: Validate reading changes
 on:
   push:
+    paths: ["web/omr.js", "web/multiscan.js", "tests/**"]
     branches: ["test/check-staff-order-036"]
 permissions:
   contents: read

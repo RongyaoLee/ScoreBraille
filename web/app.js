@@ -303,7 +303,7 @@
     const settings=[clef==='F'?tr('低音谱号','Bass clef'):tr('高音谱号','Treble clef'),
       beats+'/'+beatType, keyName(fifths)].join(tr('，',', '));
     const pending=settingsPending();
-    const hints=state.hints=state.undo.length || pending ? {} : StaffOMR.suggestions(state.staves,state.options);
+    const hints=state.hints=state.undo.length || state.otherVoice?.undo?.length || state.longVoice || pending ? {} : StaffOMR.suggestions(state.staves,state.options);
     const suggested=[hints.fifths?keyName(hints.fifths):'',hints.meter].filter(Boolean).join(tr('，',', '));
     const hint=pending ? tr('新设置尚未应用。','New settings not yet applied.') : suggested ? tr('可能是 '+suggested+'，尚未应用，请核对。',
       'Possible match, '+suggested+'. Check before applying.') : '';
@@ -650,6 +650,13 @@
     delete $('chips').dataset.start;
     measureSummary(); select(state.index,true); state.cell=0; output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
+    if (img && state.longVoice) {
+      // Each group is serialized in its own MusicXML measure. Its length
+      // says nothing about missing beats in the original printed score.
+      const index=messages.indexOf(EngineI18n.text('有小节总时值与拍号不一致，请检查漏音或弱起。'));
+      if (index>=0) messages.splice(index,1);
+      messages.unshift($('voiceHint').textContent);
+    }
     if (img && !state.longVoice && state.scan.disagreement) messages.unshift(tr('不同处理方式读出的音符不一致，请对照原谱逐行检查。','Scan results differ. Check each line against the score.'));
     if (img && !state.longVoice) state.rows.forEach((row,i)=>{
       if (!row.count) {
@@ -737,7 +744,7 @@
     }
   });
   action('tryHints',()=>{
-    if (!state.canvas || state.undo.length || !state.hints || $('tryHints').hidden || settingsPending()) return;
+    if (!state.canvas || state.longVoice || state.otherVoice?.undo?.length || state.undo.length || !state.hints || $('tryHints').hidden || settingsPending()) return;
     const key=$('fifths').value, meter=$('meter').value;
     if (state.hints.fifths) $('fifths').value=String(state.hints.fifths);
     if (state.hints.meter) $('meter').value=state.hints.meter;
@@ -969,7 +976,11 @@
   action('download',()=>save({unicode:'.txt',brf:'.brf',dots:'-dots.txt'}[state.mode],selected()));
   action('saveBrf',()=>save('.brf',state.result.brf));
   action('saveXml',()=>save('.musicxml',state.xml));
-  action('saveNotes',()=>save('-notes.txt',Array.from($('allNotes').children,p=>p.textContent).join('\r\n')));
+  action('saveNotes',()=>{
+    const lines=Array.from($('allNotes').children,p=>p.textContent);
+    if (state.longVoice) lines.unshift($('voiceHint').textContent);
+    save('-notes.txt',lines.join('\r\n'));
+  });
   function dialog(report) {
     $('manualTitle').textContent=report?tr('反馈需求','Feedback'):tr('使用帮助','Help');
     $('how').hidden=report; $('report').hidden=!report;$('copied').textContent='';
