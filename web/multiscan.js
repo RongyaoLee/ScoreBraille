@@ -549,19 +549,18 @@
 
   // In a tiny scan an unresolved flag or beam often looks like a
   // quarter. Veto lateral ink around the tip relative to the same row.
-  function bareTip(ink,x,y,g,dir) {
-    const stem=x-dir*round(.54*g);
-    let previous=0;
+  function bareTip(ink,stem,y,g,dir) {
+    const previous=[0,0];
     for(let d=round(1.9*g);d<=round(4.1*g);d++){
       const v=y+d*dir;
       const bg=[-12,-9,-6,6,9,12].map(dx=>ink(stem+dx,v)).sort((a,b)=>a-b)[2];
-      let peak=0;
       for(const side of [-1,1]) {
         const at=j=>ink(stem+j*side,v);
-        peak=Math.max(peak,at(2)+at(3)+at(4)-3*bg);
+        const peak=at(2)+at(3)+at(4)-3*bg;
+        const i=side<0?0:1;
+        if(peak>335 || (peak>104 && previous[i]>104))return false;
+        previous[i]=peak;
       }
-      if(peak>335 || (peak>104 && previous>104))return false;
-      previous=peak;
     }
     return true;
   }
@@ -611,7 +610,7 @@
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
           mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
-        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+        if(g<5 && n.type==='quarter' && !bareTip(ink,round((n.stemX+.5)/scale-.5),y,g,n.dir))continue;
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
