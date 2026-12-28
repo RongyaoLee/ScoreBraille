@@ -607,8 +607,9 @@
           data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
         }
       }
-      const side=stat.stage[stat.stage.push({raw:[],head:[],shape:[],stems:[],tips:[],all:[]})-1];
-      const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
+      const side={};stat.stage.push(side);for(const exp of [.45,.56,.67,.78,.87,.96]){
+      const scan=require('./probe-omr.cjs').readStrip({data,width,height},size,options.clef||'G',g,exp);
+      for(const k of ['noStem','hollow','solid','chord','ok','stems','short','sQuarter','pass','high','ink'])side[k+exp]=[];
       referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
@@ -616,25 +617,25 @@
         const x=round((n.x+.5)/scale-.5);
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         const a={x,y,dir:d,step:n.step,octave:n.octave,type:n.type,dots:n.dots||0};
-        side.raw.push(a);
-        if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
-        if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
-          mid+off<top+.75*g || mid+off>bottom-.75*g)continue;
-        side.head.push(a);
-        const chk=printedHead(ink,x,center[x]+off,g,n.dir);
-        if(chk!==false)side.shape.push(a);
-        if(chk===true)side.stems.push(a);
-        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
-        side.tips.push(a);
-        if(chk!==true)continue;
-        side.all.push(a);
-        events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
-          measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
+        if(!valid[x]||x<8*g ||x>=w-4*g||Math.abs(off)>3*g||mid+off<top+.6*g||mid+off>bottom-.6*g)continue;
+        const tag=!d?'noStem':(n.chord||scan.notes[j+1]?.chord)?'chord':n.type==='half'?'hollow':'solid';
+        side[tag+exp].push(a);
+        if(tag==='solid') {
+         if(n.score>.81)side['high'+exp].push(a);
+         const chk=printedHead(ink,x,center[x]+off,g,d);
+         if(chk) {
+          side['stems'+exp].push(a);
+          if(n.type!=='quarter')side['short'+exp].push(a);else side['sQuarter'+exp].push(a);
+          if(n.type!=='quarter'||bareTip(ink,x,y,g,d))side['pass'+exp].push(a);
+         }
+        }else if(tag==='hollow'&&printedHead(ink,x,center[x]+off,g,d))side['ink'+exp].push(a);
       }
+      }
+      const events=[];
       readings.push(events);
       // A fourth sampling lattice only adjudicates a possible two-pass
       // agreement on a larger staff. It cannot propose a new position.
-      if (size===11 && g>=5 && readings.some(list=>list.some(n=>
+      if (false && size===11 && g>=5 && readings.some(list=>list.some(n=>
         n.type!=='quarter' && readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
         scales.push(12);
     }

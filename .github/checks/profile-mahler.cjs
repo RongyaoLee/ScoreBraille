@@ -34,4 +34,5 @@ for(const i of empty){
  }
  out.push(data);
 }
-console.log('PROFILE',page,JSON.stringify(out));
+const totals={};for(const row of out) for(const k in row)if(Array.isArray(row[k]))totals[k]=row[k].map((v,i)=>v+(totals[k]?.[i]||0));
+console.log('PROFILE',page,JSON.stringify([totals]));

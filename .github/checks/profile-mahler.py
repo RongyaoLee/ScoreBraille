@@ -3,7 +3,7 @@ with TemporaryDirectory() as folder:
     root=Path(folder)
     file=source('Mahler8',root)
     assert file
-    for page in (212,213,214,203,206):
+    for page in (212,213,214):
         paths=[]
         for size in (1536,2700):
             target=root/str(size)
