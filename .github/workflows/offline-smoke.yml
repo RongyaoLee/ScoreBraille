@@ -1,0 +1,54 @@
+name: Offline signer smoke test using a disposable runner key
+on:
+  push:
+    branches: ["test/windows-signer-037"]
+    paths: [".github/workflows/offline-smoke.yml"]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-signing-library
+          path: .build/publish
+          run-id: 52192329697
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          run-id: 52192329697
+          github-token: ${{ github.token }}
+      - name: Test the offline steps on an isolated VM with an ephemeral identity
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path (Get-Location) 'work/offline037'
+          [IO.File]::WriteAllText((Join-Path $work 'unsigned.b64'),[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path 'ScoreBraille-unsigned.apk'))))
+          if (Test-Path '.signing') { throw 'Expected an empty temporary runner' }
+          & ./android/sign-windows.ps1 -Initialize
+          Add-Type -AssemblyName System.Security
+          $tmp=[IO.File]::ReadAllBytes((Resolve-Path '.signing/ScoreBraille-release.dpapi'))
+          $env:SB_TEST=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($tmp,$null,'CurrentUser'))
+          & keytool -exportcert -alias scorebraille -keystore .signing/ScoreBraille-release.p12 -storepass:env SB_TEST -file ephemeral.der
+          $env:SB_TEST=$null
+          $testCert=(Get-FileHash -LiteralPath 'ephemeral.der').Hash.ToLowerInvariant()
+          $src=Join-Path $work 'android/SignRelease.java'
+          [IO.File]::WriteAllText($src,[IO.File]::ReadAllText($src).Replace('TEST_CERT_SHA',$testCert))
+          & powershell.exe -NoProfile -File (Join-Path $work 'sign.ps1')
+          if ($LASTEXITCODE -ne 0) { throw 'Offline signer failed' }
+          $lines=[IO.File]::ReadAllLines((Join-Path $work 'outputs/ScoreBraille-0.3.7-signed.txt'))
+          [IO.File]::WriteAllBytes((Join-Path $work 'roundtrip.apk'), [Convert]::FromBase64String(($lines[1..($lines.Length-1)] -join '')))
+          $sha=(Get-FileHash -LiteralPath (Join-Path $work 'roundtrip.apk')).Hash
+          if ($sha -ne $lines[0].Split(' ')[1]) { throw 'Transfer digest mismatch' }
+          Write-Host 'Disposable-key offline test passed. No APK, key or password uploaded.'
