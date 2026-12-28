@@ -404,13 +404,13 @@
     const {data,width:w,height:h}=image;
     const g=staff.gap, mid=staff.lines[2], tilt=staff.slope||0;
     const count=Math.min(36,Math.max(10,round(w/(8*g))));
-    const stride=w/count, radius=Math.ceil(3.5*g);
+    const stride=w/count, radius=Math.ceil(4*g);
     const ink=(x,y)=>{
       if(x<0||x>=w||y<0||y>=h) return 0;
       const p=(y*w+x)*4;
       return (255-(data[p]+2*data[p+1]+data[p+2])*.25)*data[p+3]/255;
     };
-    const points=[], seen=[0,0,0,0,0];
+    const points=[], windows=[], seen=[0,0,0,0,0];
     for(let i=0;i<count;i++) {
       const cx=(i+.5)*stride, hist=new Float64Array(2*radius+1);
       const a=Math.max(0,round(cx-stride*.62)), b=Math.min(w,round(cx+stride*.62));
@@ -418,8 +418,8 @@
         const top=round(mid+(x-w/2)*tilt)-radius;
         for(let p=0;p<hist.length;p++) hist[p]+=ink(x,top+p)/(b-a);
       }
-      let best=0, fit;
-      for(let d=-Math.floor(.78*g);d<=.78*g;d++){
+      const fits=[];
+      for(let d=-Math.floor(1.3*g);d<=1.3*g;d++){
         const weights=[];
         let sum=0,offset=0;
         for(let k=-2;k<=2;k++) {
@@ -435,11 +435,23 @@
         }
         const support=weights.filter(v=>v>20).length;
         const score=sum-12*Math.abs(d)-34*(5-support)-32*Math.abs(offset/sum);
-        if (support>=4 && score>best) {
-          best=score;
-          fit={x:cx,dy:d+offset/sum,weights};
-        }
+        if (support>=4 && score>0) fits.push({x:cx,dy:d+offset/sum,weights,score});
       }
+      windows.push(fits.sort((a,b)=>b.score-a.score));
+    }
+    // One faint outer line can displace a four-line fit by a whole
+    // space. Use the strongest shared five-line alignment for the row.
+    let best=0, shift=0;
+    for(let d=-Math.ceil(g);d<=g;d++) {
+      let score=0;
+      for(const fits of windows) {
+        const f=fits.find(v=>Math.abs(v.dy-d)<.45*g);
+        if(f)score+=f.score+2*Math.min(...f.weights)-8*Math.abs(f.dy-d);
+      }
+      if(score>best){best=score;shift=d;}
+    }
+    for (const fits of windows) {
+      const fit=fits.find(v=>Math.abs(v.dy-shift)<.45*g);
       if (fit) {
         for(let k=0;k<5;k++) if (fit.weights[k]>20) seen[k]++;
         points.push(fit);
@@ -561,7 +573,7 @@
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
       }
-      console.error('TRACE',g,size,scan.notes.length,scan.notes.filter(n=>n.dir&&!n.chord&&n.type!=='half').length,events.length);readings.push(events);
+      readings.push(events);
     }
     const notes=[];
     for (const n of readings[0]) {
@@ -702,6 +714,7 @@
         row.notes=notes;
         delete row.staff.placeholder;
         row.staff.retried=true;
+        row.staff.partial=true;
         disagreement=true;
       }
     }

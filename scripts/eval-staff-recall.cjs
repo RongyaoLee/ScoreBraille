@@ -5,7 +5,7 @@ const {exercise}=require('./eval-eighth.cjs');
 // Alternate real note rows with negative controls. Keep all labels in
 // paper coordinates to catch accidental reassignment to adjacent parts.
 function fixture(index) {
-  const g=5+index%6, rows=[], labels=[];
+  const g=index>=10000?4:5+index%6, rows=[], labels=[];
   const edge=index%4<2?5:9;
   for(const i of [0,1,5,6]) {
     rows[i]=exercise(3287011+index*9217+i*371,(i===1 || i===5) && Math.floor(index/6)%2===1,

@@ -24,7 +24,7 @@ function score(row,refs,mode) {
   })).length;
 }
 const rows=[],stat={old:0,new:0,nonSlot:0,unstable:0,added:0,unmarked:0};
-const scans=baseline.map((a,k)=>a.rows.some(r=>r.placeholder||!r.events.length)?candidate.read(inputs[k]):a);
+const scans=baseline.map((a,k)=>candidate.read(inputs[k]));
 for(const [k,a] of baseline.entries()){
   if(!a.rows.length)continue;
   const b=scans[k];
