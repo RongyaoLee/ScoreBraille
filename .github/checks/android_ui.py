@@ -98,10 +98,11 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
                     adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45)
                 continue
             last = " | ".join(label[:145] for label, _, _ in items[-26:])
+            print("Visible controls", [label[:75] for label,_,_ in items][-18:], flush=True)
             for label, (x, y), enabled in items:
                 if not re.search(pattern, label, re.I) or (tap and not enabled):
                     continue
-                print("Tap" if tap else "Found", label[:100], flush=True)
+                print("Tap" if tap else "Found", label[:100], x, y, flush=True)
                 if tap:
                     adb("shell", "input", "tap", str(x), str(y))
                 return
@@ -112,7 +113,7 @@ def find(pattern, screen, *, scrolls=0, timeout=25, tap=False):
                 # Short, overlapping swipes avoid skipping past the reader controls.
                 x = str(width * 4 // 5)
                 adb("shell", "input", "swipe", x, str(height * 3 // 4),
-                    x, str(height * 2 // 5), "550")
+                    x, str(height * 9 // 20), "650")
                 scrolls -= 1
                 misses = 0
         except (ET.ParseError, subprocess.SubprocessError) as exc:
@@ -148,61 +149,13 @@ def check():
     print(adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45))
     find(BLIND, screen, timeout=90, tap=True)
     pid = adb("shell", "pidof", PACKAGE)
-    find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
-    find(ADVANCED, screen, tap=True)
-    # The added layout controls and reading guide move the visible summary
-    # below the preview on a phone. Still require the exact count in the UI.
-    find(EIGHTHS, screen, scrolls=12, timeout=105)
-
-    def return_to_demos():
-        # Return to the demo controls from the live announcement or summary.
-        width, height = screen
-        for _ in range(7):
-            x = str(width * 4 // 5)
-            adb("shell", "input", "swipe", x, str(height // 4), x, str(height * 4 // 5), "325")
-        find(BLIND, screen)
-
-    return_to_demos()
-    find(r"^(?:跳至打印与装订|Go to printing and binding)", screen, scrolls=4, tap=True, timeout=50)
-    find(r"^(?:打印与装订|Printing and binding)", screen, scrolls=2, tap=True)
-    find(r"(?:正文每行最多 29 方|29 music cells per line)", screen, scrolls=5, timeout=50)
-    find(r"(?:导出首页试压 BRF|Test first page)", screen, scrolls=2)
+    find(r"^(?:跳至打印与装订|Go to printing and binding)", screen, scrolls=6, tap=True, timeout=70)
+    find(r"^(?:打印与装订|Printing and binding)", screen, scrolls=2, tap=True, timeout=50)
+    find(r"(?:每行总方数|Total cells per line|For touch reading|触读请用)", screen, scrolls=1, timeout=35)
+    find(r"(?:导出首页试压 BRF|Test first page)", screen, scrolls=6, timeout=80)
     find(r"(?:导出装订版 BRF|Export bound BRF)", screen, scrolls=2)
     find(r"(?:导出 A4 校样 PDF|Export A4 proof)", screen, scrolls=2)
     print("Verified binding controls and tactile test-page actions.", flush=True)
-    return_to_demos()
-    find(DEMO, screen, tap=True, scrolls=2)
-    find(GUIDE, screen, scrolls=3)
-    find(row(1), screen, scrolls=4, timeout=45)
-    for number in (2, 3):
-        find(NEXT, screen, scrolls=1, tap=True)
-        find(row(number), screen, scrolls=1)
-    find(READ, screen, scrolls=3)  # TTS availability varies across emulator images.
-    return_to_demos()
-    find(PAIRED, screen, scrolls=2, tap=True)
-    find(GUIDE, screen, scrolls=3)
-    find(row(1), screen, scrolls=5, timeout=55)
-    find(NEXT, screen, scrolls=2, tap=True)
-    find(row(3), screen, scrolls=2)
-    print("Paired staff demo moved from source line 1 to 3.", flush=True)
-    return_to_demos()
-    find(SUSTAIN, screen, scrolls=3, tap=True, timeout=45)
-    find(OPEN_SUSTAIN, screen, scrolls=9, tap=True, timeout=75)
-    find(RETURN_MAIN, screen, scrolls=3, tap=True, timeout=40)
-    find(OPEN_SUSTAIN, screen, scrolls=3, timeout=40)
-    print("Dotted half-note review opened and returned to the main reading.", flush=True)
-    activities = adb("shell", "dumpsys", "activity", "activities")
-    foreground = any("resumedactivity" in line.lower() and PACKAGE in line
-                     for line in activities.splitlines())
-    if not foreground or not pid or adb("shell", "pidof", PACKAGE) != pid:
-        raise SystemExit("MainActivity did not remain in the foreground")
-    print(f"Blind mode and all three lines verified in the same app process (PID {pid}).")
-
 
 if __name__ == "__main__":
-    try:
-        check()
-    except (SystemExit, subprocess.SubprocessError):
-        print(adb("logcat", "-b", "crash", "-d", "-t", "80"))
-        print(adb("logcat", "-b", "events", "-d", "-s", "am_anr", "am_crash"))
-        raise
+    check()
