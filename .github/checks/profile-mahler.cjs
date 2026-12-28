@@ -23,6 +23,15 @@ for(const i of empty){
  const s=rows[i].staff;
  const stat={i:i+1,g:+s.gap.toFixed(2),raw:[],after:[]};
  const notes=scan.readVacant(im,rows,i,opts,stat)||[];
- out.push({...stat,n:notes.length,ref:agreement(notes,i)});
+ if(!stat.stage)continue;
+ const data={i:i+1,reference:target[i].events.length};
+ for(const k of Object.keys(stat.stage[0])){
+   const [a,b,c]=stat.stage.map(p=>p[k]);
+   const similar=n=>m=>m.octave===n.octave&&m.step===n.step&&m.type===n.type&&m.dots===n.dots&&m.dir===n.dir&&Math.abs(m.x-n.x)<.5*s.gap;
+   const pair=a.filter(n=>b.some(similar(n))||c.some(similar(n)));
+   const tri=a.filter(n=>b.some(similar(n))&&c.some(similar(n)));
+   data[k]=[a.length,...agreement(a,i).slice(1),pair.length,...agreement(pair,i).slice(1),tri.length,...agreement(tri,i).slice(1)];
+ }
+ out.push(data);
 }
 console.log('PROFILE',page,JSON.stringify(out));

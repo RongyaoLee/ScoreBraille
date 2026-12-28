@@ -470,7 +470,7 @@
     // provide better evidence than fragments of ledgers or noteheads.
     function longest(k) {
       let best=0, run=0;
-      const r=Math.max(2,round(.42*g));
+      const r=round(.42*g);
       for(let x=0;x<w;x++){
         const y=round(center[x]+k*g);
         const peak=Math.max(ink(x,y-1),ink(x,y),ink(x,y+1));
@@ -514,7 +514,7 @@
         }
         if(inked>=2 && far>=2 && beyond<3)return true;
       }
-      return false;
+      return null;
     }
     const a=round(.2*g), b=round(.88*g), side=round(.37*g);
     let head=0;
@@ -568,14 +568,15 @@
 
   function readVacant(image,rows,i,options,stat) {
     const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
-    if (g<3.45 || g>16 || w/g>500 || w<20*g) return;
+    if (g<3.75 || g>16 || w/g>500 || w<20*g) return;
     const top=i?(rows[i-1].staff.lines[2]+mid)/2:0;
     const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
     if(Math.min(mid-top,bottom-mid)<3*g)return;
     const fit=traceLines(image,s);
-    if(!fit){stat.skip="trace";return;}
+    if(!fit)return;
     const {center,valid,ink}=fit;
     const readings=[];
+    stat.stage=[];
     let referenceBars;
     // Independent subpixel lattices. Use the source image every time.
     const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
@@ -606,20 +607,31 @@
           data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
         }
       }
+      const side=stat.stage[stat.stage.push({raw:[],head:[],shape:[],stems:[],tips:[],all:[]})-1];
       const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
       referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
-        if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
+        const d=n.dir;
         const x=round((n.x+.5)/scale-.5);
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
+        const a={x,y,dir:d,step:n.step,octave:n.octave,type:n.type,dots:n.dots||0};
+        side.raw.push(a);
+        if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
         if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
-          mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
+          mid+off<top+.75*g || mid+off>bottom-.75*g)continue;
+        side.head.push(a);
+        const chk=printedHead(ink,x,center[x]+off,g,n.dir);
+        if(chk!==false)side.shape.push(a);
+        if(chk===true)side.stems.push(a);
         if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+        side.tips.push(a);
+        if(chk!==true)continue;
+        side.all.push(a);
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
-      stat.raw.push(scan.notes.length);stat.after.push(events.length);readings.push(events);
+      readings.push(events);
       // A fourth sampling lattice only adjudicates a possible two-pass
       // agreement on a larger staff. It cannot propose a new position.
       if (size===11 && g>=5 && readings.some(list=>list.some(n=>
