@@ -32,14 +32,14 @@
 
   // MusicXML records have a measure but no image row. A line break in a
   // scan always starts a new segment, even if the bar number did not change.
-  function segment(notes, start, previousLine, details) {
+  function segment(notes, start, previousLine, details, measureLabel) {
     const en = english(), note = notes[start];
     const line = lineOf(note), measure = note.measure;
     const parts = [];
     if (line !== null && line !== previousLine)
       parts.push(en ? 'Line ' + line : '第 ' + line + ' 行');
     if (measure != null)
-      parts.push(en ? 'Measure ' + measure : '第 ' + measure + ' 小节');
+      parts.push(measureLabel?.(measure) || (en ? 'Measure ' + measure : '第 ' + measure + ' 小节'));
     const separator = en ? '. ' : '。';
     let end = start, size = parts.join(separator).length;
     while (end < notes.length) {
@@ -56,7 +56,7 @@
     return {end, line, text:parts.join(separator) + (en ? '.' : '。')};
   }
 
-  function create({speakSegment, detailed = () => true, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
+  function create({speakSegment, measureLabel, detailed = () => true, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
     if (typeof speakSegment !== 'function') throw new TypeError('speakSegment must be a function');
     let notes = [], position = 0, state = 'stopped', generation = 0, cancel = null, preface = '';
 
@@ -84,7 +84,7 @@
         update('playing');
         while (id === generation && position < notes.length) {
           // An interrupted warning must finish before we move the note cursor.
-          const part = preface ? null : segment(notes, position, previousLine, detailed());
+          const part = preface ? null : segment(notes, position, previousLine, detailed(), measureLabel);
           if (part) onPosition(position);
           if (id !== generation) return;
           const cancelled = new Promise(resolve => { cancel = resolve; });

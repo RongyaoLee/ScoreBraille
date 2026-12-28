@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.5). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.6). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -14,7 +14,7 @@
 
 Choose **Dotted sustain demo** and listen to the three quarter notes. In the reader, choose **Review dotted sustains**. Step through two dotted half notes that start together. **Return to main reading** takes you back to your previous position.
 
-For your own image, enable advanced recognition, check the clef, key and meter, then rescan. The switch appears when the reader finds overlapping dotted half notes. Edits and bookmarks stay with each reading. Export both readings separately before rescanning or opening another file. Bar numbers in the sustain review mark onset groups only. Check original bar numbers, rests and ties against the source.
+For your own image, enable advanced recognition, check the clef, key and meter, then rescan. The switch appears when the reader finds overlapping dotted half notes. Edits and bookmarks stay with each reading. Export both readings separately before rescanning or opening another file. Choose **Read group** to hear the notes that begin together. Group numbers are independent of the original bar numbers. The text export includes a reminder. MusicXML places each onset group in its own measure. Check bar numbers, rests and ties against the source.
 
 ## Read a page and return to a practice point
 

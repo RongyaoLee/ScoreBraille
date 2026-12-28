@@ -101,3 +101,12 @@ test('four horizontal marks between instruments cannot introduce a false staff',
   assert.equal(result.staves.length,15);
   assert.ok(result.staves.every(s=>Math.abs(s.lines[2]-360)>15));
 });
+
+test('an isolated gap in regular spacing cannot create a staff without ink',()=>{
+  const {image}=orchestra(16,6,0,900,5);
+  image.data.fill(255,337*image.width*4,384*image.width*4);
+  const {result}=scan.recognize(image,{advanced:true});
+  assert.equal(result.staves.length,15);
+  assert.equal(result.notes.length,75);
+  assert.ok(result.staves.every(s=>Math.abs(s.lines[2]-360)>15));
+});

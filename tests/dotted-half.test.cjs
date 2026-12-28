@@ -52,3 +52,13 @@ test('deep bass candidates need ledger support and preserve the selected key',()
   assert.ok(r.sustained.every(n=>n.alter===1 && n.duration===3));
   assert.ok(!read(false).sustained?.some(n=>n.octave===1));
 });
+
+test('thin stems split by deskew retain both short notes and dotted chords',()=>{
+  for (const g of [14,17]) for (const stretch of [0,1.15]) {
+    const r=omr.recognize(sample({g,stretch,slope:-.019}),opts);
+    assert.deepEqual(r.notes.map(n=>n.step+n.octave),['F4','E5','E5','A4']);
+    assert.ok(r.notes.every(n=>n.type==='quarter' && !n.dots));
+    assert.equal(r.sustained.length,6);
+    assert.ok(r.sustained.every(n=>n.dots===1 && n.duration===3));
+  }
+});

@@ -52,7 +52,7 @@ const Locale = (() => {
     '下一小节':'Next bar','朗读本小节':'Read bar','试听音高':'Hear pitch','停止朗读':'Stop',
     '逐方读点':'Explore braille cells','上一方':'Previous cell','朗读点位':'Read dots','下一方':'Next cell',
     '查看全部音名与时值':'All notes and durations','导出中文音名':'Save note names','转写提示':'Review notes',
-    '谱点 0.3.5 · 全功能免费':'ScoreBraille 0.3.5 · All features free','反馈需求':'Feedback','使用帮助':'Help','关闭':'Close',
+    '谱点 0.3.6 · 全功能免费':'ScoreBraille 0.3.6 · All features free','反馈需求':'Feedback','使用帮助':'Help','关闭':'Close',
     '导入和识别':'Open and scan',
     '把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。':'Photograph a single melody on a flat surface. Keep all five staff lines and crop excess margins. Open or drop a JPG, PNG, WebP or MusicXML file, including MXL. Images default to treble clef and 4/4. Rescan applies new settings and clears manual edits.',
     '第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab 或读屏手势在控件间移动。选择“上一音”“下一音”即可逐音检查。按 Esc 停止朗读。设备须有可用的中文语音，未安装也可直接使用系统读屏。':'The first button toggles blind mode. Keyboard shortcut Alt + Shift + B. Use Tab or screen reader gestures, then Previous note and Next note. Press Escape to stop speech. Install an offline English voice for spoken prompts or use your system screen reader.',

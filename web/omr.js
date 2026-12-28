@@ -370,7 +370,7 @@
   }
 
   // Test for a narrow stem adjoining either the upper right or lower left.
-  function stemColumns(ink, w, h, y, g, x1, x2, sign, maxMiss, fine) {
+  function stemColumns(ink, w, h, y, g, x1, x2, sign, maxMiss, fine, shear) {
     const stems = new Uint8Array(w);
     const near = round(y + sign * 0.33 * g), far = round(y + sign * 1.90 * g);
     // Only very soft images get a second, partial-stem hypothesis. It
@@ -384,6 +384,17 @@
         if (ink[i]) continue;
         if ((fine || maxMiss > 0.25 * g) && adjacent < g * 0.2 && (ink[i - 1] || ink[i + 1])) adjacent++;
         else if (++missing > (partial ? 0.62 * g : maxMiss)) break;
+      }
+      // The integer deskew transform can split a fine vertical stem
+      // across adjacent columns. Follow its predicted single step only
+      // when ink is unbroken at every pixel along the transformed path.
+      if (shear && missing > maxMiss && x>0 && x<w-1 && ink[near*w + x]) {
+        const base = shear(near);
+        if (Math.abs(shear(far-sign)-base) === 1) {
+          let py = near;
+          while (py !== far && ink[py*w + x + shear(py)-base]) py += sign;
+          if (py === far) missing = 0;
+        }
       }
       if (missing <= maxMiss) stems[x] = 1;
       else if (partial && missing + adjacent <= 0.62 * g) stems[x] = 2;
@@ -995,7 +1006,7 @@
     return changed > .45*(right-left+1);
   }
 
-  function scanStaff(ink, w, h, s, clef, advanced) {
+  function scanStaff(ink, w, h, s, clef, advanced, shear) {
     const { g, rows, x1, x2 } = s;
     const found = [], hollow = [], bars = barlines(ink, w, s);
     // A treble clef crosses all five lines and extends beyond both ends.
@@ -1027,8 +1038,8 @@
       const y = rows[4].y - pitch * g / 2;
       if (y < 0.85 * g || y >= h - 0.85 * g) continue;
       const fine = advanced && g<=12 && thickness<.23*g;
-      const up = stemColumns(ink, w, h, y, g, x1, x2, -1, maxMiss, fine);
-      const down = stemColumns(ink, w, h, y, g, x1, x2, 1, maxMiss, fine);
+      const up = stemColumns(ink, w, h, y, g, x1, x2, -1, maxMiss, fine, shear);
+      const down = stemColumns(ink, w, h, y, g, x1, x2, 1, maxMiss, fine, shear);
       const normal = masks(s, y, w, false);
       const wide = masks(s, y, w, true);
       for (let x = first; x <= last; x += Math.max(1, Math.floor(g / 12))) {
@@ -1306,7 +1317,8 @@
       const barLengths = [];
       const flats = advanced ? suggestFlats(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
       staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats });
-      const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced);
+      const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced,
+        advanced && slope && cos === 1 && s.g >= 8 ? py => round((py + aligned.offset - h/2) * slope) : null);
       function pageNote(n,measure) {
         const { step, octave, type, duration } = n;
         const y = n.y + aligned.offset + (n.x - w / 2) * aligned.slope;

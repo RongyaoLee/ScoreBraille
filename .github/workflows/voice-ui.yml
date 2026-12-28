@@ -1,0 +1,20 @@
+name: Check offline reader in Chrome
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/workflows/voice-ui.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
+      - run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs

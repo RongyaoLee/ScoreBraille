@@ -86,15 +86,18 @@ function record(stats,image,expected,gap) {
   if (!remaining.length && hits===held.length) stats.exactPages++;
 }
 
-function run() {
+function run(extended=false) {
+  // Additional spacings and steeper tilts use the same rendering code.
+  const gaps=extended ? [10,12,15,16,18,19,21,22,24] : [9,11,13,14,17,20,23];
+  const slopes=extended ? [-.033,-.026,-.014,.013,.021,.029,.037] : [.006,.018,-.019,-.010];
   const report={};
   const cases={secondary:{},noDot:{dots:false},noStem:{missing:true},
     noHeads:{hollow:false},filled:{solid:true}};
   for (const [name,options] of Object.entries(cases)) {
     const stats=report[name]=tally();
-    for(const g of [9,11,13,14,17,20,23]) {
-      for(const slope of [.006,.018,-.019,-.010]) {
-        for(const stretch of [0,1.15]) {
+    for(const g of gaps) {
+      for(const slope of slopes) {
+        for(const stretch of [0,extended?1.12:1.15]) {
           const image=sample({g,slope,stretch,...options});
           // Use the intended geometry of the two written chords. Compare
           // each head once. This does not score the timings between voices.
@@ -107,6 +110,7 @@ function run() {
       }
     }
   }
+  if (extended) return report;
   // Additional negative controls from the eighth-note fixture generator.
   // Use exactly the clean seeds 0..359, not the mixed eval-eighth suite.
   const plain=report.singleVoice=tally();
@@ -114,19 +118,20 @@ function run() {
   return report;
 }
 
-function check(report) {
-  const p=report.secondary;
-  if (p.pages!==56 || p.expected!==336 || p.matched<320)
+function check(report,extended=false) {
+  const p=report.secondary, pages=extended?126:56;
+  if (p.pages!==pages || p.expected!==pages*6 || p.matched<(extended?731:336))
     throw new Error('Dotted half-note recovery fell below the regression target.');
   for (const [name,s] of Object.entries(report)) {
-    if (s.extra || s.unreadable || s.pages!==(name==='singleVoice'?360:56))
+    if (s.extra || s.unreadable || s.pages!==(name==='singleVoice'?360:pages))
       throw new Error('Unexpected secondary notes or incomplete input in '+name);
   }
 }
 
 module.exports={sample,run,check};
 if (require.main===module) {
-  const report=run();
+  const extended=process.argv.includes('--extended');
+  const report=run(extended);
   console.log(JSON.stringify(report,null,2));
-  if(process.argv.includes('--check')) check(report);
+  if(process.argv.includes('--check')) check(report,extended);
 }
