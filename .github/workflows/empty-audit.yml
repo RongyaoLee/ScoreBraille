@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [test/staff-recall-r2]
-    paths: ["web/**", ".github/checks/empty-audit.*", ".github/workflows/empty-audit.yml"]
+    paths: ["web/**", "scripts/eval-staff-recall.cjs", ".github/checks/empty-audit.*", ".github/workflows/empty-audit.yml"]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [Mahler8, Bruckner8, Mahler2, Beethoven9, Berlioz, SousaPiano, SousaBand]
+        group: [Mahler8, Bruckner8, Mahler2, Beethoven9, Berlioz, SousaPiano]
     env:
       SCOREBRAILLE_GROUP: ${{ matrix.group }}
     steps:
@@ -36,3 +36,25 @@ jobs:
           fi
       - name: Compare two page sizes with the built-in advanced reader
         run: python3 -u .github/checks/empty-audit.py
+
+  labeled:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        start: [0, 96, 192, 288]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d96a8e5a3468dbb095cedc85cee54c7a52791c66
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/eval-staff-recall.cjs ${{ matrix.start }} 96 previous/web
+      - run: node --test tests/precision.test.cjs

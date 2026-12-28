@@ -24,9 +24,10 @@ function score(row,refs,mode) {
   })).length;
 }
 const rows=[],stat={old:0,new:0,nonSlot:0,unstable:0,added:0,unmarked:0};
+const scans=baseline.map((a,k)=>a.rows.some(r=>r.placeholder||!r.events.length)?candidate.read(inputs[k]):a);
 for(const [k,a] of baseline.entries()){
   if(!a.rows.length)continue;
-  const b=a.rows.some(r=>r.placeholder)?candidate.read(inputs[k]):a;
+  const b=scans[k];
   stat.old+=a.rows.filter(s=>s.placeholder).length;
   stat.new+=b.rows.filter(s=>s.placeholder).length;
   stat.nonSlot+=a.rows.filter(s=>!s.placeholder&&!s.events.length).length;
@@ -44,7 +45,7 @@ for(const [k,a] of baseline.entries()){
     stat.added+=n;
     stat.unmarked+=t.events.filter(e=>!e.flag).length;
     rows.push([k,i+1,+(s.gap*inputs[k].height).toFixed(2),p?p.events.length:-1,q?q.events.length:-1,
-        n,score(t,refs,0),score(t,refs,1),score(t,refs,2),score(t,[q],2),score(t,[p],2),+s.placeholder]);
+        n,score(t,refs,0),score(t,refs,1),score(t,refs,2),score(t,[q],2),score(t,[p],2),+s.placeholder,score(t,[match(s,scans[1-k])],2)]);
   }
 }
 console.log(JSON.stringify({...stat,rows}));

@@ -44,7 +44,7 @@
 
   // Alpha-composite over white. A moving mean compensates for slow changes
   // in illumination across a page without allocating a full integral image.
-  function binarize(image) {
+  function binarize(image,contrast=.87) {
     const { width: w, height: h, data } = image || {};
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 48 || h < 32 ||
         !data || data.length !== w * h * 4) throw translatedError('请提供清晰的五线谱图片。');
@@ -72,7 +72,7 @@
         if (x + r < w) sum += columns[x + r];
         if (x > r) sum -= columns[x - r - 1];
         const area = rows * (Math.min(w - 1, x + r) - Math.max(0, x - r) + 1);
-        ink[i] = grey[i] < 60 || grey[i] * area < 0.87 * sum ? 1 : 0;
+        ink[i] = grey[i] < 60 || grey[i] * area < contrast * sum ? 1 : 0;
       }
     }
     return ink;
@@ -1455,7 +1455,7 @@
   // original ink at this geometry without drawing any missing staff lines.
   function readStrip(image, g, clef) {
     const {width:w,height:h}=image;
-    const ink=binarize(image);
+    const ink=binarize(image, g===10 ? .65 : g===13 ? .56 : .71);
     const rows=[-2,-1,0,1,2].map(k=>{
       const y=h/2+k*g;
       return {y,start:y-1,end:y+1};

@@ -9,12 +9,12 @@ const current = path.resolve(__dirname, '../web');
 const groups = ['up', 'down', 'beam', 'quarter', 'dotted', 'sixteenth'];
 const names = ['上行符干单符尾', '下行符干单符尾', '横梁八分', '四分', '附点四分', '双横梁十六分'];
 const perSet = 180;
-function exercise(seed, degraded = false) {
+function exercise(seed, degraded = false, row = null) {
   let state = seed >>> 0;
   const rand = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
   const between = (a, b) => a + rand() * (b - a);
   const integer = (a, b) => Math.floor(between(a, b + 1));
-  const g = degraded ? integer(8, 15) : integer(11, 19);
+  const g = row ? row.gap : degraded ? integer(8, 15) : integer(11, 19);
   const controls = seed % 5 === 0;
   const symbols = controls ? ['quarter', 'quarter', 'dotted', 'dotted', 'sixteenth'] :
     ['up', 'down', 'beam', 'quarter', 'dotted', 'sixteenth'];
@@ -49,6 +49,11 @@ function exercise(seed, degraded = false) {
   }
   const thickness = between(0.043, 0.075);
   for (let j = 5; j <= 9; j++) paint(1, j - thickness, width / g - 1, j + thickness);
+  // Optional staff-recovery fixtures. Fade only the specified ruling,
+  // before placing any symbols, so ground truth is unchanged.
+  if (row?.edge) {
+    for(let x=Math.floor(width*.25);x<width;x++) ink[row.edge*g*width+x]*=row.fade;
+  }
   function disk(x, y, r) {
     paint(x - r, y - r, x + r, y + r, (u, v) => (u - x) ** 2 + (v - y) ** 2 <= r * r);
   }
