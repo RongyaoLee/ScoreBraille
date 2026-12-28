@@ -572,10 +572,11 @@
     const {center,valid,ink}=fit;
     const readings=[];
     // Independent subpixel lattices. Use the source image every time.
-    for (const size of [10,13,11]) {
+    let boundaries;
+    for (const size of (g<5?[10,13,11,9,12]:[10,13,11])) {
       const scale=size/g, width=round(w*scale), height=12*size;
       const data=new Uint8ClampedArray(4*width*height).fill(255);
-      const phase=size===10?0:size===13?.28:-.28;
+      const phase=({9:.1,10:0,11:-.28,12:-.1,13:.28})[size];
       for(let j=0;j<width;j++){
         const x=(j+.5)/scale-.5, l=Math.floor(x), dx=x-l;
         const base=center[Math.max(0,Math.min(w-1,round(x)))];
@@ -590,13 +591,14 @@
       }
       if(g<5) {
         const original=data.slice();
-        const amount=size===10?.65:size===13?.9:.4;
+        const amount=({9:.55,10:.65,11:.4,12:1.05,13:.9})[size];
         for(let p=4*width;p<data.length-4*width;p+=4) {
           const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
           data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
         }
       }
       const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
+      if(!boundaries)boundaries=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
         if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
@@ -606,18 +608,19 @@
           mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
         if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
-          measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
+          measure:1+boundaries.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
       readings.push(events);
     }
     const notes=[];
-    for (const n of readings[0]) {
-      if(readings.slice(1).filter(list=>list.some(p=>p.step===n.step && p.octave===n.octave &&
-        p.type===n.type && p.dots===n.dots && p.dir===n.dir && Math.abs(p.x-n.x)<.55*g && Math.abs(p.y-n.y)<.45*g)).length<(g<5?1:2))continue;
+    for (const n of readings.slice(0,readings.length-2).flat()) {
+      if(readings.filter(list=>list.some(p=>p.step===n.step && p.octave===n.octave &&
+        p.type===n.type && p.dots===n.dots && p.dir===n.dir && Math.abs(p.x-n.x)<.55*g && Math.abs(p.y-n.y)<.45*g)).length<3)continue;
       if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))continue;
       if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
       notes.push(n);
     }
+    notes.sort((a,b)=>a.x-b.x);
     if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
     return notes;
   }
