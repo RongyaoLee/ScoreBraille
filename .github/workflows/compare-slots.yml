@@ -1,0 +1,51 @@
+name: Compare empty staff recovery with v0.3.8
+on:
+  push:
+    branches: [test/empty-staves-038]
+permissions:
+  contents: read
+jobs:
+  labels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      matrix:
+        start: [6732, 17112]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          mkdir -p previous
+          cp -r web previous/
+          cp web/variant.cjs web/multiscan.js
+          node --test tests/*.test.cjs
+          tiny=""
+          if [ "${{ matrix.start }}" = 17112 ]; then tiny=--tiny; fi
+          node scripts/eval-staff-recall.cjs ${{ matrix.start }} 240 previous/web $tiny
+          node scripts/eval-staff-recall.cjs ${{ matrix.start }} 240 --current $tiny
+  scans:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        group: [symphonies, orchestra-and-march]
+    env:
+      SCOREBRAILLE_GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          cp web/variant.cjs web/multiscan.js
+          python3 -u .github/checks/symphony.py
