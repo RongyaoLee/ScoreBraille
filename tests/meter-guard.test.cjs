@@ -71,3 +71,38 @@ test('keep an early pickup, a stemmed chord and four stacked whole notes without
     assert.ok(start.every(n=>n.type===(whole?'whole':'quarter')));
   }
 });
+
+test('common-time C at the start of a staff is suppressed while a symmetric whole-note dyad is kept', () => {
+  function drawC(g, commonTime) {
+    const width = 26 * g, height = 12 * g;
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    const paint = (x, y) => { const p = 4 * (y * width + x); data.fill(0, p, p + 3); };
+    for (let i = g; i < width - g; i++) for (let j = 2 * g; j <= 10 * g; j++) {
+      const x = i / g, y = j / g - 4;
+      const staff = y >= -.05 && y <= 4.05 && Math.abs(y - Math.round(y)) < .052;
+      let glyph = false;
+      if (commonTime) {
+        const dx = x - 6.0, dy = y - 2.0;
+        const r = (dx / 0.85) ** 2 + (dy / 1.0) ** 2;
+        const inner = ((dx - 0.14) / 0.44) ** 2 + (dy / 0.72) ** 2;
+        const openRight = dx > 0.18 && dy > -0.10 && dy < 0.55;
+        const finial = (dx - 0.48) ** 2 + (dy + 0.42) ** 2 < 0.25 ** 2;
+        glyph = (r <= 1 && inner >= 1 && !openRight) || finial;
+      } else {
+        glyph = [1.5, 2.5].some(cy => ((x - 6.0) / 0.81) ** 2 + ((y - cy) / 0.47) ** 2 <= 1 &&
+          ((x - 6.0) / 0.33) ** 2 + ((y - cy) / 0.32) ** 2 >= 1);
+      }
+      const n1 = ((x - 14 - 0.28 * (y - 2.5)) / 0.61) ** 2 + (((y - 2.5) + 0.28 * (x - 14)) / 0.46) ** 2 <= 1 ||
+        (Math.abs(x - 14.54) < 0.065 && y <= 2.5 && y >= -0.5);
+      if (staff || glyph || n1) paint(i, j);
+    }
+    return { width, height, data };
+  }
+  for (const g of [12, 16]) {
+    const cRes = recognize(drawC(g, true), { advanced: true }).notes;
+    assert.equal(cRes.filter(n => n.type === 'whole').length, 0);
+    assert.equal(cRes.length, 1);
+    const wRes = recognize(drawC(g, false), { advanced: true }).notes;
+    assert.equal(wRes.filter(n => n.type === 'whole').length, 2);
+  }
+});

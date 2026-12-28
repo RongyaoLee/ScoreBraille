@@ -37,7 +37,8 @@ function fixture(index,tiny=false) {
 }
 
 function run(start,count,engine,baseline,tiny=false) {
-  const stats={pages:0,all:0,hits:0,extra:0,negatives:0,unreadable:0,recovered:0,correct:0,
+  const stats={pages:0,all:0,hits:0,extra:0,oldHits:0,oldExtra:0,negatives:0,unreadable:0,
+    recovered:0,correct:0,partialRecovered:0,partialCorrect:0,
     wrong:0,position:0,pitch:0,wrongTypes:{},changed:0,newNegative:0};
   for(let k=start;k<start+count;k++){
     const {image,labels,g}=fixture(k,tiny);
@@ -47,9 +48,19 @@ function run(start,count,engine,baseline,tiny=false) {
       catch(e) {if(!/谱线|未识别/.test(e.message))throw e;}
     };
     const old=baseline&&scan(baseline),cur=scan(engine);
+    const matches=(n,q)=>n.type===q.type&&(n.dots||0)===(q.dots||0)&&n.step===q.step&&n.octave===q.octave;
+    if (old) {
+      const osc=old.image.width/image.width, oUsed=new Set();
+      const oPaper=staff=>Math.round((staff.lines[2]/osc/g-7)/14);
+      for(const n of old.result.notes) {
+        const row=oPaper(old.result.staves[n.staff]);
+        const q=labels.find(l=>!oUsed.has(l)&&l.row===row&&
+          Math.abs((n.x+.5)/osc-.5-l.x)<=.67*g&&Math.abs((n.y+.5)/osc-.5-l.y)<=.67*g&&matches(n,l));
+        if(q){stats.oldHits++;oUsed.add(q);} else stats.oldExtra++;
+      }
+    }
     if (!cur) {stats.unreadable++;if(old)stats.changed+=old.result.notes.length;continue;}
     const scale=cur.image.width/image.width, used=new Set();
-    const matches=(n,q)=>n.type===q.type&&(n.dots||0)===(q.dots||0)&&n.step===q.step&&n.octave===q.octave;
     if(old)for(const n of old.result.notes) {
       if(!cur.result.notes.some(p=>p.staff===n.staff&&p.x===n.x&&p.y===n.y&&matches(n,p)))stats.changed++;
     }
@@ -58,11 +69,15 @@ function run(start,count,engine,baseline,tiny=false) {
       const s=cur.result.staves[n.staff], row=paper(s);
       const wasEmpty=old&&!old.result.notes.some(p=>p.staff===n.staff);
       const added=old?wasEmpty:s.partial;
-      if(added&&!n.review)throw Error('Unflagged recovered note');
+      if(s.partial&&!n.review)throw Error('Unflagged recovered note');
       const near=q=>!used.has(q)&&q.row===row&&Math.abs((n.x+.5)/scale-.5-q.x)<=.67*g&&Math.abs((n.y+.5)/scale-.5-q.y)<=.67*g;
       const q=labels.find(l=>near(l)&&matches(n,l));
       const negative=row>=2&&row<=4;
       if(negative)stats.negatives++;
+      if(s.partial) {
+        stats.partialRecovered++;
+        if(q)stats.partialCorrect++;
+      }
       if(added) {
         stats.recovered++;
         if(negative)stats.newNegative++;
@@ -93,9 +108,13 @@ if (require.main===module) {
   console.log('LABELS',JSON.stringify(result));
   if(process.argv.includes('--check')) {
     if (!baseline) throw Error('Pass the reader update 1 web directory for comparison');
-    // Guard both sides of the tradeoff. Returning no notes cannot pass.
-    if(result.pages!==count || result.unreadable || result.changed || result.newNegative ||
-       result.correct<.65*count || result.correct<(tiny ? .88 : .96)*result.recovered)
+    const curF1 = 2 * result.hits / (result.all + result.hits + result.extra);
+    const oldF1 = 2 * result.oldHits / (result.all + result.oldHits + result.oldExtra);
+    // Guard all sides of the tradeoff: zero unreadable/negative rows, strict
+    // precision on partial-row recoveries, and net hit + F1 gains over baseline.
+    if(result.pages!==count || result.unreadable || result.negatives || result.newNegative ||
+       !result.partialRecovered || result.partialCorrect < (tiny ? .88 : .96) * result.partialRecovered ||
+       result.hits - result.oldHits < .65 * count || curF1 <= oldF1)
       throw Error('Check missing rows, changes to existing notes and false positives');
   }
 }

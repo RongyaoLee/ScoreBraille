@@ -197,7 +197,7 @@
     const scale = scan.image.width / width;
     const s = scan.result.staves[idx];
     const transform = x => (x + 0.5) / scale - 0.5;
-    const staff = { gap: s.gap / scale, slope: s.slope + slope, barLengths: s.barLengths, flats: s.flats,
+    const staff = { gap: s.gap / scale, slope: s.slope + slope, barLengths: s.barLengths, flats: s.flats, sharps: s.sharps,
       x1: round(transform(s.x1)), x2: round(transform(s.x2)),
       lines: s.lines.map(y => transform(y) + offset) };
     const sourceNotes = scan.result.notes.filter(n => n.staff === idx);
@@ -720,7 +720,9 @@
       const { mid, gap, slope } = location;
       const baseline = rows.findIndex(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap);
       const prior = rows[baseline];
-      if (prior && prior.notes.length &&
+      const smallUnscaled = prior && full && ((prior.staff.gap < 7 && full.image.width <= image.width) ||
+        (prior.staff.gap < 4.8 && full.image.width < image.width * 2.5));
+      if (prior && prior.notes.length && !smallUnscaled &&
           (locations.length > 24 || location.extra || image.width * image.height > 2800000)) continue;
       const start = Math.max(0, round(mid - 7 * gap), i ? round((locations[i - 1].mid + mid) / 2) : 0);
       const end = Math.min(image.height, round(mid + 7 * gap),
@@ -729,7 +731,7 @@
       let segment;
       const crop = strip(image, start, end, slope);
       const leveled = level(crop.data, crop.width, crop.height);
-      try { segment = selector.recognize(crop, dense ? {...options, densePage:true} : options); }
+      try { segment = selector.recognize(crop, dense ? {...options, densePage:true, gapHint:gap} : {...options, gapHint:gap}); }
       catch (_) { continue; }
       if (leveled) { segment.used = 'enhanced'; segment.quality = 'low-contrast'; }
       if (segment.result.staves.length !== 1) continue;

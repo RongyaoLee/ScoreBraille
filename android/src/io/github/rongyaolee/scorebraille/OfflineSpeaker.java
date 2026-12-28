@@ -120,6 +120,7 @@ final class OfflineSpeaker {
                 "ko".equals(language) ? "KR" : "ja".equals(language) ? "JP" : language.toUpperCase(java.util.Locale.ROOT);
         Voice chosen = null;
         for (Voice voice : voices) {
+            if (voice == null || voice.getLocale() == null) continue;
             String code = voice.getLocale().getLanguage();
             boolean matchesLanguage = language.equals(code) || ("zh".equals(language) && "cmn".equals(code));
             if (!matchesLanguage) continue;

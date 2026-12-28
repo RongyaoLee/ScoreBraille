@@ -64,7 +64,14 @@
     $('problem').focus();
     if($('autoVoice').checked) speak($('problem').textContent);
   }
-  let audioContext, tone, speaking=null, serial=0;
+  let audioContext, toneWave, toneNodes=[], speaking=null, serial=0;
+  function stopTone() {
+    for (const node of toneNodes) {
+      try { node.stop(); } catch {}
+      try { node.disconnect(); } catch {}
+    }
+    toneNodes=[];
+  }
   const noVoice=()=>tr('找不到可用的本机语音。请展开“查看全部音名与时值”用读屏阅读，或安装中文离线语音包。','Offline speech is unavailable. Open All notes and durations for your screen reader or install a local English voice.');
   function voiceEnd(id,ok) {
     if (!speaking || id!==speaking.id) return;
@@ -82,7 +89,9 @@
       try {
         if (bridge) return bridge.speakSegment(text,document.documentElement.lang,id);
         const engine=window.speechSynthesis;
-        const voice=engine?.getVoices().find(v=>v.localService && (Locale.matchesVoice ? Locale.matchesVoice(v.lang) : (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang)));
+        const voices=(engine?.getVoices()||[]).filter(v=>v.localService &&
+          (Locale.matchesVoice ? Locale.matchesVoice(v.lang) : (Locale.en()? /^en/i : /^(zh|cmn)/i).test(v.lang)));
+        const voice=voices.find(v=>/^en[-_](US|GB)|^(zh|cmn)[-_](Hans[-_])?CN/i.test(v.lang)) || voices[0];
         if (!voice) return voiceEnd(id,false);
         const utterance=new SpeechSynthesisUtterance(text);
         utterance.lang=voice.lang; utterance.voice=voice; utterance.rate=+$('speed').value;
@@ -109,7 +118,7 @@
   function stop() { reader.stop(); stopVoice(); }
   function stopVoice() {
     if (speaking) voiceEnd(speaking.id,true);
-    if (tone) { try { tone.stop(); } catch {} tone=null; }
+    stopTone();
     if (bridge) bridge.stopSpeaking();
     else window.speechSynthesis?.cancel();
   }
@@ -224,19 +233,27 @@
     if(i<0) return feedback(state.longVoice ? tr('没有这个起音组。','No such onset group.') : tr('当前范围没有这个小节的音符。','There are no notes in this bar in the current selection.'));
     select(i);
   });
-  if (!bridge) window.speechSynthesis?.getVoices();
+  if (!bridge && window.speechSynthesis) {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged',()=>window.speechSynthesis.getVoices());
+  }
   function preference(id, enabled, initial=false) {
     $(id).setAttribute('aria-pressed',String(enabled));
     if (id==='blind') {
       document.body.classList.toggle('blind',enabled);
       $('guide').hidden=!enabled;
-      const grid=document.querySelector('.workspace'), reader=document.querySelector('.reader');
-      if (enabled) grid.prepend(reader); else grid.append(reader);
+      const grid=document.querySelector('.workspace'), readerPanel=document.querySelector('.reader');
+      if (enabled) grid.prepend(readerPanel); else grid.append(readerPanel);
     } else if (id==='big') document.documentElement.classList.toggle('large',enabled);
     else document.body.classList.toggle('hc',enabled);
     if (!initial) {
       try { localStorage.setItem('scorebraille.'+id,String(enabled)); } catch {}
-      announce($(id).textContent+(enabled?tr('已开启',' on'):tr('已关闭',' off')));
+      if (id==='blind' && enabled) {
+        $('guideTitle').focus({preventScroll:true});
+        feedback(tr('盲人模式已开启。可用 Alt 加 Shift 加方向键浏览音符和小节，按 Esc 停止朗读。','Blind mode on. Use Alt+Shift+arrows to move by note or bar, and Escape to stop.'));
+      } else {
+        announce($(id).textContent+(enabled?tr('已开启',' on'):tr('已关闭',' off')));
+      }
     }
   }
   for (const id of ['blind','big','contrast']) {
@@ -246,16 +263,49 @@
     action(id,()=>preference(id,$(id).getAttribute('aria-pressed')!=='true'));
   }
   document.addEventListener('keydown',event=>{
-    if (event.key==='Escape') stop();
+    if (event.key==='Escape') { stop(); return; }
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.repeat ||
         event.isComposing || event.defaultPrevented || $('manual').open ||
         event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
     if (event.code==='KeyB') {
-      event.preventDefault(); $('blind').click(); $('blind').focus();
-    } else if (event.code==='KeyP' || event.code==='KeyN') {
       event.preventDefault();
-      if (event.code==='KeyP') openBinding();
-      else goToReview();
+      const turningOn=$('blind').getAttribute('aria-pressed')!=='true';
+      $('blind').click();
+      if (!turningOn) $('blind').focus();
+      return;
+    }
+    if (event.code==='KeyP') { event.preventDefault(); openBinding(); return; }
+    if (event.code==='KeyN') { event.preventDefault(); goToReview(); return; }
+    if (!readyForNavigation() || !state.notes.length) return;
+    if (event.code==='ArrowLeft') { event.preventDefault(); stepNote(-1); }
+    else if (event.code==='ArrowRight') { event.preventDefault(); stepNote(1); }
+    else if (event.code==='ArrowUp') { event.preventDefault(); stepBar(-1); }
+    else if (event.code==='ArrowDown') { event.preventDefault(); stepBar(1); }
+    else if (event.code==='BracketLeft') { event.preventDefault(); if (state.canvas) jumpLine(-1); else feedback(tr('当前乐谱只有一行。','This score has a single line.')); }
+    else if (event.code==='BracketRight') { event.preventDefault(); if (state.canvas) jumpLine(1); else feedback(tr('当前乐谱只有一行。','This score has a single line.')); }
+    else if (event.code==='KeyR') {
+      event.preventDefault();
+      if (reader.getState()==='playing') reader.pause();
+      else if (reader.getState()==='paused') reader.resume();
+      else readFrom(state.index);
+    }
+    else if (event.code==='KeyS') { event.preventDefault(); speakCurrentBar(); }
+    else if (event.code==='KeyO') { event.preventDefault(); speak(overview()); }
+    else if (event.code==='KeyH') { event.preventDefault(); playNote(); }
+    else if (event.code==='KeyM') { event.preventDefault(); playBar(); }
+    else if (event.code==='KeyD') { event.preventDefault(); speakCurrentBarDots(); }
+    else if (event.code==='KeyL') {
+      event.preventDefault();
+      stop();
+      $('barBrailleText').focus();
+      $('barBrailleText').scrollIntoView({block:'center',behavior:'instant'});
+      if ($('autoVoice').checked) speak($('barBrailleMeta').textContent || $('barBrailleLabel').textContent);
+    }
+    else if (event.code==='KeyG') {
+      event.preventDefault();
+      $('navPanel').open=true;
+      $('gotoBar').focus();
+      $('gotoBar').select();
     }
   });
   function setOptions(id, array, value) {
@@ -462,6 +512,7 @@
     for(let i=now().staff+direction;state.rows[i];i+=direction) {
       if (state.rows[i].count) return select(state.rows[i].first);
     }
+    feedback(direction<0?tr('已是第一行。','Already at the first line.'):tr('已是最后一行。','Already at the last line.'));
   }
   action('prevLine',()=>jumpLine(-1));
   action('nextLine',()=>jumpLine(1));
@@ -477,21 +528,56 @@
         lines.push(h); next++;
       }
     }
-    state.notes.forEach(n=>{
+    state.notes.forEach((n,idx)=>{
       const id=[n.staff,n.measure].join('/');
-      if (!groups.has(id)) groups.set(id,{staff:n.staff,number:n.measure,notes:[]});
+      if (!groups.has(id)) groups.set(id,{staff:n.staff,number:n.measure,first:idx,notes:[]});
       groups.get(id).notes.push(ScoreReader.describe(n));
     });
-    for (const {number,staff,notes} of groups.values()) {
+    for (const {number,staff,first,notes} of groups.values()) {
       if (state.canvas) headings(staff);
-      const p=document.createElement('p');
-      p.textContent=barTitle(number)+tr('，',', ')+notes.join(endMark())+endMark();
-      p.dataset.bar=number;
-      lines.push(p);
+      const b=document.createElement('button');
+      b.type='button';
+      b.className='transcript-bar';
+      b.textContent=barTitle(number)+tr('，',', ')+notes.join(endMark())+endMark();
+      b.dataset.bar=number;
+      b.onclick=()=>select(first);
+      lines.push(b);
     }
     if (state.canvas) headings(state.rows.length-1);
     $('allNotes').replaceChildren(...lines);
   }
+  function barRangeFor(measure) {
+    return state.result?.barRanges?.find(r=>r.measure===measure) || null;
+  }
+  function updateBarBraille(n) {
+    const range=n?barRangeFor(n.measure):null;
+    const text=range?range.unicode:'';
+    const cells=text.length;
+    $('barBrailleMeta').textContent=range?barTitle(n.measure)+tr(' · '+cells+' 方',' · '+cells+(cells===1?' cell':' cells')):'';
+    // Expose raw Unicode braille cells directly so refreshable Braille displays
+    // render the actual 6-dot music braille instead of a prose aria-label.
+    $('barBrailleText').textContent=text || (state.longVoice
+      ? tr('（本组无盲文方）','(No braille cells in this group)')
+      : tr('（本小节无盲文方）','(No braille cells in this bar)'));
+    unavailable('speakBarDots',!range || !cells);
+    unavailable('syncBarCell',!range || !cells);
+  }
+  function speakCurrentBarDots() {
+    const n=now(), range=n?barRangeFor(n.measure):null;
+    if (!range || !range.unicode.length) return feedback(state.longVoice
+      ? tr('本组没有可朗读的盲文点位。','No braille dots in this group.')
+      : tr('本小节没有可朗读的盲文点位。','No braille dots in this bar.'));
+    const dots=Array.from(range.unicode,Score.dots).join(tr('；','; '));
+    speak(barTitle(n.measure)+tr('盲文，共 '+range.unicode.length+' 方：',' braille, '+range.unicode.length+(range.unicode.length===1?' cell: ':' cells: '))+dots);
+  }
+  action('speakBarDots',speakCurrentBarDots);
+  action('syncBarCell',()=>{
+    const n=now(), range=n?barRangeFor(n.measure):null;
+    if (!range || !range.unicode.length) return;
+    $('cellPanel').open=true;
+    cell(range.start);
+    (range.start<state.cells.length-1?$('after'):$('before')).focus();
+  });
   function select(i,quiet=false) {
     const notes=state.notes;
     if (!notes[i]) return;
@@ -514,8 +600,16 @@
         if(delta<0 || delta+activeBar.clientHeight>list.clientHeight) list.scrollTop+=delta;
       }
     }
-    $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count,"第 {1} / {2} 音",(i+1),count);
+    const totalBars=state.result?.totalMeasures || notes[count-1].measure;
+    const barNotes=notes.filter(x=>x.measure===n.measure);
+    const posInBar=barNotes.indexOf(n)+1;
+    $('position').textContent=barTitle(n.measure)+' / '+totalBars+' · '+
+      (state.longVoice
+        ? tr('本组第 '+posInBar+'/'+barNotes.length+' 音','Note '+posInBar+'/'+barNotes.length+' in group','第 {1} / {2} 音',posInBar,barNotes.length)
+        : tr('本小节第 '+posInBar+'/'+barNotes.length+' 音','Note '+posInBar+'/'+barNotes.length+' in bar','第 {1} / {2} 音',posInBar,barNotes.length))+' · '+
+      tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count,'第 {1} / {2} 音',i+1,count);
     $('now').textContent=speakLabel(n,i);
+    updateBarBraille(n);
     showReview(n);
     unavailable('prev',i===0); unavailable('next',i===count-1);
     unavailable('prevBar',n.measure===notes[0].measure); unavailable('nextBar',n.measure===notes[count-1].measure);
@@ -524,12 +618,21 @@
     $('chord').checked=!!n.chord;
     $('chord').disabled=!i || n.rest || notes[i-1].rest || n.measure!==notes[i-1].measure;
     unavailable('tone',!!n.rest);
+    unavailable('toneBar',!barNotes.some(x=>!x.rest));
     $('pitch').value=n.rest?'rest':n.step+({1:'#','-1':'b'}[n.alter]||'');
     $('octave').value=n.octave; $('octave').disabled=!!n.rest; $('duration').value=n.type;
     if (state.canvas) {
       const low=notes[i-1]?.staff===n.staff?notes[i-1].measure:n.measure;
       const high=notes[i+1]?.staff===n.staff?notes[i+1].measure:(notes[i+1]?n.measure:low+1);
       setOptions('bar',Array.from({length:i?high-low+1:1},(_,k)=>[low+k,low+k]),n.measure);
+      const prevNote=notes[i-1];
+      const sameStaffPrev=prevNote && prevNote.staff===n.staff;
+      const canSplit=!!sameStaffPrev && !n.chord && prevNote.measure===n.measure;
+      const canMerge=!!sameStaffPrev && !n.chord && prevNote.measure!==n.measure;
+      $('splitBar').textContent=state.longVoice
+        ? (canMerge?tr('并入前一组','Merge with previous group'):tr('此处分组','Split group here'))
+        : (canMerge?tr('并入前小节','Merge with previous bar'):tr('此处分小节','Split bar here'));
+      $('splitBar').disabled=!canSplit && !canMerge;
     }
     const chips=$('chips');
     // A sliding window keeps even large works navigable by keyboard.
@@ -560,21 +663,59 @@
     $('gotoBar').value=n.measure;
     if (!quiet) feedback(notice+$('now').textContent);
   }
+  function stepNote(delta) {
+    const next=state.index+delta;
+    if (next<0) { feedback(tr('已是第一个音符。','Already at the first note.')); return false; }
+    if (next>=state.notes.length) { feedback(tr('已是最后一个音符。','Already at the last note.')); return false; }
+    select(next);
+    return true;
+  }
+  function stepBar(delta) {
+    if (delta<0) {
+      const before=state.notes.slice(0,state.index).reverse().find(n=>n.measure<now().measure);
+      if (!before) {
+        feedback(state.longVoice ? tr('已是第一个起音组。','Already at the first onset group.') : tr('已是第一小节。','Already at the first bar.'));
+        return false;
+      }
+      select(state.notes.findIndex(n=>n.measure===before.measure));
+      return true;
+    }
+    const nextIdx=state.notes.findIndex(n=>n.measure>now().measure);
+    if (nextIdx<0) {
+      feedback(state.longVoice ? tr('已是最后一个起音组。','Already at the last onset group.') : tr('已是最后一小节。','Already at the last bar.'));
+      return false;
+    }
+    select(nextIdx);
+    return true;
+  }
+  function speakCurrentBar() {
+    const n=now();
+    if (!n) return;
+    speak(barTitle(n.measure)+endMark()+state.notes.filter(x=>x.measure===n.measure).map(ScoreReader.describe).join(endMark()));
+  }
   $('chips').onkeydown=e=>{
-    if (e.key!=='ArrowRight' && e.key!=='ArrowLeft') return;
-    e.preventDefault(); select(state.index+(e.key==='ArrowRight'?1:-1));
+    const key=e.key;
+    if (!['ArrowRight','ArrowLeft','Home','End','PageUp','PageDown'].includes(key)) return;
+    e.preventDefault();
+    if (key==='ArrowRight') stepNote(1);
+    else if (key==='ArrowLeft') stepNote(-1);
+    else if (key==='Home') select(0);
+    else if (key==='End') select(state.notes.length-1);
+    else if (key==='PageUp') stepBar(-1);
+    else if (key==='PageDown') stepBar(1);
     $('chips').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
   };
-  action('prev',()=>select(state.index-1));
-  action('next',()=>select(state.index+1));
-  action('prevBar',()=>{
-    const before=state.notes.slice(0,state.index).reverse().find(n=>n.measure<now().measure);
-    if (before) select(state.notes.findIndex(n=>n.measure===before.measure));
-  });
-  action('nextBar',()=>select(state.notes.findIndex(n=>n.measure>now().measure)));
+  action('prev',()=>stepNote(-1));
+  action('next',()=>stepNote(1));
+  action('prevBar',()=>stepBar(-1));
+  action('nextBar',()=>stepBar(1));
   action('speak',()=>speak($('now').textContent));
-  action('speakBar',()=>speak(barTitle(now().measure)+endMark()+state.notes.filter(n=>n.measure===now().measure).map(ScoreReader.describe).join(endMark())));
-  action('instructions',()=>speak($('guide').querySelector('p').textContent+tr('使用上一音、下一音切换音符。',' Use Previous note and Next note. ')+$('keyHelp').textContent));
+  action('speakBar',speakCurrentBar);
+  action('instructions',()=>speak($('guide').querySelector('p').textContent+tr(' 可用 Alt 加 Shift 加左右箭头切音、上下箭头切小节、H 试听音高、M 试听本小节、D 读本小节盲文点位。',' Use Alt+Shift+left or right for notes, up or down for bars, H to hear pitch, M to hear the bar, and D for bar braille dots. ')+$('keyHelp').textContent));
+  action('readShortcuts',()=>{
+    const items=Array.from($('shortcutList').querySelectorAll('li'),li=>li.textContent);
+    speak(tr('键盘快捷键：','Keyboard shortcuts. ')+items.join(endMark()));
+  });
   action('stop',stop);
   // Keep unequal simultaneous durations in separate, editable readings.
   // A switch retains the position, undo history and bookmark of each voice.
@@ -608,24 +749,83 @@
   action('readAll',()=>readFrom(0));
   action('readHere',()=>readFrom(state.index));
   action('pauseRead',()=>reader.getState()==='paused'?reader.resume():reader.pause());
-  // One written pitch per explicit action, never an automatic performance.
-  action('tone',async()=>{
+  // Explicit-action pitch and bar audition only, never automatic playback.
+  function ensureAudio() {
+    if (!audioContext) audioContext=new (window.AudioContext || window.webkitAudioContext)();
+    if (!toneWave && audioContext.createPeriodicWave) {
+      const real=new Float32Array([0,0,0,0,0,0,0]);
+      const imag=new Float32Array([0,1,0.42,0.18,0.09,0.04,0.02]);
+      toneWave=audioContext.createPeriodicWave(real,imag);
+    }
+    return audioContext;
+  }
+  function noteHz(n) {
+    const key=(n.octave+1)*12+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n.step])+(n.alter||0);
+    return 440*2**((key-69)/12);
+  }
+  function eventBeats(n) {
+    const base={breve:8,whole:4,half:2,quarter:1,eighth:0.5,'16th':0.25,'32nd':0.125,'64th':0.0625,'128th':0.03125}[n.type] || 1;
+    const d=n.dots||0;
+    return base*(d===2?1.75:d===1?1.5:1);
+  }
+  function schedulePitch(ctx, freq, start, dur, amp) {
+    const osc=ctx.createOscillator(), gain=ctx.createGain();
+    if (toneWave) osc.setPeriodicWave(toneWave);
+    else osc.type='triangle';
+    osc.frequency.setValueAtTime(freq,start);
+    const attack=Math.min(0.025,dur*0.2), end=start+Math.max(0.08,dur);
+    gain.gain.setValueAtTime(0.0001,start);
+    gain.gain.linearRampToValueAtTime(amp,start+attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001,end);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start); osc.stop(end+0.02);
+    toneNodes.push(osc);
+    osc.onended=()=>{ const k=toneNodes.indexOf(osc); if (k>=0) toneNodes.splice(k,1); };
+  }
+  async function playNote() {
     const n=now();
-    if (!n || n.rest) return;
+    if (!n || n.rest) { feedback(tr('当前是休止符，不发声。','Current note is a rest.')); return; }
     stop();
     try {
-      if (!audioContext) audioContext=new (window.AudioContext || window.webkitAudioContext)();
-      await audioContext.resume();
-      const key=(n.octave+1)*12+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n.step])+(n.alter||0);
-      const t=audioContext.currentTime, gain=audioContext.createGain();
-      tone=audioContext.createOscillator();
-      tone.frequency.value=440*2**((key-69)/12);
-      gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(.115,t+.025);
-      gain.gain.exponentialRampToValueAtTime(.0001,t+.84);
-      tone.connect(gain).connect(audioContext.destination); tone.start(t); tone.stop(t+.85);
+      const ctx=ensureAudio();
+      await ctx.resume();
+      schedulePitch(ctx,noteHz(n),ctx.currentTime+0.01,0.82,0.14);
     } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
-  });
+  }
+  async function playBar() {
+    const n=now();
+    if (!n) return;
+    // On multi-voice MusicXML measures, audition the active voice so secondary
+    // voices do not tack sequentially onto the end of the bar.
+    const barNotes=state.notes.filter(x=>x.measure===n.measure && (!n.voice || !x.voice || x.voice===n.voice));
+    if (!barNotes.some(x=>!x.rest)) { feedback(state.longVoice ? tr('本组全部是休止符。','This group contains only rests.') : tr('本小节全部是休止符。','This bar contains only rests.')); return; }
+    const groups=[];
+    for (const item of barNotes) {
+      if (item.chord && groups.length) groups[groups.length-1].push(item);
+      else groups.push([item]);
+    }
+    stop();
+    try {
+      const ctx=ensureAudio();
+      await ctx.resume();
+      const rate=Math.max(0.5,Math.min(2,+$('speed').value || 1));
+      const beatSec=0.625/rate;
+      let t=ctx.currentTime+0.02;
+      const limit=t+24;
+      for (const grp of groups) {
+        if (t>=limit) break;
+        const dur=grp[0].grace ? 0.09/rate : eventBeats(grp[0])*beatSec;
+        const pitches=grp.filter(x=>!x.rest && x.step);
+        if (pitches.length) {
+          const amp=0.14/Math.sqrt(pitches.length);
+          for (const p of pitches) schedulePitch(ctx,noteHz(p),t,Math.max(0.08,dur*0.92),amp);
+        }
+        t+=dur;
+      }
+    } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
+  }
+  action('tone',playNote);
+  action('toneBar',playBar);
   function cell(index,quiet=false) {
     const n=state.cells.length;
     if(index<0 || index>=n) return;
@@ -639,9 +839,23 @@
       feedback($('currentDot').textContent);
     }
   }
-  action('before',()=>cell(state.cell-1));
-  action('after',()=>cell(state.cell+1));
+  function stepCell(delta) {
+    const next=state.cell+delta;
+    if (next<0) { feedback(tr('已是第一方盲文。','Already at the first braille cell.')); return; }
+    if (next>=state.cells.length) { feedback(tr('已是最后一方盲文。','Already at the last braille cell.')); return; }
+    cell(next);
+  }
+  action('before',()=>stepCell(-1));
+  action('after',()=>stepCell(1));
   action('speakDot',()=>speak($('currentDot').textContent));
+  $('cellExplorer').onkeydown=e=>{
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key==='ArrowLeft') stepCell(-1);
+    else if (e.key==='ArrowRight') stepCell(1);
+    else if (e.key==='Home') cell(0);
+    else if (e.key==='End') cell(state.cells.length-1);
+  };
   function output() {
     const {unicode,brf}=state.result;
     const labels={unicode:tr('Unicode 音乐盲文','Unicode music braille'),brf:tr('BRF 盲文编码','Braille ASCII'),dots:tr('六点盲文点位','Raised dots')};
@@ -664,6 +878,7 @@
         for (const ch of line) {
           const elt=document.createElement('span'); elt.className='cell'; elt.dataset.cell=k++;
           elt.title=Score.dots(ch);
+          elt.onclick=()=>cell(Number(elt.dataset.cell));
           for(let j=0;j<6;j++) {
             const dot=document.createElement('b');
             if ((ch.charCodeAt(0)-0x2800)&(1<<j)) dot.className='on';
@@ -677,6 +892,7 @@
     $('count').textContent=tr(lines.length+' 行 · '+state.cells.length+' 方',lines.length+(lines.length===1?' line':' lines')+' · '+state.cells.length+' cells',"{1} 行 · {2} 方",lines.length,state.cells.length);
     $('download').lastChild.textContent={unicode:tr('导出盲文','Save braille'),brf:tr('导出 BRF','Export BRF'),dots:tr('导出点位','Save dot numbers')}[state.mode];
     cell(Math.min(state.cell,state.cells.length-1),true);
+    updateBarBraille(now());
     if ($('binding').open) printLayout();
   }
   for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+tr('，',', ')+$('count').textContent); });
@@ -695,6 +911,10 @@
     $('jumpBar').textContent=group?tr('跳至起音组','Go to onset group'):tr('跳至小节','Go to bar');
     $('jumpUnit').textContent=group?tr('起音组编号','Onset group number'):tr('小节编号','Bar number');
     $('editUnit').textContent=group?tr('起音组','Onset group'):tr('小节','Bar');
+    $('barBrailleLabel').textContent=group?tr('本组盲文','Current group braille'):tr('本小节盲文','Current bar braille');
+    $('speakBarDots').textContent=group?tr('朗读本组盲文点位','Read group dots'):tr('朗读本小节盲文点位','Read bar dots');
+    $('syncBarCell').textContent=group?tr('逐方查看本组','Explore group cells'):tr('逐方查看本小节','Explore bar cells');
+    $('toneBar').textContent=group?tr('试听本组','Hear group'):tr('试听本小节','Hear bar');
   }
   function render(reset=true,quiet=false) {
     stop();
@@ -732,7 +952,7 @@
     $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
     refreshScanSummary();
     delete $('chips').dataset.start;
-    measureSummary(); select(state.index,true); state.cell=0; output();
+    measureSummary(); select(state.index,true); if (reset) state.cell=0; output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
     if (img && state.longVoice) {
       // Each group is serialized in its own MusicXML measure. Its length
@@ -994,14 +1214,18 @@
       const totals=new Map();
       state.notes.forEach(n=>{ if(!n.chord) totals.set(n.measure,(totals.get(n.measure)||0)+StaffOMR.durationOf(n)); });
       const bad=[...totals].filter(([,v])=>v!==state.options.beats*4/state.options.beatType);
-      if (!state.longVoice && bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+' 小节的时值与拍号不符。');
+      if (!state.longVoice && bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+(bad.length>12?' 等':'')+' 小节的时值与拍号不符。');
       render(false);
     } catch(e) {Object.assign(state,prior);error(e);}
   }
   $('pitch').onchange=()=>edit(()=>{
     const n=now(), value=$('pitch').value;
     n.rest=value==='rest';
-    if(!n.rest){n.step=value[0]; n.alter=({'#':1,b:-1}[value[1]]||0);}
+    if(!n.rest){
+      n.step=value[0]; n.alter=({'#':1,b:-1}[value[1]]||0);
+      if (!Number.isInteger(n.octave)) n.octave=state.options?.clef==='F'?3:4;
+      if (!n.type) n.type='quarter';
+    }
   });
   $('octave').onchange=()=>edit(()=>{now().octave=+$('octave').value;});
   function chordStart() {
@@ -1012,15 +1236,31 @@
   $('duration').onchange=()=>edit(()=>{ chordStart().type=$('duration').value; });
   $('dotCount').onchange=()=>edit(()=>{ chordStart().dots=+$('dotCount').value; });
   $('chord').onchange=()=>edit(()=>{ now().chord=$('chord').checked; });
-  $('bar').onchange=()=>edit(()=>{now().measure=+$('bar').value;});
+  $('bar').onchange=()=>edit(()=>{
+    const target=+$('bar').value;
+    let k=state.index; while(k>0 && state.notes[k].chord) k--;
+    state.notes[k].measure=target;
+    for (let j=k+1;j<state.notes.length && state.notes[j].chord;j++) state.notes[j].measure=target;
+  });
   action('more',()=>{ $('morebox').hidden=!$('morebox').hidden; $('more').setAttribute('aria-expanded',String(!$('morebox').hidden)); });
   action('add',()=>edit(()=>{
     const n=now();
     while(state.notes[state.index+1]?.chord) state.index++;
     state.notes.splice(++state.index,0,{...n,x:null,y:null,chord:false,review:undefined,reviewed:false});
   }));
+  action('splitBar',()=>{
+    const n=now(), prev=state.notes[state.index-1];
+    if (!n || !prev || prev.staff!==n.staff || n.chord) return;
+    const split=prev.measure===n.measure;
+    edit(()=>{
+      for (let k=state.index;k<state.notes.length;k++) state.notes[k].measure+=split?1:-1;
+    });
+  });
   action('remove',()=>edit(()=>{ const [removed]=state.notes.splice(state.index,1);
-    if(!removed.chord && state.notes[state.index]) state.notes[state.index].chord=false;
+    if(!removed.chord && state.notes[state.index]?.chord) {
+      state.notes[state.index].chord=false;
+      if (removed.beams && !state.notes[state.index].beams) state.notes[state.index].beams=removed.beams;
+    }
     state.index=Math.min(state.index,state.notes.length-1); }));
   action('undo',()=>edit(()=>{ const s=state.undo.pop(); state.index=s.index; state.notes=s.notes.map(n=>({...n})); },false));
   function save(suffix,text) {
@@ -1150,11 +1390,14 @@
     if(warning) lines.unshift(warning);
     save('-notes.txt',lines.join('\r\n'));
   });
+  let dialogTrigger=null;
   function dialog(report) {
+    dialogTrigger=document.activeElement;
     $('manualTitle').textContent=report?tr('反馈需求','Feedback'):tr('使用帮助','Help');
     $('how').hidden=report; $('report').hidden=!report;$('copied').textContent='';
     $('manual').showModal();
   }
+  $('manual').addEventListener('close',()=>{ dialogTrigger?.focus?.(); dialogTrigger=null; });
   action('help',()=>dialog(false));
   action('feedback',()=>dialog(true));
   action('close',()=>$('manual').close());

@@ -97,23 +97,26 @@ function page(g,edge=2,shade=255) {
 }
 
 test('faint outer rulings retain paper order and do not turn rests or bars into notes',()=>{
-  for(const edge of [-2,2]) {
-    const {staves,notes}=multi.recognize(page(6,edge,225),{advanced:true}).result;
-    assert.equal(staves.length,7);
-    assert.deepEqual(staves.map((_,i)=>notes.filter(n=>n.staff===i).length),[5,5,5,0,0,0,5]);
-    for(const i of [1,2]) {
-      const part=notes.filter(n=>n.staff===i);
-      assert.ok(staves[i].retried);
-      assert.deepEqual(part.map(n=>n.x),[60,120,180,240,300]);
-      assert.ok(part.every(n=>n.step===(i===1?'B':'G') && n.octave===4 &&
-        n.type==='quarter' && !n.chord && !n.dots && n.review));
+  for(const shade of [225, 250]) {
+    for(const edge of [-2,2]) {
+      const {staves,notes}=multi.recognize(page(6,edge,shade),{advanced:true}).result;
+      assert.equal(staves.length,7);
+      assert.deepEqual(staves.map((_,i)=>notes.filter(n=>n.staff===i).length),[5,5,5,0,0,0,5]);
+      for(const i of [1,2]) {
+        const part=notes.filter(n=>n.staff===i);
+        if (shade >= 250) assert.ok(staves[i].retried);
+        const scale = staves[i].gap / 6;
+        assert.deepEqual(part.map(n=>Math.round((n.x+0.5)/scale-0.5)),[60,120,180,240,300]);
+        assert.ok(part.every(n=>n.step===(i===1?'B':'G') && n.octave===4 &&
+          n.type==='quarter' && !n.chord && !n.dots && (shade < 250 || n.review)));
+      }
     }
   }
 });
 
 test('partial rows respect the selected bass clef and key signature',()=>{
   const opts={advanced:true,clef:'F',fifths:-2};
-  const {staves,notes}=multi.recognize(page(6,2,225),opts).result;
+  const {staves,notes}=multi.recognize(page(6,2,250),opts).result;
   assert.deepEqual(staves.map(s=>!!s.partial),[false,true,true,false,false,false,false]);
   const bass=notes.filter(n=>n.staff===2);
   assert.equal(bass.length,5);

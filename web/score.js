@@ -49,6 +49,11 @@
     }
     return {type,dots,tuplet:Number.isInteger(actual) && actual>=2 && actual<=99 ? actual : 0};
   }
+  const articulationLabels = {
+    staccato:'顿音', staccatissimo:'极顿音', 'detached-legato':'次断音',
+    tenuto:'保持音', accent:'重音', 'strong-accent':'强重音'
+  };
+  const dynamicPattern = /^(?:p{1,6}|f{1,6}|mp|mf|sf|sfp|sfpp|fp|rf|rfz|sfz|sffz|fz|pf|sfzp)$/;
   function readNotes(xml, part, staff) {
     if (/<!ENTITY\b/i.test(xml)) throw translatedError('不支持带自定义实体的 XML。');
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -58,6 +63,7 @@
     let divisions = 1, meter = 0;
     const selected = parts(doc.documentElement,'part')[part];
     parts(selected,'measure').forEach((m,i) => {
+      let pendingDynamic = '';
       for (const node of m.children) {
         if (node.localName === 'attributes') {
           const div = +text(node,'divisions');
@@ -70,6 +76,17 @@
           }
           continue;
         }
+        if (node.localName === 'direction' && (Number(text(node,'staff')) || 1) === staff && !Number(text(node,'offset'))) {
+          for (const dt of parts(node,'direction-type')) {
+            for (const dyn of parts(dt,'dynamics')) {
+              for (const mark of Array.from(dyn.children)) {
+                const tok = (mark.localName === 'other-dynamics' ? mark.textContent.trim() : mark.localName).toLowerCase();
+                if (dynamicPattern.test(tok)) pendingDynamic = pendingDynamic ? pendingDynamic + ' ' + tok : tok;
+              }
+            }
+          }
+          continue;
+        }
         if (node.localName !== 'note' || (Number(text(node,'staff')) || 1) !== staff) continue;
         const rest = !!first(node,'rest'), pitched = first(node,'pitch');
         const step = text(pitched,'step'), octave = text(pitched,'octave');
@@ -79,14 +96,28 @@
         const notations = first(node,'notations');
         const ties = parts(node,'tie').concat(parts(notations,'tied'));
         const slurs = parts(notations,'slur');
+        const articulations = [];
+        for (const group of parts(notations,'articulations')) {
+          for (const art of Array.from(group.children)) {
+            if (Object.hasOwn(articulationLabels, art.localName) && !articulations.includes(art.localName))
+              articulations.push(art.localName);
+          }
+        }
+        const fermata = !!first(notations,'fermata');
+        const chord = !!first(node,'chord');
+        const dynamic = !chord && !rest && pendingDynamic ? pendingDynamic : '';
+        if (dynamic) pendingDynamic = '';
         const starts = items => items.some(e => ['start','continue'].includes(e.getAttribute('type')));
         const ends = items => items.some(e => e.getAttribute('type')==='stop');
         notes.push({
           measure:i+1, step, octave:+octave, rest, ...value,
           alter:explicit ? +explicit : (accidentalValues.get(accidental) || 0),
           natural:accidental==='natural', voice:text(node,'voice'),
-          chord:!!first(node,'chord'), grace:!!first(node,'grace'),
-          tieStart:starts(ties), tieStop:ends(ties), slurStart:starts(slurs), slurStop:ends(slurs)
+          chord, grace:!!first(node,'grace'),
+          tieStart:starts(ties), tieStop:ends(ties), slurStart:starts(slurs), slurStop:ends(slurs),
+          ...(dynamic ? {dynamic} : {}),
+          ...(articulations.length ? {articulations} : {}),
+          ...(fermata ? {fermata:true} : {})
         });
       }
     });
@@ -108,8 +139,11 @@
     const value = n.fullRest ? '整小节休止符' :
       (n.dots === 1 ? '附点' : n.dots === 2 ? '复附点' : n.dots ? '多附点' : '') +
       (lengths[n.type] || '时值待确认的') + kind;
+    const expr = (n.dynamic ? '，力度 ' + n.dynamic : '') +
+      (n.articulations?.length ? '，' + n.articulations.map(a => articulationLabels[a] || a).join('、') : '') +
+      (n.fermata ? '，延长记号' : '');
     return prefix + note + value + (n.tieStop ? '，续前音' : '') + (n.tieStart ? '，延至下一音' : '') +
-      (n.slurStart ? '，连奏开始' : '') + (n.slurStop ? '，连奏结束' : '') +
+      (n.slurStart ? '，连奏开始' : '') + (n.slurStop ? '，连奏结束' : '') + expr +
       (n.voice ? '，声部 ' + n.voice : '') + (n.grace || !n.type ? '，未转写到盲文' : '');
   }
   function dots(cell) {
@@ -237,6 +271,18 @@
   }
   const decoder = new TextDecoder('utf-8', {fatal:true});
   const limit = 12 * 1024 * 1024;
+  function decodeXML(bytes) {
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe)
+      return new TextDecoder('utf-16le', {fatal:true}).decode(bytes);
+    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff)
+      return new TextDecoder('utf-16be', {fatal:true}).decode(bytes);
+    return decoder.decode(bytes);
+  }
+  function unescapeAttr(s) {
+    return s.replace(/&(?:(amp|apos|quot|lt|gt)|#(\d{1,7})|#x([0-9a-fA-F]{1,6}));/g,
+      (_, name, dec, hex) => name ? ({amp:'&',apos:"'",quot:'"',lt:'<',gt:'>'})[name]
+        : String.fromCodePoint(dec ? Number(dec) : parseInt(hex, 16)));
+  }
   function crc32(bytes) {
     let crc = -1;
     for (const byte of bytes) {
@@ -248,7 +294,7 @@
   async function readXML(buffer) {
     if (buffer.byteLength > limit) throw translatedError('乐谱过大，请将文件拆分为 12 MB 以内。');
     const b = new Uint8Array(buffer);
-    if (b[0] !== 80 || b[1] !== 75) return decoder.decode(b);
+    if (b[0] !== 80 || b[1] !== 75) return decodeXML(b);
     const bad = () => { throw translatedError('MXL 压缩包无效、受损或超出大小限制。请改用未压缩的 MusicXML。'); };
     const v = new DataView(buffer);
     const u16 = i => v.getUint16(i,true), u32 = i => v.getUint32(i,true);
@@ -287,12 +333,14 @@
         bytes=output;
       } else if (method!==0) bad();
       if (bytes.length!==len || crc32(bytes)!==u32(o+16)) bad();
-      return decoder.decode(bytes);
+      return decodeXML(bytes);
     }
     let name;
     if (entries.has('META-INF/container.xml')) {
-      const meta=await extract('META-INF/container.xml', 256*1024);
-      name=meta.match(/<(?:[\w.-]+:)?rootfile\b[^>]*?\bfull-path\s*=\s*["']([^"']+)["']/i)?.[1].replace(/&amp;/g,'&');
+      const meta=(await extract('META-INF/container.xml', 256*1024)).replace(/<!--[\s\S]*?-->/g, '');
+      const raw=meta.match(/<(?:[\w.-]+:)?rootfile\b[^>]*?\bfull-path\s*=\s*["']([^"']+)["']/i)?.[1];
+      name=raw ? unescapeAttr(raw) : undefined;
+      if (name && !entries.has(name) && entries.has(name.replace(/^\.\//, ''))) name=name.replace(/^\.\//, '');
     } else {
       const candidates=[...entries.keys()].filter(s=>!s.startsWith('META-INF/') && /\.(musicxml|xml)$/i.test(s));
       if (candidates.length===1) name=candidates[0];

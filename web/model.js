@@ -4,10 +4,10 @@
   else root.ScoreModel = factory();
 })(typeof globalThis === 'undefined' ? this : globalThis, function () {
   'use strict';
-  const weights = [0.057149825,2.56051471,0.274054001,-1.3181382,0.891648092,0.338809785,2.87185962,3.775077702,0.284621661,2.997940789,-0.566509662,6.043651144,2.762959959,-3.635024801,2.959374291,-1.273001575,0.326280987,-3.188600387];
-  const bias = 0.911564623;
+  const weights = [-0.315879398,2.836904652,1.000524019,-1.665673269,1.026443513,-0.038233335,1.792312048,5.52141345,-1.515939779,2.59109796,2.540913351,1.354111039,1.003050426,-2.601775749,3.728608971,-1.449508373,0.826922038,-3.82062665];
+  const bias = 1.376364645;
   function predict(features) {
     return features.reduce((z, v, k) => z + v * weights[k], bias);
   }
-  return { predict, dimensions: weights.length, samples: 8000, pairs: 1648 };
+  return { predict, dimensions: weights.length, samples: 8000, pairs: 1351 };
 });
