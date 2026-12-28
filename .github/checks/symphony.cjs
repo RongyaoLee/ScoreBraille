@@ -66,15 +66,20 @@ function diagnose(input) {
     const {mid,slope}=list[i];
     const trials=[];
     const lo=i? Math.round((list[i-1].mid+mid)/2):0,hi=i+1<list.length?Math.round((list[i+1].mid+mid)/2):input.height;
-    for(const radius of [7,5.2,4]) for(const d of new Set([slope,0,slope+g*.35/w,slope-g*.35/w])) {
+    for(const radius of [7]) for(const [factor,delta] of [1,1.4,2,.75].flatMap(f=>[0,-.4,.4,-1.15,1.15].map(v=>[f,v]))) {
+      const d=slope+delta*g/w;
       const start=Math.max(Math.round(mid-radius*g),lo),end=Math.min(Math.round(mid+radius*g),hi);
       const crop=scan.strip(input,start,end,d);
       scan.level(crop.data,crop.width,crop.height);
+      for(let p=0;p<crop.data.length;p+=4) {
+        const val=255-factor*(255-crop.data[p]);
+        crop.data[p]=crop.data[p+1]=crop.data[p+2]=val;
+      }
       try{
         const segment=selector.recognize(crop,{...options,densePage:true});
         const row=scan.recover(segment,0,w,start,d);
-        trials.push([radius,+(d*w).toFixed(2),segment.result.staves.length,+((row.staff.lines[2]-mid)/g).toFixed(2),+(row.staff.gap/g).toFixed(2),row.notes.length,+scan.merit(row).toFixed(2),row.notes.filter(n=>n.review).length]);
-      }catch{}
+        trials.push([factor,+(d*w).toFixed(2),segment.result.staves.length,+((row.staff.lines[2]-mid)/g).toFixed(2),+(row.staff.gap/g).toFixed(2),row.notes.length,+scan.merit(row).toFixed(2),row.notes.filter(n=>n.review).length]);
+      }catch(e){if(factor===1 && !delta) trials.push([String(e.message).slice(0,35)])}
     }
     rows.push({mid,g,w,dy:slope*w,confirmed:!!list[i].confirmed,lo,hi,trials});
   }
