@@ -17,5 +17,5 @@ name=os.environ["SCOREBRAILLE_GROUP"]
 with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as pool:
     pdf=source(name,Path(folder))
     if not pdf: raise RuntimeError("Missing edition")
-    for item in pool.map(audit, [(name,pdf,n) for n in SCORES[name][1]]):
+    for item in pool.map(audit, [(name,pdf,n) for n in {"Beethoven9":[8,49,179,218,254,255,261,262,271],"SousaPiano":[2],"Berlioz":[1,23,88,89,90,91,92,115,132,139,144],"Mahler2":[3,19,137,162,198,201,203,204,207],"Bruckner8":[12,18,53,99,121,124,126,129,132,133],"Mahler8":[203,206,212,213,214]}[name]]):
         print("CHECK",json.dumps(item,separators=(',',':')))

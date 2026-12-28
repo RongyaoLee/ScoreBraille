@@ -4,8 +4,8 @@ const {exercise}=require('./eval-eighth.cjs');
 
 // Alternate real note rows with negative controls. Keep all labels in
 // paper coordinates to catch accidental reassignment to adjacent parts.
-function fixture(index) {
-  const g=index>=10000?4:5+index%6, rows=[], labels=[];
+function fixture(index,tiny=false) {
+  const g=tiny?4:5+index%6, rows=[], labels=[];
   const edge=index%4<2?5:9;
   for(const i of [0,1,5,6]) {
     rows[i]=exercise(3287011+index*9217+i*371,(i===1 || i===5) && Math.floor(index/6)%2===1,
@@ -36,18 +36,18 @@ function fixture(index) {
   return {image:{data,width,height},labels,g};
 }
 
-function run(start,count,engine,baseline) {
+function run(start,count,engine,baseline,tiny=false) {
   const stats={pages:0,all:0,hits:0,extra:0,negatives:0,unreadable:0,recovered:0,correct:0,
     wrong:0,position:0,pitch:0,wrongTypes:{},changed:0,newNegative:0};
   for(let k=start;k<start+count;k++){
-    const {image,labels,g}=fixture(k);
+    const {image,labels,g}=fixture(k,tiny);
     stats.pages++;stats.all+=labels.length;
     const scan=reader=>{
       try {return reader.recognize(image,{advanced:true},'auto');}
       catch(e) {if(!/谱线|未识别/.test(e.message))throw e;}
     };
     const old=baseline&&scan(baseline),cur=scan(engine);
-    if (!cur) {stats.unreadable++;continue;}
+    if (!cur) {stats.unreadable++;if(old)stats.changed+=old.result.notes.length;continue;}
     const scale=cur.image.width/image.width, used=new Set();
     const matches=(n,q)=>n.type===q.type&&(n.dots||0)===(q.dots||0)&&n.step===q.step&&n.octave===q.octave;
     if(old)for(const n of old.result.notes) {
@@ -57,7 +57,7 @@ function run(start,count,engine,baseline) {
     for(const n of cur.result.notes){
       const s=cur.result.staves[n.staff], row=paper(s);
       const wasEmpty=old&&!old.result.notes.some(p=>p.staff===n.staff);
-      const added=old?wasEmpty:s.retried;
+      const added=old?wasEmpty:s.partial;
       if(added&&!n.review)throw Error('Unflagged recovered note');
       const near=q=>!used.has(q)&&q.row===row&&Math.abs((n.x+.5)/scale-.5-q.x)<=.67*g&&Math.abs((n.y+.5)/scale-.5-q.y)<=.67*g;
       const q=labels.find(l=>near(l)&&matches(n,l));
@@ -69,7 +69,6 @@ function run(start,count,engine,baseline) {
         if(q)stats.correct++;
         else {
           stats.wrong++;
-          console.log('DIFF',k,row,g,n.step,n.octave,n.type,s.gap,s.lines[2]/scale-(row*14+7)*g,labels.find(near)?.step,labels.find(near)?.octave);
           const x=labels.find(near);
           if(!x)stats.position++;
           else if(x.step!==n.step||x.octave!==n.octave)stats.pitch++;
@@ -86,7 +85,18 @@ function run(start,count,engine,baseline) {
 if (require.main===module) {
   const start=Number(process.argv[2]||0), count=Number(process.argv[3]||48);
   const current=require('../web/multiscan.js');
-  const baseline=process.argv[4]?require(require('node:path').resolve(process.argv[4],'multiscan.js')):null;
-  console.log('LABELS',JSON.stringify(run(start,count,current,baseline)));
+  const directory=process.argv[4];
+  const baseline=directory && !directory.startsWith('--') ?
+    require(require('node:path').resolve(directory,'multiscan.js')) : null;
+  const tiny=process.argv.includes('--tiny');
+  const result=run(start,count,current,baseline,tiny);
+  console.log('LABELS',JSON.stringify(result));
+  if(process.argv.includes('--check')) {
+    if (!baseline) throw Error('Pass the reader update 1 web directory for comparison');
+    // Guard both sides of the tradeoff. Returning no notes cannot pass.
+    if(result.pages!==count || result.unreadable || result.changed || result.newNegative ||
+       result.correct<.65*count || result.correct<(tiny ? .88 : .96)*result.recovered)
+      throw Error('Check missing rows, changes to existing notes and false positives');
+  }
 }
 module.exports={fixture,run};
