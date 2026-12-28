@@ -150,6 +150,31 @@ const path=require('node:path');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Overflow in '+lang);
       console.log('LANG',lang,now.slice(0,105));
     }
+    // The recognition stub already added a placeholder. Also simulate
+    // an ordinary detected row with no events. Both gaps must be announced.
+    await page.evaluate(()=>{
+      const recognize=window.ScoreMultiScan.recognize;
+      window.ScoreMultiScan.recognize=(...args)=>{
+        const data=recognize(...args);
+        const r=data.result;
+        r.staves.push({...r.staves[0],retried:false},{...r.staves[0],retried:false});
+        for (const n of r.notes) if(n.measure===2)n.staff=3;
+        return data;
+      };
+    });
+    await click('demo');
+    assert.match(await read('layoutWarning'),/第 3 行未识别出音符/);
+    await click('nextLine');
+    await page.locator('#live').filter({hasText:/第 2、3 行未识别出音符.*第 4 行/}).waitFor({state:'attached',timeout:3000});
+    await click('prevLine');
+    await page.locator('#live').filter({hasText:/第 3、2 行未识别出音符.*第 1 行/}).waitFor({state:'attached',timeout:3000});
+    await page.locator('#language').selectOption('en');
+    await click('nextBar');
+    await page.locator('#live').filter({hasText:/No notes detected on lines 2, 3.*Line 4/}).waitFor({state:'attached',timeout:3000});
+    await click('next');
+    await page.waitForFunction(()=>document.getElementById('live').textContent.includes('note 6'));
+    assert.doesNotMatch(await read('live'),/No notes detected/);
+    console.log('Verified line and bar navigation across both kinds of empty staff');
     assert.deepEqual(errors,[]);
     console.log('Verified both locales, onset groups, restored cursor, browser focus, notes and separate MusicXML downloads');
   } finally { await browser.close(); }

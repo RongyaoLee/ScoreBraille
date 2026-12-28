@@ -56,12 +56,12 @@
       size += label.length + separator.length;
       end++;
     }
-    return {end, line, text:parts.join(separator) + (en ? '.' : '。')};
+    return {end, line, text:parts.join(separator) + (local ? separator.trimEnd() : en ? '.' : '。')};
   }
 
-  function create({speakSegment, measureLabel, detailed = () => true, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
+  function create({speakSegment, measureLabel, beforeLine, detailed = () => true, stopVoice = () => {}, onPosition = () => {}, onState = () => {}}) {
     if (typeof speakSegment !== 'function') throw new TypeError('speakSegment must be a function');
-    let notes = [], position = 0, state = 'stopped', generation = 0, cancel = null, preface = '';
+    let notes = [], position = 0, firstIndex = 0, state = 'stopped', generation = 0, cancel = null, preface = '';
 
     function update(next, error) {
       state = next;
@@ -88,7 +88,15 @@
         while (id === generation && position < notes.length) {
           // An interrupted warning must finish before we move the note cursor.
           const part = preface ? null : segment(notes, position, previousLine, detailed(), measureLabel);
-          if (part) onPosition(position);
+          if (part) {
+            // Attach a warning to the same utterance as the destination.
+            // If interrupted, both are retried together on resume.
+            if (position>firstIndex && notes[position-1].staff!==notes[position].staff) {
+              const prefix=beforeLine?.(notes[position-1].staff,notes[position].staff);
+              if(prefix)part.text=prefix+part.text;
+            }
+            onPosition(position);
+          }
           if (id !== generation) return;
           const cancelled = new Promise(resolve => { cancel = resolve; });
           await Promise.race([speakSegment(part ? part.text : preface), cancelled]);
@@ -121,7 +129,7 @@
         return Promise.resolve();
       }
       notes = items.slice();
-      position = index;
+      firstIndex = position = index;
       return play();
     }
     function pause() {
