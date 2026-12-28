@@ -180,6 +180,7 @@ def check():
     return_to_demos()
     find(SUSTAIN, screen, scrolls=3, tap=True, timeout=45)
     find(OPEN_SUSTAIN, screen, scrolls=9, tap=True, timeout=75)
+    find(r"(?:第 1 个起音组|Onset group 1)", screen, scrolls=2, timeout=45)
     find(RETURN_MAIN, screen, scrolls=3, tap=True, timeout=40)
     find(OPEN_SUSTAIN, screen, scrolls=3, timeout=40)
     print("Dotted half-note review opened and returned to the main reading.", flush=True)
