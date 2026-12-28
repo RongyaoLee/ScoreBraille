@@ -8,11 +8,11 @@ import java.security.cert.X509Certificate;
 import java.util.List;
 
 // Run locally with Google's com.android.tools.build:apksig library and JDK 17+.
-// Pass only paths and an alias as arguments. Read the password only from a private pipe.
+// Pass only paths and an alias as arguments. The password never goes on the command line.
 public final class SignRelease {
     public static void main(String[] args) throws Exception {
         KeyStore store = KeyStore.getInstance("PKCS12");
-        char[] password = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.US_ASCII)).readLine().toCharArray();
+        char[] password = System.getenv("SB_LOCAL_PASSPHRASE").toCharArray();
         try (var in = new FileInputStream(args[0])) { store.load(in, password); }
         PrivateKey key = (PrivateKey)store.getKey(args[1], password);
         java.util.Arrays.fill(password, '\0');

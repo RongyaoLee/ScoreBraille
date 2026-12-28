@@ -36,13 +36,12 @@ internal static class ScoreBrailleOffline {
             string args = "-cp " + Q(jar) + " " + Q(source) + " " + Q(keystore) + " scorebraille " + Q(unsignedFile) + " " + Q(signed);
             var start = new ProcessStartInfo(java, args);
             start.UseShellExecute = false;
-            start.RedirectStandardInput = true;
             start.WorkingDirectory = here;
             byte[] bytes = ProtectedData.Unprotect(File.ReadAllBytes(local), null, DataProtectionScope.CurrentUser);
             try {
+                start.EnvironmentVariables["SB_LOCAL_PASSPHRASE"] = Convert.ToBase64String(bytes);
                 using (var proc = Process.Start(start)) {
-                    proc.StandardInput.WriteLine(Convert.ToBase64String(bytes));
-                    proc.StandardInput.Close();
+                    start.EnvironmentVariables.Remove("SB_LOCAL_PASSPHRASE");
                     proc.WaitForExit();
                     if (proc.ExitCode != 0) throw new InvalidOperationException("Android signing failed. Requires JDK 17 or later.");
                 }
