@@ -83,6 +83,7 @@
 </div>
 <div id="xml" hidden><div class="row settings"><label>声部<select id="part"></select></label><label>谱表<select id="staff"></select></label></div>
 <p>已从 MusicXML 读取音符。每次转写一个声部的一行谱表，可切换后分别导出。</p>
+<button id="xmlCheck" class="soft" aria-controls="barCheck" data-bar-word="compare"></button>
 <div class="row ranges"><label>从第几小节<input id="fromBar" type="number" min="1" step="1" inputmode="numeric"></label>
 <label>读到第几小节<input id="toBar" type="number" min="1" step="1" inputmode="numeric"></label>
 <button id="useRange">选取片段</button><button id="full">全部小节</button></div><p id="rangeInfo"></p></div>
@@ -155,6 +156,17 @@
 <p id="checkLimit" hidden></p>
 <button id="checkRead" data-icon="audio"><span data-bar-word="read"></span></button>
 <ol id="checkNotes"></ol>
+<details id="checkDots">
+<summary data-bar-word="cells"></summary>
+<p data-bar-word="cellHelp"></p>
+<p id="combinedRests" hidden></p>
+<div id="barCells" dir="ltr"></div>
+<div class="row controls">
+<button id="checkBefore">上一方</button><button id="checkSpeak">朗读点位</button><button id="checkAfter">下一方</button>
+</div>
+<p id="barCellPosition"></p>
+</details>
+<p id="noBarCells" hidden data-bar-word="absent"></p>
 <div class="checkRows">
 <label class="option"><input type="checkbox" id="check-pitch"><span data-bar-word="pitch"></span></label>
 <label class="option"><input type="checkbox" id="check-rhythm"><span data-bar-word="rhythm"></span></label>

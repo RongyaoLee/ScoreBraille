@@ -60,3 +60,34 @@ test('teaching-copy prompts in all six languages',()=>{
     assert.ok(format(lang,'guide').length>20);
   }
 });
+
+const {convert}=require('../web/braille.js');
+const bar=content=>'<measure>'+content+'</measure>';
+const rest='<note><rest measure="yes"/><duration>4</duration></note>';
+const head='<note><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type></note>';
+const time='<attributes><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
+const score=content=>'<score-partwise><part id="P1">'+content+'</part></score-partwise>';
+test('bar offsets follow the actual final layout, including new octaves, split bars and combined rests',()=>{
+  const xml=score(bar(time+head.repeat(4))+bar(head.repeat(4))+bar('')+bar(rest)+bar(rest)+bar(head.repeat(22)));
+  for(const width of [8,11,20,32,64]) {
+    const {spans,brf}=convert(xml,{width});
+    const line=brf.replace(/[\r\n]/g,'');
+    assert.equal(spans[1].start,0);
+    assert.equal(spans[3],undefined);
+    assert.equal(spans[4].count,2);
+    assert.deepEqual(spans[4],spans[5]);
+    assert.equal(spans[6].end,line.length);
+    let end=0;
+    for(const m of [1,2,4,6]) {
+      const span=spans[m];
+      assert.ok(end<=span.start && span.start<span.end);
+      assert.match(line.slice(end,span.start),/^ ?$/);
+      assert.doesNotMatch(line.slice(span.start,span.end),/^ | $/);
+      end=span.end;
+    }
+  }
+  const excerpt=convert(xml,{fromBar:4,toBar:5});
+  assert.equal(excerpt.spans[1],undefined);
+  assert.equal(excerpt.spans[4].start,0);
+  assert.equal(excerpt.spans[5].end,excerpt.unicode.replace(/\n/g,'').length);
+});

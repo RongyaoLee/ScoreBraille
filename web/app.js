@@ -454,6 +454,7 @@
     if (!now()?.review) return;
     stop();
     now().reviewed=!now().reviewed;
+    barCheck.reset();
     refreshScanSummary();
     measureSummary();
     delete $('chips').dataset.start;
@@ -496,7 +497,7 @@
   }
   const barCheck=BarCheck.attach({
     state,$,select,stop,speak,feedback,barTitle,crossing,ready:readyForNavigation,focus:focusReading,
-    describe:ScoreReader.describe,
+    describe:ScoreReader.describe,dots:Score.dots,
     context:note=>state.canvas ? rowName(note.staff) : $('part').selectedOptions[0].textContent+' · '+namedStaff(state.options.staff)
   });
   function select(i,quiet=false) {

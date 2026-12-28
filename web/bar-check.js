@@ -106,7 +106,13 @@
     special:["特殊记号或调号，请查原谱","unusual sign or key, check the score","особый знак или тональность, сверьте","특수 기호나 조표 확인","特殊な記号・調号、原譜を確認","signe ou armure particulière à vérifier"],
     edited:["手动变音","manual alteration","ручное изменение","수동 변경","手動の変化","altération manuelle"],
     keyOrEdit:["按设置或手动修改","from settings or edits","по настройке или правке","설정 또는 수정값","設定または編集による","selon réglage ou correction"],
-    shortcut:["按 Alt + Shift + M 打开逐小节校对。","Press Alt + Shift + M to check bars against your teaching copy. ","Alt + Shift + M открывает сверку по тактам. ","Alt + Shift + M으로 마디별 대조를 여세요. ","Alt + Shift + M で小節ごとの照合を開きます。","Alt + Maj + M ouvre la vérification par mesure. "]
+    shortcut:["按 Alt + Shift + M 打开逐小节校对。","Press Alt + Shift + M to check bars against your teaching copy. ","Alt + Shift + M открывает сверку по тактам. ","Alt + Shift + M으로 마디별 대조를 여세요. ","Alt + Shift + M で小節ごとの照合を開きます。","Alt + Maj + M ouvre la vérification par mesure. "],
+    cells:["对照本小节盲文点位","Compare braille cells in this bar","Сверить точки в такте","이 마디의 점자 확인","この小節の点字を照合する","Comparer les cellules de cette mesure"],
+    cell:["第 {1} 方，共 {2} 方","Cell {1} of {2}","Знак {1} из {2}","{2}칸 중 {1}번째","全{2}マス中{1}マス目","Cellule {1} sur {2}"],
+    combined:["整小节休止合并记谱，以下为第 {1} 至 {2} 小节共用的点位。","Combined rests. These cells cover bars {1} to {2}.","Объединённые паузы. Знаки общие для тактов с {1} по {2}.","여러 마디 쉼표로, {1}~{2}마디가 같은 점자를 사용합니다.","複数小節休符のため第{1}〜{2}小節で共通の点字です。","Silences regroupés. Ces cellules couvrent les mesures {1} à {2}."],
+    absent:["该小节没有可核对的盲文，需查原谱。","No braille for this bar. Check the source.","Нет брайлевских знаков. Проверьте оригинал.","이 마디에는 점자가 없습니다. 원본을 확인하세요.","この小節に点字がありません。原譜を確認してください。","Aucune cellule pour cette mesure. Vérifiez la partition."],
+    cellHelp:["按当前排版读点，含该小节前的调号和拍号。换行与八度标记可能和教学谱不同。","Cells follow this layout, including any leading key and time signs. Line breaks and octave signs can differ from your copy.","Точки приведены по этой вёрстке, включая ключевые знаки и размер. Переносы и знаки октав могут отличаться.","현재 배치대로 조표와 박자표를 포함해 읽습니다. 줄바꿈과 옥타브 표시는 교재와 다를 수 있습니다.","このレイアウトの調号・拍子記号を含めて読みます。改行やオクターブ記号は教材と異なる場合があります。","Cellules de la mise en page actuelle, armure et chiffrage compris. Les retours à la ligne et signes d’octave peuvent différer de votre exemplaire."],
+    compare:["对照教学盲谱逐小节校对","Check each bar against embossed music","Сверить такты с учебной копией по Брайлю","교재 점자 악보와 마디별로 대조","教材の点字楽譜と小節ごとに照合","Comparer chaque mesure à la partition embossée"]
   };
 
   function format(lang,key,...args) {
@@ -114,10 +120,42 @@
     return words[key][index<0?1:index].replace(/\{(\d+)\}/g,(_,n)=>args[n-1]);
   }
 
-  function attach({state,$,select,stop,speak,feedback,describe,barTitle,context,crossing,ready,focus}) {
+  function attach({state,$,select,stop,speak,feedback,describe,dots,barTitle,context,crossing,ready,focus}) {
     const panel=$('barCheck');
     const tr=(key,...args)=>format(document.documentElement.lang,key,...args);
     let data, source, current, selected, shown, missing;
+    let cells, breaks, start, count, pos;
+    function moveCell(i,quiet=false) {
+      if(i<0 || i>=count) return;
+      pos=i;
+      $('checkBefore').setAttribute('aria-disabled',String(!pos));
+      $('checkAfter').setAttribute('aria-disabled',String(pos===count-1));
+      const label=tr('cell',pos+1,count)+' · '+dots(cells[start+pos]);
+      $('barCellPosition').textContent=label;
+      if(!quiet) { stop(); feedback(label); }
+    }
+    function showCells() {
+      const span=state.result.spans?.[current.number];
+      $('checkDots').hidden=!span;
+      $('noBarCells').hidden=!!span;
+      count=0;
+      $('barCells').textContent=$('barCellPosition').textContent='';
+      if(!span) return;
+      start=span.start;
+      count=span.end-start;
+      const text=[];
+      for(let i=start;i<span.end;i++) {
+        if(i>start && breaks.has(i)) text.push('\n');
+        text.push(cells[i]);
+      }
+      $('barCells').textContent=text.join('');
+      $('combinedRests').hidden=span.count===1;
+      $('combinedRests').textContent=span.count>1?tr('combined',span.first,span.first+span.count-1):'';
+      moveCell(0,true);
+    }
+    $('checkBefore').onclick=()=>moveCell(pos-1);
+    $('checkAfter').onclick=()=>moveCell(pos+1);
+    $('checkSpeak').onclick=()=>speak($('barCellPosition').textContent);
     function progress() {
       $('barProgress').textContent=tr('status',current.checked.size,data.completed,data.bars.length);
       $('checkNext').setAttribute('aria-disabled',String(data.completed===data.bars.length));
@@ -146,6 +184,7 @@
         $('checkLimit').hidden=!$('checkLimit').textContent;
         for(const key of subjects) $('check-'+key).checked=current.checked.has(key);
         progress();
+        showCells();
         selected=null;
         $('checkNotes').replaceChildren(...notes.map((note,i)=>{
           const li=document.createElement('li'), button=document.createElement('button');
@@ -173,6 +212,12 @@
         $('checkShortcut').textContent='';
         return;
       }
+      // Rebuild offsets when the braille line width changes, keeping the
+      // manual checks separate from the new placement of octave signs.
+      cells=state.result.unicode.replace(/\n/g,'');
+      breaks=new Set();
+      let at=0;
+      for(const line of state.result.unicode.split('\n')) { breaks.add(at); at+=line.length; }
       if(source!==state.notes) {
         source=state.notes;
         data=session(source,state.canvas?{}:state.result);
@@ -189,6 +234,7 @@
     }
     panel.addEventListener('toggle',()=>{if(panel.open) update();});
     $('goCheck').onclick=open;
+    $('xmlCheck').onclick=open;
     for(const key of subjects) {
       const box=$('check-'+key);
       box.onchange=()=>{
