@@ -48,6 +48,8 @@
 
 [自动测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484849)通过 207 项。[Chrome 测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484740)覆盖六语空行导航和打印装订。[另 2400 张模糊单行练习](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484668)有 18240 个标注，16845 个输出，16489 个匹配，356 个未匹配输出。这组人工构造的单行练习不能代表交响乐总谱。
 
+[另一批 96 页历史印谱](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484721)中，基础与进阶模式均有 89 页读到音符，7 页没有输出。有结果的 89 页中，两种模式的读数都有差异。该检查仅用于了解能否读出内容。
+
 ## English
 
 Select Auto and Advanced scan. Choose the part, verify the clef and use Alt + Shift + N to review flagged notes. The second pass requires three consistent readings of the same small staff. A partial staff can contain just one candidate. Empty staves may be silent or unreadable. Verify measures and braille against a reliable part before practice or embossing. Tests on labelled practice images measure a single stage with known staff positions. Agreement across render sizes is not a measure of true note accuracy.
