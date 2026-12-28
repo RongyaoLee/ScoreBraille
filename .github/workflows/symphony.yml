@@ -1,8 +1,8 @@
-name: Large symphony stress test
+name: Compare old and new on orchestral scores and marches
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [test/orchestral-038]
     paths: ["web/multiscan.js", "web/omr.js", "web/enhance.js", ".github/checks/symphony.*", ".github/workflows/symphony.yml"]
 permissions:
   contents: read
@@ -10,9 +10,18 @@ jobs:
   compare:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        score: [SousaBand, SousaPiano, Mahler8, Mahler2, Beethoven9, Bruckner8, Berlioz]
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 176e43e719012219abe4cf844a74f8a50b9d1cc6
+          path: previous
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -24,4 +33,4 @@ jobs:
             sudo apt-get install -y --no-install-recommends poppler-utils
           fi
       - name: Compare two page sizes with the built-in advanced reader
-        run: python3 -u .github/checks/symphony.py
+        run: python3 -u .github/checks/symphony.py ${{ matrix.score }}

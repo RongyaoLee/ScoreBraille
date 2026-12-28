@@ -438,10 +438,17 @@
     // Retain clearly detected but unreadable staves in the navigation UI.
     // A missing row must be visible to readers and must not invent events.
     let missing = 0;
-    for (const { mid, gap, slope, weight, confirmed } of locations) {
+    for (const [i, { mid, gap, slope, weight, confirmed }] of locations.entries()) {
       if ((!confirmed && weight < 2.0 * image.width / Math.ceil(image.width / 78)) ||
           rows.some(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap)) continue;
-      const center=dense ? refineEmpty(image,mid,gap,slope) : mid;
+      let center=dense ? refineEmpty(image,mid,gap,slope) : mid;
+      // A faded fifth line can make the best local fit jump one whole
+      // staff space. Preserve a verified ridge when its neighbours agree.
+      if (confirmed && i && i+1<locations.length && Math.abs(center-mid)>.6*gap) {
+        const left=locations[i-1], right=locations[i+1];
+        if (left.confirmed && right.confirmed && mid-left.mid>6*gap &&
+            Math.abs((left.mid+right.mid)/2-mid)<.26*gap) center=mid;
+      }
       rows.push({ staff: { gap, slope, placeholder:true, x1: 0, x2: image.width - 1,
         lines: [-2, -1, 0, 1, 2].map(i => center + i * gap) }, notes: [],
         scan: { used: 'original', quality: 'normal', disagreement: false, result: { warnings: [] } } });
@@ -608,13 +615,19 @@
     if (base.length < 7 || base.length>48) return null;
     const typical = base.map(t=>t.g).sort((a,b)=>a-b)[Math.floor(base.length/2)];
     const left=gridPeaks(image,.15,.48), right=gridPeaks(image,.52,.85);
+    // With curled paper the two half-page projections can disagree.
+    // Accept an extra vote from a narrower centre only alongside an
+    // independent side or a previously detected continuous ridge.
+    const center=gridPeaks(image,.2,.8);
     const slots=[];
-    for (const r of [...base,...left,...right]) {
+    for (const r of [...base,...center,...left,...right]) {
       if (Math.abs(r.g-typical) > .19*typical) continue;
       if (slots.some(s=>Math.abs(s.mid-r.mid)<4.6*typical)) continue;
       const agree = a=>a.find(p=>Math.abs(p.mid-r.mid)<.8*typical && Math.abs(p.g-typical)<.2*typical);
       if (!agree(left) && !agree(right)) continue;
-      if (!agree(base) && !(agree(left) && agree(right))) continue;
+      const ridge=locations.find(t=>Math.abs(t.mid-r.mid)<.6*typical && Math.abs(t.gap-typical)<.15*typical);
+      if (!agree(base) && !agree(center) && !(agree(left) && agree(right)) && !ridge) continue;
+      if (ridge && continuous(image,ridge)) ridge.confirmed=true;
       const slot={mid:r.mid,gap:r.g,slope:r.slope,weight:0,extra:true,confirmed:true};
       if (!continuous(image,slot)) continue;
       slots.push(slot);

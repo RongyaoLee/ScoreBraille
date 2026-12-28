@@ -67,3 +67,11 @@ test('weak stems need beam or flag evidence and do not displace a clean head', (
     if(i===10 || i===160) assert.equal(r.hit8,r.eighth);
   }
 });
+
+test('faint paired beams retain the second stroke on degraded images', () => {
+  for(const i of [53502,53525,53749,54959,55040]) {
+    const r=measure(exercise(92000003+919*i,true),multi);
+    assert.equal(r.out8,r.hit8);
+    assert.equal(r.sixteenthHits,r.sixteenth);
+  }
+});

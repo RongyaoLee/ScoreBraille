@@ -559,8 +559,12 @@
         if(start<0) continue;
         const height=k-start, mid=(start+k-1)/2;
         start=-1;
-        if(height<minWidth){
-          // Only the inner beam may be faint. Require a full-width outer beam.
+        // A faint outer stroke must track both measured stem tips and
+        // the inner beam at the same time. The final 15-column test applies.
+        const aligned=soft && a.tip && b.tip && height>=Math.max(2,.16*g,lineWidth+.45) &&
+          Math.abs(y+dir*mid-(a.tip.y*(1-t)+b.tip.y*t))<=.34*g &&
+          mid-prev>=.65*g && mid-prev<=.92*g;
+        if(height<minWidth && !aligned){
           // Count each sampled column at most once. A thin inner stroke
           // must be clear of all five lines, with both stem tips present.
           const betweenLines=g<=12 && a.tip && b.tip && height>=Math.max(2,lineWidth+.3) &&
@@ -584,7 +588,8 @@
     }
     // With two stem tips, the independent trajectory check above also
     // allows testing a faint inner beam on larger staves.
-    if(!soft && cols.length<13 && ((g<=12 && cols.length>=6) ||
+    if(!soft && cols.length<13 && (((a.tip || b.tip) && cols.length>=10) ||
+        (g<=12 && cols.length>=6) ||
         (a.tip && b.tip && (cols.length>=(g<=12 ? 4 : 6) || offStaff>=12))))
       return doubleBeamAcrossStems(ink,w,h,staff,a,b,true);
     const required=soft ? 15 : 13;
