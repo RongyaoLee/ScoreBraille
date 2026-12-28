@@ -113,7 +113,7 @@ const path=require('node:path');
     await click('returnReview');
     assert.equal(await read('now'),origin);
     await page.keyboard.press('Alt+Shift+N');
-    await page.waitForFunction(()=>document.getElementById('live').textContent.includes('No pending flags'),null,{timeout:3000});
+    await page.locator('#live').filter({hasText:'No pending flags'}).waitFor({state:'attached',timeout:3000});
     assert.equal(await read('now'),origin);
     console.log('Verified accessible print shortcut, field protection, flagged note round trip and no pending flags');
     assert.deepEqual(errors,[]);

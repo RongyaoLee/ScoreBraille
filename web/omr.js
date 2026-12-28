@@ -546,9 +546,10 @@
     const lineWidth=staff.rows.reduce((n,r)=>n+r.end-r.start+1,0)/5;
     const minWidth=Math.max(2,round(.25*g),lineWidth+.45);
     const cols=[];
+    let offStaff=0;
     for(let j=0;j<17;j++){
       const t=.09+.82*j/16, x=round(p.stemX+t*span), y=round(p.y+(q.y-p.y)*t);
-      let start=-1, prev=-Infinity;
+      let start=-1, prev=-Infinity, supported=false;
       for(let k=round(g*1.7);k<=Math.ceil(g*5.6);k++){
         const yy=y+dir*k;
         if(yy>=0 && yy<h && ink[yy*w+x]){
@@ -560,7 +561,12 @@
         start=-1;
         if(height<minWidth){
           // Only the inner beam may be faint. Require a full-width outer beam.
-          if(soft && height>=(g<=12 ? Math.max(2,.17*g,lineWidth+.3) : Math.max(2,.12*g))) prev=mid;
+          // Count each sampled column at most once. A thin inner stroke
+          // must be clear of all five lines, with both stem tips present.
+          const betweenLines=g<=12 && a.tip && b.tip && height>=Math.max(2,lineWidth+.3) &&
+            staff.rows.every(r=>Math.abs(r.y-y-dir*mid)>.22*g);
+          if (!supported && betweenLines) { supported=true; offStaff++; }
+          if (soft && (betweenLines || height>=(g<=12 ? Math.max(2,.17*g,lineWidth+.3) : Math.max(2,.12*g)))) prev=mid;
           continue;
         }
         const merged=height>=.99*g && height<=1.78*g;
@@ -579,7 +585,7 @@
     // With two stem tips, the independent trajectory check above also
     // allows testing a faint inner beam on larger staves.
     if(!soft && cols.length<13 && ((g<=12 && cols.length>=6) ||
-        (a.tip && b.tip && cols.length>=(g<=12 ? 4 : 6))))
+        (a.tip && b.tip && (cols.length>=(g<=12 ? 4 : 6) || offStaff>=12))))
       return doubleBeamAcrossStems(ink,w,h,staff,a,b,true);
     const required=soft ? 15 : 13;
     if(cols.length<required || cols[0].t>.20 || cols[cols.length-1].t<.8) return false;
