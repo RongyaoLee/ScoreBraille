@@ -925,7 +925,7 @@
       const depth = Math.max(e.left, right);
       const flagDepth = depth ? 0 : flagsOnStem(ink, w, h, s,
         e.heads[0].dir < 0 ? e.heads[e.heads.length - 1] : e.heads[0], e.tip);
-      if (e.heads[0].faint && !depth && (!flagDepth || (g>12 && e.dots && !e.tip))) continue;
+      if (e.heads[0].faint && !depth && (!flagDepth || (g>12 && (!e.tip || e.dots)))) continue;
       const beams = Array.from({ length: depth }, (_, k) =>
         e.left > k ? (right > k ? 'continue' : 'end') : 'begin');
       for (const [j, n] of e.heads.entries()) {
@@ -1099,7 +1099,7 @@
                 if(!ink[j] || (ink[j-side] && ink[j+side])) continue;
                 if(d>1.65*g) far++; else near++;
               }
-              if(near>=.25*g && far>=.25*g && near+far>=.60*g) {
+              if(near>=.25*g && far>=.25*g && near+far>=.80*g) {
                 stem=3; dir=sign; stemX=col; offset=Math.abs(r-.54*g);
                 break;
               }
@@ -1173,9 +1173,8 @@
     }
     // One melody only. Non-maximum suppression also merges nearby scans of
     // the same head, including scans on neighboring staff positions.
-    // A recovered partial stem cannot displace a complete notehead.
-    found.sort((a,b) => g>12 && a.faint!==b.faint ?
-      Number(a.faint)-Number(b.faint) : b.score-a.score);
+    // Prefer complete stems where the head evidence is comparable.
+    found.sort((a,b) => b.score-a.score + (g>12 ? .035*(Number(a.faint)-Number(b.faint)) : 0));
     // The corner of a thick beam can resemble a second, weaker head at
     // the opposite end of the same stem.
     const byStem = new Map();
