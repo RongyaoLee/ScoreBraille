@@ -11,6 +11,7 @@ function read(input,engine=scan) {
     const {result:{staves,notes}, image, initialRows} = engine.recognize(input, options, 'auto');
     const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, tried:!!s.retried,empty:!!s.placeholder, events:[]}));
     for (const n of notes) {
+      if (rows[n.staff].tried && !n.review) throw Error('Unflagged rescan');
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
         flag:!!n.review,id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
     }
@@ -23,7 +24,7 @@ function read(input,engine=scan) {
 }
 
 function summary(r) {
-  return {rows:r.rows.length, retries:r.rows.filter(s=>s.tried).length,placeholders:r.rows.filter(s=>s.empty).length,active:r.rows.filter(s=>s.events.length).length,
+  return {rows:r.rows.length, retries:r.rows.filter(s=>s.tried).length, recovered:r.rows.reduce((a,s)=>a+(s.tried?s.events.length:0),0),placeholders:r.rows.filter(s=>s.empty).length,active:r.rows.filter(s=>s.events.length).length,
     notes:r.n, flags:r.flags, blank:!!r.blank, ...(r.risk==null?{}:{risk:r.risk})};
 }
 

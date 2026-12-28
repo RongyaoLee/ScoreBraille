@@ -358,31 +358,40 @@
     const end=Math.min(h,round(mid+7*g),i+1<locations.length?round((mid+locations[i+1].mid)/2):h);
     if (end-start<32) return;
     const readings=[];
-    for (const delta of [-.35,.35,-.75,.75]) {
+    for (const [delta,contrast] of [[-.4,1],[.4,1],[-.4,1.4],[.4,1.4],[-.4,2],[.4,2]]) {
       const tilt=slope+delta*g/w;
       const crop=strip(image,start,end,tilt);
       const leveled=level(crop.data,w,crop.height);
+      if (contrast>1) {
+        for (let p=0;p<crop.data.length;p+=4) {
+          for (let c=0;c<3;c++) crop.data[p+c]=255-contrast*(255-crop.data[p+c]);
+        }
+      }
       let scan;
       try { scan=selector.recognize(crop,{...options,densePage:true}); }
       catch (_) { continue; }
       if (scan.result.staves.length!==1 || scan.result.notes.length<4) continue;
-      if (leveled) { scan.used='enhanced'; scan.quality='low-contrast'; }
+      if (leveled || contrast>1) { scan.used='enhanced'; scan.quality='low-contrast'; }
       const row=recover(scan,0,w,start,tilt);
       if (Math.abs(row.staff.lines[2]-mid)>.45*g || Math.abs(row.staff.gap-g)>.12*g ||
           row.sustained.length || merit(row)<.55) continue;
       for (const other of readings) {
         // No borrowing from a neighbouring part, no merging different scans.
-        const used=new Set();
+        const used=new Set(), paired=new Set();
         for (const n of row.notes) {
           const j=other.notes.findIndex((p,k)=>!used.has(k) && n.step===p.step &&
             n.octave===p.octave && (n.alter||0)===(p.alter||0) && n.type===p.type &&
             (n.dots||0)===(p.dots||0) && !!n.chord===!!p.chord &&
             Math.abs(n.x-p.x)<.7*g && Math.abs(n.y-p.y)<.55*g);
-          if (j>=0) used.add(j);
+          if (j>=0) { used.add(j); paired.add(n); }
         }
         if (used.size<.8*Math.max(row.notes.length,other.notes.length)) continue;
         const choice=other.notes.length<row.notes.length ||
           (other.notes.length===row.notes.length && merit(other)>merit(row)) ? other : row;
+        // Drop disputed candidates. A chord must not lose its base note.
+        const supported=choice.notes.filter((n,j)=>choice===row ? paired.has(n) : used.has(j));
+        if (supported.length<4 || (supported.length!==choice.notes.length && choice.notes.some(n=>n.chord))) continue;
+        choice.notes=supported;
         choice.staff.retried=true;
         for (const n of choice.notes) n.review ||= 'rescan';
         compact(choice);
@@ -497,7 +506,7 @@
       let center=dense ? refineEmpty(image,mid,gap,slope) : mid;
       // A faded fifth line can make the best local fit jump one whole
       // staff space. Preserve a verified ridge when its neighbours agree.
-      if (confirmed && gap<6 && locations[i].best && i && i+1<locations.length && Math.abs(center-mid)>.6*gap) {
+      if (confirmed && gap<6 && i && i+1<locations.length && Math.abs(center-mid)>.6*gap) {
         const left=locations[i-1], right=locations[i+1];
         if (left.confirmed && right.confirmed && mid-left.mid>6*gap &&
             Math.abs((left.mid+right.mid)/2-mid)<.26*gap) center=mid;
