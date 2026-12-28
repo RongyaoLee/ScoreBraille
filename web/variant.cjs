@@ -585,7 +585,7 @@
     for (const size of scales) {
       const scale=size/g, width=round(w*scale), height=12*size;
       const data=new Uint8ClampedArray(4*width*height).fill(255);
-      const phase=size===10 ? 0 : size===13 ? .28 : size===12 ? .12 : -.28;
+      const phase=({10:0,13:.28,11:-.28,12:.12,9:.16,14:-.12})[size];
       for(let j=0;j<width;j++){
         const x=(j+.5)/scale-.5, l=Math.floor(x), dx=x-l;
         const base=center[Math.max(0,Math.min(w-1,round(x)))];
@@ -625,6 +625,7 @@
       if (size===11 && g>=5 && readings.some((list,i)=>list.some(n=>
         readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
         scales.push(12);
+      if(size===11 && g<5 && readings.some(list=>list.length))scales.push(9,14);
     }
     const notes=[];
 
@@ -646,7 +647,19 @@
       }
       notes.sort((a,b)=>a.x-b.x);
     }
-    if (readings[3]) {
+    if(g<5 && readings[4]) {
+      // A single original detection may be corroborated by both extra
+      // passes. Disagreement about pitch, dots or beams vetoes inclusion.
+      for(const n of readings[3]) {
+        const near=list=>list.filter(p=>Math.abs(p.x-n.x)<1.16*g);
+        if(!readings[4].some(p=>same(p,n,.35,.35)))continue;
+        const found=readings.slice(0,3).map(near).flat();
+        if(found.length===1 && same(found[0],n,.35,.35) &&
+            near(readings[3]).length===1 && near(readings[4]).length===1)accept(found[0]);
+      }
+      notes.sort((a,b)=>a.x-b.x);
+    }
+    if (g>=5 && readings[3]) {
       for(const n of readings[3]){
         const close=readings.slice(0,3).map(list=>list.filter(p=>Math.abs(p.x-n.x)<1.16*g));
         if(close.filter(list=>list.length).length===2 &&
