@@ -1,10 +1,10 @@
 {
-  "tag": "v0.3.5",
-  "run": 52188614866,
-  "source": "b33895dfef541f5a4fcbf9e251f3edef192071ed",
+  "tag": "v0.3.6",
+  "run": 52192329697,
+  "source": "aed092bec38940fc675662012f9c86278a4a8993",
   "platforms": [
     "web",
     "windows"
   ],
-  "unsigned_apk_sha256": "865d6bd7594e673fd1108265b96fbeb6753eccac692759dd04e7fa1b12e2e4a7"
+  "unsigned_apk_sha256": "275b4961ee3b437a52aecc7acc1f0cf786678bdea24e77cd6a5cae13cf40e476"
 }
