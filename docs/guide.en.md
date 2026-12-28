@@ -1,5 +1,9 @@
 # ScoreBraille for blind music learners
 
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)
+
+Use Language to select a language and install a matching offline voice. The built-in sample has two bars. Choose Next bar to check the second one. Switching languages keeps the score and your place. Review partial readings before practicing or embossing. Language selection does not change the braille code.
+
 [Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.7). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
@@ -16,7 +20,7 @@
 - A preserved line with no notes may be silent or unreadable. Check it against the part. A rescanned line carries review flags. Confirm the instrument before practicing. If the score omits resting instruments, import proofread MusicXML.
 - Choose **Go to printing and binding** or press Alt + Shift + P. Focus moves to the summary. Use **Read page layout** to hear page and sheet counts, binding margins and spacing. **Edit paper and binding** moves to the first field. **Return to current note** resumes at the same position. Screen readers can read the summary with automatic speech off.
 
-Look for “Reader update 1” in the web footer. In the v0.3.7 installers, expand **Printing and binding** manually under the reader.
+These shortcuts are available from Reader update 1 onward. In the v0.3.7 installers, expand **Printing and binding** manually under the reader.
 
 ## Review overlapping dotted half notes
 

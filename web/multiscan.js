@@ -576,6 +576,7 @@
     if(!fit)return;
     const {center,valid,ink}=fit;
     const readings=[];
+    let referenceBars;
     // Independent subpixel lattices. Use the source image every time.
     for (const size of [10,13,11]) {
       const scale=size/g, width=round(w*scale), height=12*size;
@@ -602,6 +603,7 @@
         }
       }
       const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
+      referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
         if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
@@ -611,17 +613,31 @@
           mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
         if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
-          measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
+          measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
       readings.push(events);
     }
     const notes=[];
-    for (const n of readings[0]) {
-      if(readings.slice(1).filter(list=>list.some(p=>p.step===n.step && p.octave===n.octave &&
-        p.type===n.type && p.dots===n.dots && p.dir===n.dir && Math.abs(p.x-n.x)<.55*g && Math.abs(p.y-n.y)<.45*g)).length<(g<5?1:2))continue;
-      if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))continue;
+    const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
+      p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
+      Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
+    function accept(n) {
+      if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))return;
       if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
       notes.push(n);
+    }
+    for(const n of readings[0]) {
+      const votes=readings.slice(1).filter(list=>list.some(p=>same(p,n,.55,.45)));
+      if(votes.length>=(g<5?1:2))accept(n);
+    }
+    // At small gaps the middle scale can miss a head that both other
+    // passes found. A nearby dissenting read takes priority over recovery.
+    if(g<5) {
+      for(const n of readings[1]){
+        if(readings[0].some(p=>Math.abs(p.x-n.x)<1.16*g))continue;
+        if(readings[2].some(p=>same(p,n,.4,.4)))accept(n);
+      }
+      notes.sort((a,b)=>a.x-b.x);
     }
     if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
     return notes;

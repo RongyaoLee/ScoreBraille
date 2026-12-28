@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
     private String pendingText;
     private WebView web;
     private OfflineSpeaker speaker;
-    private boolean english = !"zh".equals(Locale.getDefault().getLanguage());
+    private String readingLanguage = Locale.getDefault().getLanguage();
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -248,15 +248,35 @@ public final class MainActivity extends Activity {
     }
 
     private String localized(String zh, String en) {
-        return english ? en : zh;
+        if ("zh".equals(readingLanguage)) return zh;
+        int index = java.util.Arrays.asList("ru","ko","ja","fr").indexOf(readingLanguage);
+        if (index < 0) return en;
+        switch (zh) {
+            case "无法打开系统文件选择器": return new String[]{"Не удаётся открыть выбор файла.", "파일 선택기를 열 수 없습니다.", "ファイル選択画面を開けません。", "Impossible d’ouvrir le sélecteur de fichiers."}[index];
+            case "无法使用系统相机，请拍照后从文件导入。": return new String[]{"Камера недоступна. Сделайте снимок и откройте файл.", "카메라를 쓸 수 없습니다. 따로 찍은 사진을 가져오세요.", "カメラを使えません。撮影後にファイルを開いてください。", "Appareil photo indisponible. Importez une photo enregistrée."}[index];
+            case "相机未返回可用的 JPEG 照片，请重拍或从文件导入。": return new String[]{"Не удалось прочитать JPEG. Повторите снимок или откройте файл.", "JPEG 사진을 받을 수 없습니다. 다시 찍거나 파일을 여세요.", "JPEG 写真を取得できません。撮り直すかファイルを開いてください。", "Photo JPEG illisible. Reprenez la photo ou ouvrez un fichier."}[index];
+            case "请在浏览器中打开此链接": return new String[]{"Откройте ссылку в браузере", "브라우저에서 링크를 여세요", "ブラウザで開いてください", "Ouvrez le lien dans votre navigateur"}[index];
+            case "复制链接": return new String[]{"Скопировать ссылку", "링크 복사", "リンクをコピー", "Copier le lien"}[index];
+            case "取消": return new String[]{"Отмена", "취소", "キャンセル", "Annuler"}[index];
+            case "内容较长，请改用导出文件": return new String[]{"Слишком длинный текст. Сохраните в файл.", "내용이 깁니다. 파일로 내보내세요.", "長すぎます。ファイルに保存してください。", "Texte trop long. Exportez un fichier."}[index];
+            case "已复制": return new String[]{"Скопировано", "복사했습니다", "コピーしました", "Copié"}[index];
+            case "无法复制，请尝试导出文件": return new String[]{"Не удалось скопировать. Сохраните в файл.", "복사하지 못했습니다. 파일로 내보내세요.", "コピーできません。ファイルに保存してください。", "Échec de la copie. Exportez un fichier."}[index];
+            case "导出失败，内容为空或过长": return new String[]{"Нечего сохранять или файл слишком большой.", "내용이 비어 있거나 너무 깁니다.", "空の内容や長すぎる内容は保存できません。", "Contenu vide ou trop long."}[index];
+            case "无法打开系统保存窗口": return new String[]{"Не удалось открыть окно сохранения.", "저장 창을 열 수 없습니다.", "保存画面を開けません。", "Impossible d’ouvrir la boîte de dialogue de sauvegarde."}[index];
+            case "未保存，请重新导出": return new String[]{"Файл не сохранён. Повторите экспорт.", "저장되지 않았습니다. 다시 내보내세요.", "保存されていません。もう一度書き出してください。", "Fichier non enregistré. Réessayez."}[index];
+            case "保存失败，请选择其他位置": return new String[]{"Не удалось сохранить. Выберите другую папку.", "다른 위치에 저장해 보세요.", "保存できません。別の保存先を選択してください。", "Échec de la sauvegarde. Choisissez un autre emplacement."}[index];
+            case "文件已保存": return new String[]{"Файл сохранён", "파일을 저장했습니다", "ファイルを保存しました", "Fichier enregistré"}[index];
+            default: return en;
+        }
     }
 
     private void useLanguage(String lang) {
         if (lang == null || lang.isEmpty()) return;
-        boolean next = lang.toLowerCase(Locale.ROOT).startsWith("en");
-        if (next != english) {
+        String next = Locale.forLanguageTag(lang).getLanguage();
+        if (!java.util.Arrays.asList("zh","en","ru","ko","ja","fr").contains(next)) next="en";
+        if (!next.equals(readingLanguage)) {
             speaker.stop();
-            english = next;
+            readingLanguage = next;
         }
         setTitle(localized("谱点 · ScoreBraille", "ScoreBraille"));
     }
@@ -305,7 +325,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 useLanguage(lang);
-                speaker.speak(text, english);
+                speaker.speak(text, readingLanguage);
             });
         }
 
@@ -315,7 +335,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 useLanguage(lang);
-                speaker.speak(text, english, success -> {
+                speaker.speak(text, readingLanguage, success -> {
                     if (isFinishing() || isDestroyed()) return;
                     // The only dynamic script tokens are Java int and boolean primitives.
                     web.evaluateJavascript("if(typeof window.onSpeechEnd==='function'){"

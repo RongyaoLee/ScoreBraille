@@ -1,5 +1,9 @@
 # 谱点 · 试用指南
 
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)
+
+在顶部“语言”菜单选择中文、英语、俄语、韩语、日语或法语。按“下一小节”试听示例的第二小节。自动朗读需安装所选语言的本机离线语音。读屏用户也可以关闭自动播报，用系统读屏阅读音名和时值。更换界面语言不会自动变更谱号、调号或音乐盲文规范。
+
 [中文在线使用](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN) · [English guide](guide.en.md)
 
 全部功能免费。第一次打开时会自动识别一份原创的两小节练习。可以先用它熟悉操作，无需上传作品。
@@ -19,7 +23,7 @@
 - 听到“仅保留位置”时，这一行没有可读音符。请核对是否为整行休止或漏读。听到“局部重读”时，请先核对声部，再逐个检查补回的音。自动分行无法判断纸上被省略的乐器。复杂总谱建议导入校对过的 MusicXML。
 - 点“跳至打印与装订”或按 Alt + Shift + P，焦点直接落到排版摘要。用“朗读排版”听页数、张数、留白方向和行距。用“调整纸张和装订”修改设置。“返回当前音”回到乐谱。自动播报默认关闭，系统读屏可以直接读取摘要。
 
-本节适用于网页页脚显示“识谱修订 1”的版本。已发布的 v0.3.7 安装包仍可在“乐谱听读”内手动展开“打印与装订”。
+本节适用于网页识谱修订 1 及以后版本。已发布的 v0.3.7 安装包仍可在“乐谱听读”内手动展开“打印与装订”。
 
 ## 单独听读附点二分音符
 
