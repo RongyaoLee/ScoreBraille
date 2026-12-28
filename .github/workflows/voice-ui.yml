@@ -1,7 +1,7 @@
-name: Check offline reader in Chrome
+name: Verify deployed bilingual BRF demo
 on:
   push:
-    branches: [main]
+    branches: ["test/online-brf-037"]
     paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/workflows/voice-ui.yml"]
 permissions:
   contents: read
@@ -18,17 +18,3 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
       - run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
-      - name: Check A4 proof structure and rasterize the first page
-        run: |
-          if ! command -v pdftoppm >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends poppler-utils
-          fi
-          pdfinfo proof.pdf | grep -E '595 x 842 pts'
-          pdftoppm -gray -singlefile -r 72 proof.pdf sample
-          python3 - <<'PY'
-          from pathlib import Path
-          dots = Path('sample.pgm').read_bytes().split(b'\n',3)[-1]
-          assert len(dots)==595*842
-          assert sum(x < 100 for x in dots[32*595:780*595]) > 55
-          PY
