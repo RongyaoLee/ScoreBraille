@@ -93,6 +93,7 @@
     });
   }
   const reader=ScoreReader.create({
+    beforeLine: crossing,
     measureLabel: k=>state.longVoice ? barTitle(k) : '',
     speakSegment, stopVoice, detailed:()=>$('reviewDetails').checked, onPosition:index=>select(index,true),
     onState:status=>{
@@ -163,7 +164,13 @@
         'Only some candidate notes were recovered. Bars may be incomplete. Check the part and bar numbers before practice or embossing. ') : '');
   }
   function layoutWarning() {
-    return lineNotice()+positionWarning();
+    if (!state.canvas || state.longVoice) return positionWarning();
+    // The banner precedes scanSummary() in render. Count the current
+    // notes instead of using the previous score's cached row totals.
+    const active=new Set((state.notes||[]).map(n=>n.staff));
+    const blank=state.staves.flatMap((s,i)=>!s.placeholder && !active.has(i)?[rowNumber(i)]:[]);
+    const warning=lineNotice()+positionWarning();
+    return (warning && blank.length ? warning+' ' : warning)+missingLines(blank);
   }
   function positionWarning() {
     if (!state.canvas || !state.scan?.layoutRisk) return '';
@@ -176,6 +183,27 @@
   function withLayoutWarning(text) {
     const warning=layoutWarning();
     return warning ? warning+' '+text : text;
+  }
+  // Work in the selected part, then translate to paper line numbers.
+  // Adjacent entries of a part need not be adjacent in the full score.
+  function crossing(from,to) {
+    if (!state.canvas || state.longVoice || !Number.isInteger(from) ||
+        !Number.isInteger(to) || Math.abs(to-from)<2) return '';
+    const empty=[], step=Math.sign(to-from);
+    for(let i=from+step;i!==to;i+=step) {
+      if(state.rows[i]?.count===0) empty.push(rowNumber(i));
+    }
+    return empty.length?missingLines(empty)+' ':'';
+  }
+  function missingLines(empty) {
+    if(!empty.length) return '';
+    const first=empty.slice(0,6);
+    const missing=empty.length>first.length
+      ? tr('共有 '+empty.length+' 行未识别出音符，前六行是第 '+first.join('、')+' 行。',
+        'No notes detected on '+empty.length+' lines, including lines '+first.join(', ')+'.',"共有 {1} 行未识别出音符，前六行是第 {2} 行。",empty.length,first.join(tr('、',', ')))
+      : tr('第 '+first.join('、')+' 行未识别出音符。',
+        'No notes detected on '+(first.length===1?'line ':'lines ')+first.join(', ')+'.',"第 {1} 行未识别出音符。",first.join(tr('、',', ')));
+    return missing;
   }
   function overview() {
     const count=state.canvas?$('scanInfo').textContent:$('rangeInfo').textContent;
@@ -467,6 +495,7 @@
   function select(i,quiet=false) {
     const notes=state.notes;
     if (!notes[i]) return;
+    const notice=quiet?'':crossing(now()?.staff,notes[i].staff);
     if (!quiet) stop();
     state.index=i;
     const n=now(), count=notes.length;
@@ -529,7 +558,7 @@
     }
     draw();
     $('gotoBar').value=n.measure;
-    if (!quiet) feedback($('now').textContent);
+    if (!quiet) feedback(notice+$('now').textContent);
   }
   $('chips').onkeydown=e=>{
     if (e.key!=='ArrowRight' && e.key!=='ArrowLeft') return;
@@ -569,17 +598,7 @@
     if (state.longVoice) return withLayoutWarning(tr(
       '仅听读重叠的附点长音。按起音分组，时间位置请核对原谱。',
       'Overlapping dotted notes only. Grouped by onset. Check timing against the score.'));
-    // Inspect the selected rows only. A jump in paper line numbers is
-    // expected when the reader follows one instrument across systems.
-    const empty=state.rows.flatMap((row,i)=>row.count===0 && !state.staves[i].placeholder?[rowNumber(i)]:[]);
-    if (!empty.length) return layoutWarning();
-    const first=empty.slice(0,6);
-    const missing=empty.length>first.length
-      ? tr('共有 '+empty.length+' 行未识别出音符，前六行是第 '+first.join('、')+' 行。',
-        'No notes detected on '+empty.length+' lines, including lines '+first.join(', ')+'.',"共有 {1} 行未识别出音符，前六行是第 {2} 行。",empty.length,first.join(tr('、',', ')))
-      : tr('第 '+first.join('、')+' 行未识别出音符。',
-        'No notes detected on '+(first.length===1?'line ':'lines ')+first.join(', ')+'.',"第 {1} 行未识别出音符。",first.join(tr('、',', ')));
-    return withLayoutWarning(missing);
+    return layoutWarning();
   }
   function readFrom(index) {
     stop();

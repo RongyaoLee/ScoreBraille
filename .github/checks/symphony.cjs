@@ -27,6 +27,9 @@ function read(input) {
 
 function summary(r) {
   return {rows:r.rows.length, active:r.rows.filter(s=>s.events.length).length,
+    // Full-page staves can also have no recognized events. Counting
+    // placeholders alone hides these cases, even when all slots align.
+    empty:r.rows.filter(s=>!s.events.length).length,
     placeholders:r.rows.filter(s=>s.placeholder).length, retries:r.rows.filter(s=>s.retried).length,
     recovered:r.rows.reduce((sum,s)=>sum+(s.retried?s.events.length:0),0),
     notes:r.n, flags:r.flags, blank:!!r.blank, ...(r.risk==null?{}:{risk:r.risk})};

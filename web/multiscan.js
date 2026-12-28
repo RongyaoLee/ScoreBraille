@@ -578,10 +578,14 @@
     const readings=[];
     let referenceBars;
     // Independent subpixel lattices. Use the source image every time.
-    for (const size of [10,13,11]) {
+    const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
+      p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
+      Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
+    const scales=[10,13,11];
+    for (const size of scales) {
       const scale=size/g, width=round(w*scale), height=12*size;
       const data=new Uint8ClampedArray(4*width*height).fill(255);
-      const phase=size===10 ? 0 : size===13 ? .28 : -.28;
+      const phase=size===10 ? 0 : size===13 ? .28 : size===12 ? .12 : -.28;
       for(let j=0;j<width;j++){
         const x=(j+.5)/scale-.5, l=Math.floor(x), dx=x-l;
         const base=center[Math.max(0,Math.min(w-1,round(x)))];
@@ -616,18 +620,20 @@
           measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
       readings.push(events);
+      // A fourth sampling lattice only adjudicates a possible two-pass
+      // agreement on a larger staff. It cannot propose a new position.
+      if (size===11 && g>=5 && readings.some(list=>list.some(n=>
+        n.type!=='quarter' && readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
+        scales.push(12);
     }
     const notes=[];
-    const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
-      p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
-      Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
     function accept(n) {
       if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))return;
       if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
       notes.push(n);
     }
     for(const n of readings[0]) {
-      const votes=readings.slice(1).filter(list=>list.some(p=>same(p,n,.55,.45)));
+      const votes=readings.slice(1,3).filter(list=>list.some(p=>same(p,n,.55,.45)));
       if(votes.length>=(g<5?1:2))accept(n);
     }
     // At small gaps the middle scale can miss a head that both other
@@ -636,6 +642,22 @@
       for(const n of readings[1]){
         if(readings[0].some(p=>Math.abs(p.x-n.x)<1.16*g))continue;
         if(readings[2].some(p=>same(p,n,.4,.4)))accept(n);
+      }
+      notes.sort((a,b)=>a.x-b.x);
+    }
+    if (readings[3]) {
+      // An isolated quarter may actually be a short note with an
+      // unresolved beam. It must not unlock a row on the extra pass.
+      if (notes.length && notes.at(-1).x-notes[0].x<3*g) {
+        for(let j=notes.length-1;j>=0;j--)if(notes[j].type==='quarter')notes.splice(j,1);
+      }
+      for(const n of readings[3]){
+        // Missing flags and merged beams can mimic a quarter. Keep the
+        // stricter original rule for a quarter, including dotted ones.
+        if (n.type==='quarter') continue;
+        const close=readings.slice(0,3).map(list=>list.filter(p=>Math.abs(p.x-n.x)<1.16*g));
+        if(close.filter(list=>list.length).length===2 &&
+            close.every(list=>!list.length || (list.length===1 && same(list[0],n,.35,.35))))accept(n);
       }
       notes.sort((a,b)=>a.x-b.x);
     }
@@ -760,20 +782,26 @@
         scan: { used: 'original', quality: 'normal', disagreement: false, result: { warnings: [] } } });
       missing++;
     }
-    if (!improvements && !missing) return fallback();
     rows.sort((a, b) => a.staff.lines[2] - b.staff.lines[2]);
     if(dense && options?.advanced && omr.readStrip) {
       for (const [i,row] of rows.entries()) {
-        if (!row.staff.placeholder || row.notes.length || row.sustained?.length) continue;
+        if (row.notes.length || row.sustained?.length) continue;
+        // A full-page scan can retain a staff without any events. It is
+        // not a synthetic placeholder, so check the independent grid too.
+        const {gap,lines,placeholder}=row.staff;
+        if (!placeholder && !locations.some(r=>r.confirmed &&
+            Math.abs(r.mid-lines[2])<.65*gap && Math.abs(r.gap-gap)<.15*gap)) continue;
         const notes=readVacant(image,rows,i,options);
         if (!notes) continue;
         row.notes=notes;
         delete row.staff.placeholder;
         row.staff.retried=true;
         row.staff.partial=true;
+        improvements++;
         disagreement=true;
       }
     }
+    if (!improvements && !missing) return fallback();
     return { ...merge(image, rows, options || {}, disagreement), initialRows };
   }
 

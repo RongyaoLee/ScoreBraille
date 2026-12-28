@@ -1,10 +1,12 @@
 # 谱点 · ScoreBraille
 
-**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)**
+**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8-r1) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8-r1) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8-r1) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8-r1) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8-r1) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8-r1)**
 
 [中文指南](docs/start.md) · [English guide](docs/guide.en.md) · [Два такта](docs/guide.ru.md) · [두 마디 읽기](docs/guide.ko.md) · [2小節を読む](docs/guide.ja.md) · [Lire deux mesures](docs/guide.fr.md)
 
 为盲人音乐学习者设计，所有功能完全免费。把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。页面顶部可开启**盲人模式**。
+
+**[网页修订 1 · Web update](docs/reader-038-r1.md)** 按行、按小节或连续听读时，跨过未读出音符的行会提示原谱行号。已定位的空行可在进阶模式下再次读取。更新前请先导出手动修改，刷新后生效。已发布的安装包保持原版本。The web reader announces skipped empty staves and retries confirmed gaps. Export edits before refreshing.
 
 **[v0.3.8 使用和测试说明](docs/reader-update-3.md)** 用页面顶部的语言菜单切换六种语言。朗读使用设备上的同语种离线语音。界面语言不会改变盲文编码。Switching the language preserves the current note, edits and braille. Install a matching offline voice for speech.
 
