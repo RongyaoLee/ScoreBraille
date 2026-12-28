@@ -30,6 +30,26 @@
 
 另用 192 张谱距 4 像素的七行合成图作整页对照。两个版本的匹配数都为 4009，未匹配输出都为 920，总标注数 5840。对照行均无假音。64 张单音控制图仅补回 4 个音，全部匹配。严格筛选仍会漏读很多音。
 
+## 扩展检查
+
+[80 页历史印谱](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484743)和[上次同页检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52225780450)覆盖马勒、贝多芬、布鲁克纳、柏辽兹与苏萨。每页分别使用长边 1536 和 2700 像素。3 张非乐谱页在两种尺寸下均无谱行和音符。
+
+| 检查项 | v0.3.8 网页修订 1 | v0.3.9 |
+| --- | ---: | ---: |
+| 两种尺寸合计检测到的谱行次 | 3054 | 3054 |
+| 其中无音符输出的行次 | 146 | 139 |
+| 《马勒第八》12 页中无音符输出的行次 | 67 | 60 |
+| 跨尺寸匹配的谱行对 | 1527 | 1527 |
+| 匹配行中行号不一致 | 0 | 0 |
+
+只有《马勒第八》第 213 和 214 页小图的统计数变化。同一引擎在两种尺寸下都可能漏掉某个声部，配对成功不等于实际声部指派一定正确。
+
+另取此前未参与本轮调参的[五个 PDF 页面](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228600469)，页序 207、208、211、215、216。小图共定位 158 行，未读出音符的行从 60 减至 58。新增两个候选均在第 208 页，其中一个与大图读数相符，另一个只有位置支持。第 211 页仍有 28 行没有音符输出。没有改动这五页原有音符的位置、音名、八度、时值类型或附点。
+
+[自动测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484849)通过 207 项。[Chrome 测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484740)覆盖六语空行导航和打印装订。[另 2400 张模糊单行练习](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484668)有 18240 个标注，16845 个输出，16489 个匹配，356 个未匹配输出。这组人工构造的单行练习不能代表交响乐总谱。
+
 ## English
 
 Select Auto and Advanced scan. Choose the part, verify the clef and use Alt + Shift + N to review flagged notes. The second pass requires three consistent readings of the same small staff. A partial staff can contain just one candidate. Empty staves may be silent or unreadable. Verify measures and braille against a reliable part before practice or embossing. Tests on labelled practice images measure a single stage with known staff positions. Agreement across render sizes is not a measure of true note accuracy.
+
+Across the same 80 historical pages at two resolutions, the number of detected staves with no notes fell from 146 to 139. Eleven new candidates appeared on Mahler VIII pages 213 and 214. Nine agreed with at least one larger rendering. An additional five pages outside this tuning set yielded two new candidates, one with matching pitch and duration on a larger rendering. Unread staves remain common, especially on page 211. No manual note-level reference was available for these historical scans.
