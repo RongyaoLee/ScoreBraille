@@ -55,40 +55,70 @@
     if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'score-partwise')
       throw translatedError('请使用有效的分声部 MusicXML（score-partwise）。');
     const notes = [];
-    let divisions = 1, meter = 0;
+    let divisions = 1, meter = 0, beats = 0, beatType = 0, fifths = 0;
+    let previousTies = new Set();
     const selected = parts(doc.documentElement,'part')[part];
     parts(selected,'measure').forEach((m,i) => {
+      // Keep the sequence index for navigation and the printed label for comparison.
+      const implicit=m.getAttribute('implicit')==='yes';
+      const bar = {label:implicit?'':(m.getAttribute('text') ?? m.getAttribute('number') ?? ''), implicit,
+        beats, beatType, manual:false};
+      const start=notes.length, nextTies=new Set();
+      const applies=node=>!node.getAttribute('number') || +node.getAttribute('number')===staff;
       for (const node of m.children) {
+        if (['backup','forward'].includes(node.localName)) bar.manual=true;
         if (node.localName === 'attributes') {
+          for (const key of parts(node,'key').filter(applies)) {
+            const value=text(key,'fifths');
+            fifths=/^-?[0-7]$/.test(value) ? +value : null;
+            if (notes.length>start) bar.manual=true;
+          }
           const div = +text(node,'divisions');
           if (div>0 && Number.isFinite(div)) divisions=div;
           for (const time of parts(node,'time')) {
             const number = time.getAttribute('number');
             if (number && +number!==staff) continue;
-            const beats = +text(time,'beats'), unit = +text(time,'beat-type');
-            meter = beats>0 && unit>0 && parts(time,'beats').length===1 ? beats*4/unit : 0;
+            beats=+text(time,'beats'); beatType=+text(time,'beat-type');
+            if (notes.length>start) bar.manual=true;
+            if (!Number.isInteger(beats) || beats<=0 || !Number.isInteger(beatType) || beatType<=0 ||
+                parts(time,'beats').length!==1) beats=beatType=0;
+            meter=beatType ? beats*4/beatType : 0;
+            Object.assign(bar,{beats,beatType});
           }
           continue;
         }
         if (node.localName !== 'note' || (Number(text(node,'staff')) || 1) !== staff) continue;
         const rest = !!first(node,'rest'), pitched = first(node,'pitch');
         const step = text(pitched,'step'), octave = text(pitched,'octave');
-        if (!rest && (!/^[A-G]$/.test(step) || !/^\d$/.test(octave))) continue;
+        if (!rest && (!/^[A-G]$/.test(step) || !/^\d$/.test(octave))) { bar.manual=true; continue; }
         const value = rhythm(node,divisions,meter);
         const accidental = text(node,'accidental'), explicit = text(pitched,'alter');
         const notations = first(node,'notations');
-        const ties = parts(node,'tie').concat(parts(notations,'tied'));
+        const soundTies=parts(node,'tie');
+        // A graphical continuation over a system break must not extend a
+        // sounding tie that explicitly ends here.
+        const ties=soundTies.length?soundTies:parts(notations,'tied');
         const slurs = parts(notations,'slur');
         const starts = items => items.some(e => ['start','continue'].includes(e.getAttribute('type')));
         const ends = items => items.some(e => e.getAttribute('type')==='stop');
+        const voice=text(node,'voice'), sign=accidentalValues.get(accidental);
+        const alter=explicit ? +explicit : (sign ?? 0);
+        const tieStart=starts(ties), tieStop=ends(ties)||ties.some(e=>e.getAttribute('type')==='continue');
+        const tieKey=JSON.stringify([voice||'1',step,octave,alter]);
+        const across=tieStop && previousTies.delete(tieKey);
+        if(tieStop && !across) nextTies.delete(tieKey);
+        if(tieStart) nextTies.add(tieKey);
+        const mod=first(node,'time-modification');
+        const actual=+text(mod,'actual-notes'), normal=+text(mod,'normal-notes');
+        const ratio=!mod ? 1 : actual>0 && normal>0 ? normal/actual : null;
         notes.push({
-          measure:i+1, step, octave:+octave, rest, ...value,
-          alter:explicit ? +explicit : (accidentalValues.get(accidental) || 0),
-          natural:accidental==='natural', voice:text(node,'voice'),
+          measure:i+1, step, octave:+octave, rest, ...value, bar, fifths, ratio, across,
+          alter, accidental, sign, natural:accidental==='natural' && !alter, voice,
           chord:!!first(node,'chord'), grace:!!first(node,'grace'),
-          tieStart:starts(ties), tieStop:ends(ties), slurStart:starts(slurs), slurStop:ends(slurs)
+          tieStart, tieStop, slurStart:starts(slurs), slurStop:ends(slurs)
         });
       }
+      previousTies=nextTies;
     });
     return notes;
   }

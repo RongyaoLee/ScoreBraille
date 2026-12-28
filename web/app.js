@@ -1,4 +1,4 @@
-/* global ScoreHands, Score, BrailleMusic, StaffOMR, ScoreReader, ScoreMultiScan, EngineI18n, Locale */
+/* global BarCheck, ScoreHands, Score, BrailleMusic, StaffOMR, ScoreReader, ScoreMultiScan, EngineI18n, Locale */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -252,6 +252,8 @@
         event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
     if (event.code==='KeyB') {
       event.preventDefault(); $('blind').click(); $('blind').focus();
+    } else if (event.code==='KeyM' && !state.longVoice) {
+      event.preventDefault(); barCheck.open();
     } else if (event.code==='KeyP' || event.code==='KeyN') {
       event.preventDefault();
       if (event.code==='KeyP') openBinding();
@@ -452,6 +454,7 @@
     if (!now()?.review) return;
     stop();
     now().reviewed=!now().reviewed;
+    barCheck.reset();
     refreshScanSummary();
     measureSummary();
     delete $('chips').dataset.start;
@@ -492,6 +495,11 @@
     if (state.canvas) headings(state.rows.length-1);
     $('allNotes').replaceChildren(...lines);
   }
+  const barCheck=BarCheck.attach({
+    state,$,select,stop,speak,feedback,barTitle,crossing,ready:readyForNavigation,focus:focusReading,
+    describe:ScoreReader.describe,dots:Score.dots,
+    context:note=>state.canvas ? rowName(note.staff) : $('part').selectedOptions[0].textContent+' · '+namedStaff(state.options.staff)
+  });
   function select(i,quiet=false) {
     const notes=state.notes;
     if (!notes[i]) return;
@@ -517,6 +525,7 @@
     $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count,"第 {1} / {2} 音",(i+1),count);
     $('now').textContent=speakLabel(n,i);
     showReview(n);
+    barCheck.update();
     unavailable('prev',i===0); unavailable('next',i===count-1);
     unavailable('prevBar',n.measure===notes[0].measure); unavailable('nextBar',n.measure===notes[count-1].measure);
     $('remove').disabled=count===1; $('undo').disabled=!state.undo.length;
@@ -732,6 +741,7 @@
     $('proofTitle').textContent=img?tr('音符校对','Edit notes'):tr('音符浏览','Browse notes');
     refreshScanSummary();
     delete $('chips').dataset.start;
+    barCheck.reset();
     measureSummary(); select(state.index,true); state.cell=0; output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
     if (img && state.longVoice) {

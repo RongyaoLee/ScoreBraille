@@ -1,10 +1,22 @@
 # ScoreBraille for blind music learners
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8-r1) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8-r1) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8-r1) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8-r1) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8-r1) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8-r1)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r2) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r2) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r2) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r2) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r2) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r2)
+
+## Check each bar against an embossed teaching copy
+
+Use the web reader, version 0.3.9-r2 or later.
+
+1. Open the same edition as your teaching copy. Choose “Go to bar checks” or press Alt + Shift + M. Check the part and the printed bar number, which may differ from its position in the file.
+2. Select a note to hear it. Expand “Compare braille cells in this bar” and step through the cells. Several full-bar rests may share one group of cells. Line breaks can change where octave marks appear.
+3. Check pitch and octave first. Then compare note values, dots, ties, rests and barlines. Finally, check accidentals and where they apply, especially after an octave change or a tie across a barline. Tick each item yourself and choose “Next unchecked bar”.
+
+Listening and totals are aids. Totals use quarter-note units, so a 6/8 bar holds 3. Check pickups, multiple voices and uncertain meters by hand. Bars with no readable events are excluded from progress. Images may lose entire staves or barlines. A completed checklist cannot certify a transcription.
+
+Checks stay in the current page. Editing music, rescanning, changing staff or range, reloading or leaving clears them.
 
 Use Language to select a language and install a matching offline voice. The built-in sample has two bars. Choose Next bar to check the second one. Switching languages keeps the score and your place. Review partial readings before practicing or embossing. Language selection does not change the braille code.
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.8). The six-language update is available on the web and Windows. The [Android download](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk) is still v0.3.7. No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.9). The six-language update is available on the web and Windows. The [Android download](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk) is still v0.3.7. No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 

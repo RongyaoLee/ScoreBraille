@@ -1,6 +1,10 @@
 # Lire deux mesures avec ScoreBraille
 
-[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8-r1)
+[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r2)
+
+## Vérifier mesure par mesure
+
+Appuyez sur Alt + Maj + M. Comparez les notes et les cellules avec votre partition embossée. Vérifiez la hauteur et l’octave, les durées, les points, les liaisons de prolongation, les silences et les barres de mesure, puis les altérations et leur portée. Cochez chaque point et choisissez « Mesure à vérifier suivante ». L’écoute et les totaux ne suffisent pas à valider une transcription. Les coches s’effacent si vous modifiez la musique, relancez la reconnaissance, changez de portée ou d’extrait, actualisez ou quittez la page.
 
 Toutes les fonctions sont gratuites. Pas besoin de compte ni de partition personnelle. Si une ancienne version apparaît, actualisez la page avant de commencer.
 

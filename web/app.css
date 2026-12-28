@@ -222,3 +222,22 @@ html:not([lang|=zh]) select{max-width:100%}
   html:not([lang|=zh]) .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:380px){.brand span{display:none}html:not([lang|=zh]) .brand span{display:inline;font-size:1rem}}
+
+/* One bar per card. Keep the comparison and manual checks in reading order. */
+#barCheck summary{color:var(--accent)}
+.checkCard{background:var(--shade);padding:clamp(.75rem,2vw,1.35rem);border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+.checkCard h3{font-size:1.08rem;margin:0 0 .55rem}
+#checkTime.uneven{font-weight:700;border-inline-start:4px solid var(--accent);padding-inline-start:.65rem}
+#checkLimit{color:var(--muted)}
+#checkNotes{padding-inline-start:2rem;margin:.65rem 0}
+#checkNotes li{padding:.15rem 0}
+#checkNotes li::marker{color:var(--muted);font-variant-numeric:tabular-nums}
+#checkNotes button{font-weight:400;padding:.5rem .75rem;line-height:1.6;text-align:start;justify-content:flex-start;display:block;width:100%;background:var(--paper)}
+#checkNotes [aria-current=true]{background:var(--light);border-color:var(--accent);box-shadow:inset 4px 0 var(--accent)}
+.checkRows{border-block:1px solid var(--line);display:grid;padding-block:.45rem;gap:.25rem}
+.checkRows .option{margin:0;min-height:44px}
+.checkRows input{flex:none}
+.reader #barProgress{margin:.8rem 0;font-weight:600}
+.checkCard button,#goCheck,#xmlCheck{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#barCells{white-space:pre-wrap;font-size:1.55rem;overflow-wrap:anywhere;letter-spacing:.05em;line-height:1.7;margin:.4rem 0 .8rem}
+#barCellPosition{font-variant-numeric:tabular-nums}

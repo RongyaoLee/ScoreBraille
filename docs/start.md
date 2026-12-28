@@ -1,6 +1,18 @@
 # 谱点 · 试用指南
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8-r1) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8-r1) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8-r1) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8-r1) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8-r1) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8-r1)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r2) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r2) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r2) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r2) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r2) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r2)
+
+## 对照教学盲谱逐小节校对
+
+请使用网页版 0.3.9-r2 或更新版本。
+
+1. 打开乐谱，拿出同一版本的压印教学盲谱。选择「跳至逐小节校对」，或按 Alt + Shift + M。先确认声部和小节编号。MusicXML 的原谱编号可能和导入顺序不同。
+2. 点选每个音符听读，展开「对照本小节盲文点位」，用「上一方」「下一方」逐方对照。多个整小节休止可能共用一组点位。换行位置变化时，八度记号也可能不同。
+3. 先核对音高和八度，再核对时值、附点、延音线、休止符和小节线，最后检查升降、还原和作用范围。特别留意同名音换了八度以及跨小节延音之后的下一次起音。逐项手动勾选，选择「下一个未核对完的小节」继续。
+
+听读和时值合计只作辅助。合计以四分音符为单位，例如 6/8 拍的容量为 3。弱起、复调或拍号不明确时请按原谱逐声部核对。没有可读音符的小节不计入进度，图片还可能漏掉整行或小节线。请检查漏项，即使全部勾选也不能保证转写正确。
+
+勾选仅在当前页面有效。修改乐谱、重新识别、切换谱表或范围、刷新或退出会清空记录。
 
 在顶部“语言”菜单选择中文、英语、俄语、韩语、日语或法语。按“下一小节”试听示例的第二小节。自动朗读需安装所选语言的本机离线语音。读屏用户也可以关闭自动播报，用系统读屏阅读音名和时值。更换界面语言不会自动变更谱号、调号或音乐盲文规范。
 

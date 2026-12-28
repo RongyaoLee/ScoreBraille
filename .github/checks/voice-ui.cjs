@@ -187,6 +187,84 @@ const path=require('node:path');
       assert.match(await read('now'),/4/);
     }
     console.log('Verified line and bar navigation across both kinds of empty staff in six languages');
+    // Start without the synthetic missing-row hooks above.
+    await page.goto(url+'?lang=zh-CN&check=bars');
+    await page.locator('#demo').focus();
+    await page.keyboard.press('Alt+Shift+M');
+    assert.equal(await page.locator('#checkHeading:focus').count(),1);
+    assert.match(await read('checkTime'),/合计 4，拍号容量 4/);
+    assert.match(await read('checkLimit'),/图片可能漏读/);
+    const markAll=async()=>{
+      for(const id of ['pitch','rhythm','accidentals']) await page.locator('#check-'+id).check();
+    };
+    await markAll();
+    await click('checkNext');
+    assert.match(await read('now'),/第 2 小节/);
+    assert.match(await read('barProgress'),/0\/3.*1\/2/);
+    await click('prevBar');
+    assert.match(await read('barProgress'),/3\/3.*1\/2/);
+    await page.locator('#octave').selectOption('5');
+    assert.match(await read('barProgress'),/0\/3.*0\/2/);
+    await click('sustainDemo');
+    await click('switchReading');
+    assert.ok(await page.locator('#barCheck').isHidden());
+    await click('switchReading');
+    // Small, original fixtures. No actual student data or external requests.
+    const lesson='<score-partwise><part-list><score-part id="P1"><part-name>Test</part-name></score-part></part-list>'+
+      '<part id="P1"><measure number="10" text="10a"><attributes><divisions>2</divisions><key><fifths>1</fifths></key>'+
+      '<time><beats>3</beats><beat-type>4</beat-type></time></attributes>'+
+      '<note><pitch><step>F</step><alter>0</alter><octave>4</octave></pitch><duration>6</duration><tie type="start"/><type>half</type><dot/><accidental>natural</accidental></note></measure>'+
+      '<measure number="11"><note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><tie type="stop"/><type>quarter</type><notations><tied type="continue"/></notations></note>'+
+      '<note><rest/><duration>2</duration><type>quarter</type></note>'+
+      '<note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>2</duration><type>quarter</type></note></measure>'+
+      '<measure number="12"/><measure number="13"><attributes><time><beats>2</beats><beat-type>4</beat-type></time></attributes>'+
+      '<note><rest measure="yes"/><duration>4</duration></note></measure></part></score-partwise>';
+    await page.locator('#file').setInputFiles({name:'lesson.musicxml',mimeType:'application/xml',buffer:Buffer.from(lesson)});
+    await page.locator('#filename').filter({hasText:'lesson.musicxml'}).waitFor({timeout:5000});
+    assert.match(await read('checkHeading'),/原谱编号 10a/);
+    assert.match(await read('checkTime'),/3\/4.*合计 3/);
+    assert.match(await read('checkLimit'),/未计入进度.*3/);
+    assert.match(await read('checkNotes'),/还原F 4.*附点二分音符.*延至下一音.*谱面明示/);
+    const beforeChecks=await page.locator('#out').inputValue();
+    await page.locator('#checkDots summary').click();
+    const firstCells=await read('barCells');
+    assert.ok(firstCells.length>2 && beforeChecks.startsWith(firstCells));
+    assert.match(await read('barCellPosition'),/第 1 方/);
+    await click('checkAfter');
+    assert.match(await read('barCellPosition'),/第 2 方/);
+    await markAll();
+    await click('checkNext');
+    assert.match(await read('barCellPosition'),/第 1 方/);
+    assert.notEqual(await read('barCells'),firstCells);
+    assert.ok(beforeChecks.includes(await read('barCells')));
+    assert.match(await read('checkNotes'),/续前音.*跨小节延音.*四分休止符.*升F 5.*按调号/);
+    assert.doesNotMatch(await read('checkNotes'),/延至下一音/);
+    await page.locator('#check-pitch').check();
+    for(const lang of ['fr','ru','ko','ja','en','zh-CN']){
+      await page.locator('#language').selectOption(lang);
+      assert.ok(await page.locator('#check-pitch').isChecked());
+      assert.equal(await page.locator('#out').inputValue(),beforeChecks);
+      if(['fr','ru','en','ko'].includes(lang)) assert.doesNotMatch(await read('barCheck'),/[\u4e00-\u9fff]/);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Bar check overflow in '+lang);
+    }
+    await page.locator('#width').selectOption('40');
+    assert.match(await read('barProgress'),/1\/3.*1\/3/);
+    await click('checkNext');
+    assert.match(await read('checkHeading'),/第 4 小节/);
+    assert.match(await read('checkNotes'),/整小节休止符/);
+    assert.match(await read('checkTime'),/2\/4.*合计 2/);
+    await markAll();
+    await click('checkNext');
+    assert.match(await read('checkHeading'),/第 2 小节/);
+    await markAll();
+    assert.equal(await page.locator('#checkNext').getAttribute('aria-disabled'),'true');
+    await page.locator('#fromBar').fill('2');
+    await page.locator('#toBar').fill('2');
+    await click('useRange');
+    assert.match(await read('barProgress'),/0\/3.*0\/1/);
+    assert.match(await read('checkNotes'),/跨小节延音/);
+    assert.equal(await read('checkLimit'),'');
+    console.log('Verified six-language teaching copy navigation, progress, reset, original numbering, meter, tied pitch, rest, empty measure and excerpt');
     assert.deepEqual(errors,[]);
     console.log('Verified both locales, onset groups, restored cursor, browser focus, notes and separate MusicXML downloads');
   } finally { await browser.close(); }

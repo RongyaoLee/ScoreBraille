@@ -231,7 +231,8 @@
       }
       voice.alters.set(position, alter);
     }
-    const ties = children(node, 'tie').concat(children(child(node, 'notations'), 'tied'));
+    const soundTies = children(node, 'tie');
+    const ties = soundTies.length ? soundTies : children(child(node, 'notations'), 'tied');
     const tie = ties.some(t => t.attrs.type === 'start' || t.attrs.type === 'continue');
     return {index, position, octave, accidental, tie};
   }
@@ -515,17 +516,28 @@
     return tokens;
   }
 
-  function layout(bars, width, warn, sheet) {
+  function layout(bars, width, warn, sheet, spans) {
     const lines = [];
     let line = '', pitch = null;
-    const flush = () => { if (line) lines.push(line); line = ''; pitch = null; };
+    // Index the final output, not the trial render. Offsets are in cells,
+    // excluding line breaks, with a half-open range per source measure.
+    let offset=0;
+    const flush = () => { if (line) {lines.push(line); offset+=line.length;} line = ''; pitch = null; };
+    function record(bar,start) {
+      if(!spans) return;
+      const count=bar.restCount||1;
+      const span={start,end:offset+line.length,count,first:bar.sourceIndex};
+      for(let i=0;i<count;i++) spans[bar.sourceIndex+i]=span;
+    }
     for (let k = 0; k < bars.length; k++) {
       const bar = bars[k];
+      const start=offset+line.length;
       if (bar.signature) {
         flush();
         if (bar.signature.length > width) warn('调号和拍号组合超过行宽，请调大每行方数。');
         if (sheet) sheet.signs.add(lines.length);
         lines.push(bar.signature);
+        offset+=bar.signature.length;
       }
       const tokens = tokensForBar(bar);
       if (!tokens.length) {
@@ -545,6 +557,7 @@
         }
         if (probe.length + suffix.length <= width) {
           line = probe + suffix;
+          record(bar,start+1); // skip the separator between measures
           pitch = p;
           if (suffix || bar.voices.length > 1) pitch = null;
           continue;
@@ -576,6 +589,7 @@
         pitch = part.pitch;
       }
       line += suffix;
+      record(bar,start);
       if (suffix || bar.voices.length > 1) pitch = null;
     }
     flush();
@@ -646,7 +660,7 @@
         // for a previous key which is outside the selection.
         bar.signature = counted(Math.abs(state.fifths), state.fifths > 0 ? '%' : '<') + state.time;
       }
-      if (sheet) bar.sourceIndex=i+1;
+      bar.sourceIndex=i+1;
       bars.push(bar);
     }
     const last = bars.slice().reverse().find(b => b.voices.length);
@@ -654,9 +668,10 @@
     if (!last) throw translatedError('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
     if (toBar === totalMeasures && last.end !== '<2') last.end = '<K';
     markSlurs(bars, warn);
-    const brf = layout(combineRests(bars), Number(width), warn, sheet);
+    const spans=sheet ? null : {};
+    const brf = layout(combineRests(bars), Number(width), warn, sheet, spans);
     return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings,localize), parts,
-      measures: bars.length, totalMeasures, fromBar, toBar, isExcerpt};
+      measures: bars.length, totalMeasures, fromBar, toBar, isExcerpt, spans};
   }
 
   // Width includes the additional file margin. Leave it at zero when the
