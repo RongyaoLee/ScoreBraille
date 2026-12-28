@@ -635,5 +635,5 @@
     return conflict;
   }
 
-  return { recognize, bands, layoutRisk };
+  return { recognize, bands, layoutRisk, gridPeaks, locate, completeGrid, refineEmpty, localRidges };
 });

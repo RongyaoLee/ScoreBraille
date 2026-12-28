@@ -52,7 +52,18 @@ function compare(a,b) {
 }
 
 
-const [big,small]=process.argv.slice(2).map(f=>fromPgm(fs.readFileSync(f)));
-const previous=require('../../previous/web/multiscan.js');
-const stats=engine=>compare(read(big,engine),read(small,engine));
-console.log(JSON.stringify({before:stats(previous),after:stats(scan)}));
+
+function diagnose(input) {
+  const {result:{staves},image,initialRows}=scan.recognize(input,options,'auto');
+  const list=scan.bands(input);
+  const fixed=list.map(r=>({...r}));
+  scan.completeGrid(input,fixed);
+  const key=v=>Math.round(v);
+  const scale=input.height/image.height;
+  return {size:input.height,width:input.width,initialRows,
+    rows:staves.map(s=>[key(s.lines[2]*scale),+(s.gap*scale).toFixed(1),+!!s.placeholder]),
+    raw:list.map(r=>key(r.mid)),fixed:fixed.map(r=>key(r.mid)),
+    gaps:fixed.map(r=>r.gap),grid:[[.2,.8],[.17,.83],[.15,.48],[.52,.85]].map(bounds=>scan.gridPeaks(input,...bounds).map(r=>key(r.mid)).sort((a,b)=>a-b)),
+    risk:scan.layoutRisk(input,staves,image.height,initialRows)};
+}
+console.log(JSON.stringify({sizes:process.argv.slice(2).map(f=>diagnose(fromPgm(fs.readFileSync(f))))}));

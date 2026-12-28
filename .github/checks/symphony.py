@@ -81,7 +81,7 @@ def measure(task):
     try:
         with TemporaryDirectory() as folder:
             files = []
-            for size in (2700, 1536):
+            for size in (2700, 1920, 1536, 1280):
                 base = Path(folder) / str(size)
                 subprocess.run(["pdftoppm", "-gray", "-singlefile", "-scale-to", str(size),
                                 "-f", str(number), "-l", str(number), path, base], check=True, timeout=35)
@@ -98,4 +98,4 @@ with TemporaryDirectory() as root:
     path=source(name,Path(root))
     if not path: raise RuntimeError("Missing scan")
     with ThreadPoolExecutor(2) as pool:
-        list(pool.map(measure,[(name,path,p) for p in SCORES[name][1]]))
+        list(pool.map(measure,[(name,path,p) for p in {'SousaPiano':[2,3,4],'Mahler8':[203,212],'Bruckner8':[126,133]}[name]]))
