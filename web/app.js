@@ -31,7 +31,7 @@
   // Examples choose their own mode without changing future imports.
   let advancedImports=true;
   const endMark=()=>tr('。','. ');
-  const barTitle=k=>tr('第 '+k+' 小节','Bar '+k);
+  const barTitle=k=>state.longVoice ? tr('第 '+k+' 个起音组','Onset group '+k) : tr('第 '+k+' 小节','Bar '+k);
   const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k);
   const rowNumber=i=>(state.staves?.[i]?.sourceStaff ?? i)+1;
   const rowName=i=>tr('第 '+rowNumber(i)+' 行','Line '+rowNumber(i));
@@ -93,6 +93,7 @@
     });
   }
   const reader=ScoreReader.create({
+    measureLabel: k=>state.longVoice ? barTitle(k) : '',
     speakSegment, stopVoice, detailed:()=>$('reviewDetails').checked, onPosition:index=>select(index,true),
     onState:status=>{
       unavailable('pauseRead',!['paused','playing'].includes(status));
@@ -176,7 +177,7 @@
   action('jumpBar',()=>{
     const bar=$('gotoBar').valueAsNumber;
     const i=state.notes.findIndex(n=>n.measure===bar);
-    if(i<0) return feedback(tr('当前范围没有这个小节的音符。','There are no notes in this bar in the current selection.'));
+    if(i<0) return feedback(state.longVoice ? tr('没有这个起音组。','No such onset group.') : tr('当前范围没有这个小节的音符。','There are no notes in this bar in the current selection.'));
     select(i);
   });
   if (!bridge) window.speechSynthesis?.getVoices();
@@ -274,9 +275,12 @@
       const row=rows[n.staff]; if (!row.count++) row.first=i;
     });
     const count=rows.filter(r=>r.count).length;
-    const summary=tr('检测到 '+rows.length+' 行，'+count+' 行有音符',rows.length+(rows.length===1?' line detected':' lines detected')+', '+count+' with notes');
+    const summary=state.longVoice ?
+      tr('检测到 '+rows.length+' 行，其中 '+count+' 行有重叠长音',count+' of '+rows.length+' lines contain overlapping sustains') :
+      tr('检测到 '+rows.length+' 行，'+count+' 行有音符',rows.length+(rows.length===1?' line detected':' lines detected')+', '+count+' with notes');
     $('linesNav').hidden=rows.length<2;
-    setOptions('line',rows.map((r,i)=>[i,rowName(i)+tr('，'+r.count+' 个音符',', '+r.count+' notes')]));
+    setOptions('line',rows.map((r,i)=>[i,rowName(i)+(state.longVoice && !r.count
+      ? tr('，未检出重叠长音',', no overlapping sustains detected') : tr('，'+r.count+' 个音符',', '+r.count+' notes'))]));
     rows.forEach((r,i)=>{ $('line').options[i].disabled=!r.count; });
     const quality={
       'low-resolution':tr('分辨率较低，可分行近拍。','Low resolution. Try a closer photo.'),
@@ -285,11 +289,12 @@
       soft:tr('图像偏模糊，请对焦后重拍。','Soft focus. Try refocusing.')
     }[state.scan.quality];
     const method=state.scan.multi?tr('已分行处理','Scanned by line'):state.scan.used==='enhanced'?tr('已增强锐化','Enhanced'):tr('使用原图','Original');
-    const clipped=state.staves.some(s=>s.x1<s.gap*.5 || state.canvas.width-s.x2<s.gap*.5 ||
+    // Empty staff slots have no measured horizontal bounds.
+    const clipped=state.staves.some(s=>(!s.placeholder && (s.x1<s.gap*.5 || state.canvas.width-s.x2<s.gap*.5)) ||
       s.lines[0]<s.gap || state.canvas.height-s.lines[4]<s.gap);
     const edges=clipped?tr('谱线靠近边缘，可能裁掉了音符。请将手机稍移远再拍。','Staff near an edge. Notes may be cut off. Try moving the phone farther away.'):'';
     const eighths=state.notes.filter(n=>n.type==='eighth' && !n.rest && !n.dots).length;
-    const rhythm=state.options.advanced ? tr(eighths+' 个八分音符（不含附点）',
+    const rhythm=state.options.advanced && !state.longVoice ? tr(eighths+' 个八分音符（不含附点）',
       eighths+(eighths===1?' eighth note':' eighth notes')+' (excluding dotted notes)') : '';
     const sixteenths=state.notes.filter(n=>n.type==='16th' && !n.rest && !n.dots).length;
     const short=sixteenths ? tr(sixteenths+' 个十六分音符（不含附点）',
@@ -309,8 +314,9 @@
     const chosen=layout==='part'?tr('每 '+groupSize+' 行只读第 '+partRow+' 行','Staff '+partRow+' of each '+groupSize):
       layout==='upper'?tr('只读上谱表','Upper staves only'):tr('只读下谱表','Lower staves only');
     const page=layout==='all' ? summary : tr('原图 '+state.pageRows+' 行，','Source, '+state.pageRows+' lines. ')+chosen+
-      tr('，'+count+' / '+rows.length+' 行有音符',', '+count+' of '+rows.length+' with notes');
-    const layoutHint=layout==='all' && state.pairHint ? tr('可能是双谱表，当前按连续旋律读谱。','Possible paired staves. Reading as a continuous melody.'):'';
+      (state.longVoice ? tr('，'+count+' / '+rows.length+' 行有重叠长音',', '+count+' of '+rows.length+' with overlapping sustains') :
+        tr('，'+count+' / '+rows.length+' 行有音符',', '+count+' of '+rows.length+' with notes'));
+    const layoutHint=!state.longVoice && layout==='all' && state.pairHint ? tr('可能是双谱表，当前按连续旋律读谱。','Possible paired staves. Reading as a continuous melody.'):'';
     state.flagged=state.notes.filter(n=>n.review);
     const open=state.flagged.filter(n=>!n.reviewed);
     state.remaining=open.length;
@@ -377,7 +383,8 @@
     function headings(until) {
       while(next<=until) {
         const h=document.createElement('h3');
-        h.textContent=rowName(next)+(state.rows[next].count?'':tr('，未读到音符',', no notes detected'));
+        h.textContent=rowName(next)+(state.rows[next].count?'':state.longVoice ?
+          tr('，未检出重叠长音',', no overlapping sustains detected') : tr('，未读到音符',', no notes detected'));
         lines.push(h); next++;
       }
     }
@@ -499,8 +506,8 @@
   function playbackWarning() {
     if (!state.canvas) return '';
     if (state.longVoice) return withLayoutWarning(tr(
-      '仅听读重叠的附点长音。小节号表示起音分组，时间位置请核对原谱。',
-      'Overlapping dotted notes only. Bar numbers identify onset groups. Check timing against the score.'));
+      '仅听读重叠的附点长音。按起音分组，时间位置请核对原谱。',
+      'Overlapping dotted notes only. Grouped by onset. Check timing against the score.'));
     // Inspect the selected rows only. A jump in paper line numbers is
     // expected when the reader follows one instrument across systems.
     const empty=state.rows.flatMap((row,i)=>row.count===0?[rowNumber(i)]:[]);
@@ -593,8 +600,20 @@
   }
   for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
   function refreshScanSummary() {
-    $('summary').textContent=scanSummary()+tr(state.result.measures+' 小节 · '+state.notes.length+' 个音符',state.result.measures+(state.result.measures===1?' bar':' bars')+' · '+state.notes.length+(state.notes.length===1?' note':' notes'));
+    const count=state.result.measures, n=state.notes.length;
+    const units=state.longVoice ? tr(count+' 个起音组',count+(count===1?' onset group':' onset groups')) :
+      tr(count+' 小节',count+(count===1?' bar':' bars'));
+    $('summary').textContent=scanSummary()+units+' · '+tr(n+' 个音符',n+(n===1?' note':' notes'));
     if (state.canvas) $('line').value=now().staff;
+  }
+  function readingLabels() {
+    const group=state.longVoice;
+    $('prevBar').textContent=group?tr('上一组','Previous group'):tr('上一小节','Previous bar');
+    $('nextBar').textContent=group?tr('下一组','Next group'):tr('下一小节','Next bar');
+    $('speakBar').textContent=group?tr('朗读本组','Read group'):tr('朗读本小节','Read bar');
+    $('jumpBar').textContent=group?tr('跳至起音组','Go to onset group'):tr('跳至小节','Go to bar');
+    $('jumpUnit').textContent=group?tr('起音组编号','Onset group number'):tr('小节编号','Bar number');
+    $('editUnit').textContent=group?tr('起音组','Onset group'):tr('小节','Bar');
   }
   function render(reset=true,quiet=false) {
     stop();
@@ -602,6 +621,7 @@
     $('voiceNotice').textContent='';
     if (reset) { state.index=0; state.undo=[]; updateMark(null); }
     else updateMark(state.mark);
+    readingLabels();
     $('gotoBar').min=state.notes[0].measure;
     $('gotoBar').max=state.notes[state.notes.length-1].measure;
     $('problem').hidden=true;
@@ -617,8 +637,8 @@
     }
     if (img && state.otherVoice) {
       $('voiceHint').textContent=state.longVoice ?
-        tr('仅显示附点长音。小节号表示起音分组，未还原原谱节奏。仅导出当前声部。',
-          'Dotted notes only. Bar numbers identify onset groups. Timing is incomplete. Export applies to this voice only.') :
+        tr('仅显示重叠的附点长音。同时起音的音符放在一组。组号不代表原谱小节。仅导出当前声部。',
+          'Overlapping dotted notes only. Notes starting together form one group. Group numbers do not indicate bars in the score. Only this reading is exported.') :
         tr('当前是常规读谱。另检出 '+state.otherVoice.notes.length+' 个重叠的附点长音，可单独听读、校对和导出。',
           'Main reading. Review and export '+state.otherVoice.notes.length+' overlapping dotted noteheads separately.');
       $('switchReading').textContent=state.longVoice?tr('返回常规读谱','Return to main reading'):tr('切换到附点长音','Review dotted sustains');
@@ -630,7 +650,7 @@
     delete $('chips').dataset.start;
     measureSummary(); select(state.index,true); state.cell=0; output();
     const messages=[...new Set([...state.warnings,...state.result.warnings].map(m=>EngineI18n.text(m)))];
-    if (img && state.scan.disagreement) messages.unshift(tr('不同处理方式读出的音符不一致，请对照原谱逐行检查。','Scan results differ. Check each line against the score.'));
+    if (img && !state.longVoice && state.scan.disagreement) messages.unshift(tr('不同处理方式读出的音符不一致，请对照原谱逐行检查。','Scan results differ. Check each line against the score.'));
     if (img && !state.longVoice) state.rows.forEach((row,i)=>{
       if (!row.count) {
         const warning=EngineI18n.text('第 '+rowNumber(i)+' 行未识别出音符。');
@@ -881,7 +901,7 @@
       const totals=new Map();
       state.notes.forEach(n=>{ if(!n.chord) totals.set(n.measure,(totals.get(n.measure)||0)+StaffOMR.durationOf(n)); });
       const bad=[...totals].filter(([,v])=>v!==state.options.beats*4/state.options.beatType);
-      if (bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+' 小节的时值与拍号不符。');
+      if (!state.longVoice && bad.length) state.warnings.push('第 '+bad.slice(0,12).map(([k])=>k).join('、')+' 小节的时值与拍号不符。');
       render(false);
     } catch(e) {Object.assign(state,prior);error(e);}
   }

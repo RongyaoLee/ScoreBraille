@@ -102,17 +102,9 @@ function profile({data,width:w,height:h}) {
 if (require.main === module) {
   const [big,small,inspect,...high]=process.argv.slice(2);
   const input=fromPgm(fs.readFileSync(big)), low=fromPgm(fs.readFileSync(small));
-  const bigRows={}, smallRows={};
-  global.__rows=bigRows;
-  const a=read(input);
-  global.__rows=smallRows;
-  const b=read(low);
-  global.__rows=null;
-  const c=halves(low);
+  const a=read(input), b=read(low), c=halves(low);
   const pair=compare(a,b), tile=compare(a,c);
   delete tile.large;
-  pair.detail=[bigRows,smallRows];
-  pair.y=[a,b].map(r=>r.rows.map(s=>[Math.round(s.y*input.height),Math.round(s.gap*input.height*10)/10, s.events.length]));
   if (inspect==='audit' && input) {
     const d=halves(null,high);
     pair.high=summary(d);

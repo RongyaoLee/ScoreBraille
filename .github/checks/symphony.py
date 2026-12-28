@@ -126,13 +126,6 @@ def measure(task):
 
 
 def main():
-    focus={"Beethoven9":[8,49],"Berlioz":[23,144],"Bruckner8":[124,129,133]}
-    for key in list(SCORES):
-        if key not in focus:
-            del SCORES[key]
-        else:
-            count,_,link=SCORES[key]
-            SCORES[key]=(count,focus[key],link)
     samples = []
     with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as pool:
         paths = dict(zip(SCORES, pool.map(lambda name: source(name, Path(folder)), SCORES)))

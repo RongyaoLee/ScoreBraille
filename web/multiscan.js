@@ -334,12 +334,19 @@
       }
       if (best!==undefined) offsets.push([k,best]);
     }
-    if (global.__rows) (global.__rows.strips ||= []).push([mid,g,offsets]);
     if (offsets.length<4 || !offsets.some(t=>t[0]<0) || !offsets.some(t=>t[0]>0)) return mid;
-    const shifts=offsets.map(t=>t[1]).sort((a,b)=>a-b);
-    const shift=shifts[Math.floor(shifts.length/2)];
-    if(Math.abs(shift)<.42*g || shifts.filter(s=>Math.abs(s-shift)<.45*g).length<4) return mid;
-    return mid+shift;
+    // A crease can also change the local slope. Use a median of pairwise
+    // slopes so a single dark bar or ledger line cannot tilt this fit.
+    const median=list=>list.sort((a,b)=>a-b)[Math.floor(list.length/2)];
+    const slopes=[];
+    for(const [x,y] of offsets) for(const [u,v] of offsets)
+      if (u>x) slopes.push((v-y)/(u-x));
+    const tilt=median(slopes);
+    const shifts=offsets.map(([x,y])=>y-tilt*x);
+    const shift=median(shifts);
+    if(Math.abs(shift)<.42*g || Math.abs(shift)>1.55*g ||
+        shifts.filter(s=>Math.abs(s-shift)<.45*g).length<4) return mid;
+    return mid+round(shift);
   }
 
   function recognize(image, options = {}, mode = 'auto') {

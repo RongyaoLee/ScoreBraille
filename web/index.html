@@ -91,7 +91,7 @@
 <button id="more" class="plain" aria-expanded="false" aria-controls="morebox">更多操作</button>
 </div>
 <div id="morebox" hidden><div class="row">
-<label>小节<select id="bar"></select></label>
+<label><span id="editUnit">小节</span><select id="bar"></select></label>
 <label>附点<select id="dotCount"><option value="0">无</option><option value="1">附点</option><option value="2">复附点</option></select></label>
 <label class="option"><input type="checkbox" id="chord">与前音同时奏</label>
 <button id="add">后插一音</button><button id="remove">删除此音</button><button id="undo">撤销</button>
@@ -140,7 +140,7 @@
 <button id="speak" class="soft" data-icon="audio">朗读本音</button><button id="next" data-icon="next">下一音</button><button id="nextBar">下一小节</button>
 <button id="speakBar">朗读本小节</button><button id="tone">试听音高</button>
 </div>
-<details><summary>定位和练习</summary><div class="row ranges"><label>小节编号<input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
+<details><summary>定位和练习</summary><div class="row ranges"><label><span id="jumpUnit">小节编号</span><input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
 <details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
 <details id="transcript"><summary>查看全部音名与时值</summary><div id="allNotes" tabindex="0"></div><button id="saveNotes">导出中文音名</button></details>
 </section>

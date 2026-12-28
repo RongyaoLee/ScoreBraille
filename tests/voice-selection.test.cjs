@@ -66,3 +66,20 @@ test('switching voices preserves independent edits, position, bookmark and expor
   assert.equal(state.undo[0],2);
   assert.equal(spoken.length,3);
 });
+
+test('continuous reading distinguishes onset groups from actual measures',async()=>{
+  const Reader=require('../web/reader.js'), speech=[];
+  let groups=true;
+  const r=Reader.create({
+    speakSegment:async text=>speech.push(text),
+    measureLabel:n=>groups?'起音组 '+n:''
+  });
+  const voice=example().sustained.map(n=>({...n,sourceStaff:5}));
+  await r.start(voice);
+  assert.equal(speech.length,1);
+  assert.match(speech[0],/第 6 行。起音组 1。/);
+  assert.doesNotMatch(speech[0],/小节/);
+  groups=false;
+  await r.start(example().notes);
+  assert.match(speech[1],/第 1 行。第 1 小节。/);
+});
