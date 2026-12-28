@@ -556,20 +556,26 @@
         start=-1;
         if(height<minWidth){
           // Only the inner beam may be faint. Require a full-width outer beam.
-          if(soft && height>=Math.max(2,.17*g,lineWidth+.3)) prev=mid;
+          if(soft && height>=(g<=12 ? Math.max(2,.17*g,lineWidth+.3) : Math.max(2,.12*g))) prev=mid;
           continue;
         }
         const merged=height>=.99*g && height<=1.78*g;
-        if(merged || (mid-prev>=.55*g && mid-prev<=1.12*g)){
-          const center=merged?mid:(mid+prev)/2;
+        if((!soft && merged) || (mid-prev>=(soft ? .62 : .55)*g && mid-prev<=(soft ? .96 : 1.12)*g)){
+          if(soft && a.tip && b.tip && Math.abs(y+dir*mid-(a.tip.y*(1-t)+b.tip.y*t))>.48*g){
+            prev=mid;
+            continue;
+          }
+          const center=merged && !soft ? mid : (mid+prev)/2;
           cols.push({t,y:y+dir*center});
           break;
         }
         prev=mid;
       }
     }
-    // Retry only when multiple strong double-beam columns support a small staff.
-    if(!soft && g<=12 && cols.length>=6 && cols.length<13)
+    // With two stem tips, the independent trajectory check above also
+    // allows testing a faint inner beam on larger staves.
+    if(!soft && cols.length<13 && ((g<=12 && cols.length>=6) ||
+        (a.tip && b.tip && cols.length>=(g<=12 ? 4 : 6))))
       return doubleBeamAcrossStems(ink,w,h,staff,a,b,true);
     const required=soft ? 15 : 13;
     if(cols.length<required || cols[0].t>.20 || cols[cols.length-1].t<.8) return false;

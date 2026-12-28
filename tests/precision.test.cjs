@@ -14,6 +14,15 @@ test('a faint inner beam on a small staff does not create two extra eighths', ()
   }
 });
 
+test('a double beam on a negative control stays distinct from an eighth pair', () => {
+  for (const i of [5638, 6048, 6063]) {
+    const r = measure(exercise(92000003 + 919*i, true), multi);
+    assert.equal(r.controls, 1);
+    assert.equal(r.false8Control, 0);
+    assert.equal(r.sixteenthHits, r.sixteenth);
+  }
+});
+
 test('mark uncertain main-voice heads on dense pages without flagging isolated exercises', () => {
   const opts = {advanced:true, beats:3, beatType:4, clef:'G', fifths:-1};
   for (const slope of [-.026, 0]) {
