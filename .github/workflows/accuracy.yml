@@ -1,0 +1,62 @@
+name: Validate broken stems and dotted chords
+on:
+  push:
+    branches: ["test/accuracy-038"]
+    paths: ["web/**","scripts/eval-dotted-half.cjs",".github/workflows/accuracy.yml","tests/**"]
+permissions:
+  contents: read
+jobs:
+  controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [standard, chords, grid, texture, general, multi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          case "${{ matrix.suite }}" in
+          standard) node --test tests/*.test.cjs ;;
+          chords) node scripts/eval-dotted-half.cjs --extended --check ;;
+          grid) node scripts/eval-dotted-half.cjs --extended --stable-grid --check ;;
+          texture) node scripts/eval-texture.cjs --check && node scripts/eval-orchestra.cjs ;;
+          general) node scripts/quality.cjs ;;
+          multi) node scripts/eval-multiline.cjs --multiscan --check ;;
+          esac
+  comparison:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        offset: [0,5000,10500,27000,27400,27800]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 176e43e719012219abe4cf844a74f8a50b9d1cc6
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node - <<'JS'
+          const {exercise,measure}=require('./scripts/eval-eighth.cjs');
+          const offset=${{ matrix.offset }};
+          for (const version of ['previous/web','web']) {
+            const m=require('./'+version+'/multiscan.js');
+            const totals={};
+            for(let i=offset;i<offset+(offset===0?180:400);i++) {
+              const sample=exercise(92000003+919*i,true), r=measure(sample,m);
+              for(const k in r) totals[k]=(totals[k]||0)+r[k];
+            }
+            console.log('FRESH',version,JSON.stringify(totals));
+          }
+          JS

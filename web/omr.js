@@ -386,14 +386,18 @@
         else if (++missing > (partial ? 0.62 * g : maxMiss)) break;
       }
       // The integer deskew transform can split a fine vertical stem
-      // across adjacent columns. Follow its predicted single step only
+      // across adjacent columns. Follow its predicted step(s) only
       // when ink is unbroken at every pixel along the transformed path.
       if (shear && missing > maxMiss && x>0 && x<w-1 && ink[near*w + x]) {
         const base = shear(near);
-        if (Math.abs(shear(far-sign)-base) === 1) {
-          let py = near;
-          while (py !== far && ink[py*w + x + shear(py)-base]) py += sign;
-          if (py === far) { missing = 0; shear.used = true; }
+        const shift = Math.abs(shear(far-sign)-base);
+        if (shift===1 || (shift===2 && g>=18 && x>=2 && x<w-2)) {
+          const stop = shift===1 ? far : round(y+sign*2.4*g);
+          if (stop>=0 && stop<h && Math.abs(shear(stop-sign)-base)<=2) {
+            let py = near;
+            while (py !== stop && ink[py*w + x + shear(py)-base]) py += sign;
+            if (py === stop) { missing = 0; shear.used = true; }
+          }
         }
       }
       if (missing <= maxMiss) stems[x] = 1;
@@ -835,9 +839,16 @@
   // Do not concatenate simultaneous unequal durations in a single voice.
   function recoverDotted(accepted, hollow, g) {
     const groups=[], sustained=[];
-    for (const n of hollow.sort((a,b)=>b.score-a.score)) {
+    for (const n of hollow.sort((a,b)=>Number(a.crowded)-Number(b.crowded) || b.score-a.score)) {
       const group=groups.find(e=>Math.abs(e.x-n.x)<.36*g);
-      if (!group) { groups.push({x:n.x,heads:[n]}); continue; }
+      if (!group) {
+        if (!n.crowded) groups.push({x:n.x,heads:[n]});
+        continue;
+      }
+      // A crowded hollow head needs independently confirmed heads above
+      // and below it. It cannot create or extend a chord on its own.
+      if (n.crowded && ![-1,1].every(sign=>group.heads.some(p=>
+        !p.crowded && Math.abs(p.y-n.y-sign*g)<.16*g))) continue;
       const first=group.heads[0];
       if (n.dir===first.dir && Math.abs(n.stemX-first.stemX)<.2*g &&
           Math.abs(n.dot.x-first.dot.x)<.21*g &&
@@ -1069,6 +1080,32 @@
             stemX = x - dir * r;
           }
         }
+        // A faint stem requires aligned remnants near the head and farther
+        // away. Horizontal staff lines cannot contribute to either count.
+        // advancedNotes still requires a matching flag or beam.
+        if (!stem && advanced && g>12 && x>right &&
+            density(ink,normal.center,x)>=.95 && density(ink,normal.rim,x)>=.88) {
+          const side=round(.33*g);
+          for(let r=Math.ceil(.43*g);r<=Math.floor(.66*g);r++) {
+            if(Math.abs(r-.54*g)>=offset) continue;
+            for(const sign of [-1,1]) {
+              const col=x-sign*r;
+              if (col<side || col+side>=w) continue;
+              let near=0,far=0;
+              for(let d=round(.56*g);d<=round(3.05*g);d++) {
+                const row=round(y)+sign*d;
+                if (row<0 || row>=h) break;
+                const j=row*w+col;
+                if(!ink[j] || (ink[j-side] && ink[j+side])) continue;
+                if(d>1.65*g) far++; else near++;
+              }
+              if(near>=.25*g && far>=.25*g && near+far>=.60*g) {
+                stem=3; dir=sign; stemX=col; offset=Math.abs(r-.54*g);
+                break;
+              }
+            }
+          }
+        }
         const mask = stem ? normal : wide;
         const rim = density(ink, mask.rim, x);
         if (rim < (stem ? 0.47 : thickness > 0.18 * g ? 0.70 : 0.49)) continue;
@@ -1082,12 +1119,13 @@
         if (solid && rim < 0.63) continue;
         if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
-        if (advanced && stem===1 && g>=8 && center<.18 && rim>=.53 && outside<.27 &&
+        if (advanced && stem===1 && g>=8 && center<.18 && rim>=.53 &&
+            (outside<.27 || (outside<.30 && rim>=.76 && center<.05)) &&
             !bars.some(b=>Math.abs(b-stemX)<.24*g)) {
           const score=.5*rim+.2*(1-center)+.3*(1-outside);
           const n={x,y,dir,stemX,score,type:'half',step:names[index%7],octave:Math.floor(index/7)};
           if (score>=.70 && (pitch>=-6 || ledgers(ink,w,x,s,true)) &&
-              dottedHead(ink,w,h,s,n,mask)) hollow.push(n);
+              dottedHead(ink,w,h,s,n,mask)) hollow.push({...n,crowded:outside>=.27});
         }
         if (pitch < -6) continue;
         if (!stem && advanced && bars.some(bar => Math.abs(x-bar)<.65*g)) continue;
@@ -1335,7 +1373,7 @@
         ? py => round((py + aligned.offset - h/2) * slope) : null;
       const scan = shift => scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced, shift);
       const result = scan(shear);
-      // Recheck only rows where the one-pixel path actually rescued a stem.
+      // Recheck only rows where the predicted path actually rescued a stem.
       // Preserve the isolated sustain part and mark uncertain main-voice heads.
       if (shear && shear.used && (rows.length >= 7 || options?.densePage) && result.notes.length) {
         const control = scan(null).notes;
