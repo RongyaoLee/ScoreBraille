@@ -393,7 +393,7 @@
         if (Math.abs(shear(far-sign)-base) === 1) {
           let py = near;
           while (py !== far && ink[py*w + x + shear(py)-base]) py += sign;
-          if (py === far) missing = 0;
+          if (py === far) { missing = 0; shear.used = true; }
         }
       }
       if (missing <= maxMiss) stems[x] = 1;
@@ -533,7 +533,7 @@
   // A soft scan can fuse the two beams of a sixteenth with each other
   // or with a thin staff line. Measure repeated vertical cross-sections
   // between the two stems instead of relying solely on their tips.
-  function doubleBeamAcrossStems(ink,w,h,staff,a,b) {
+  function doubleBeamAcrossStems(ink,w,h,staff,a,b,soft=false) {
     const g=staff.g, p=a.heads[0], q=b.heads[0], dir=p.dir;
     if (!dir || dir!==q.dir || p.type!=='quarter' || q.type!=='quarter' || g<7 ||
         a.heads.length!==1 || b.heads.length!==1) return false;
@@ -554,7 +554,11 @@
         if(start<0) continue;
         const height=k-start, mid=(start+k-1)/2;
         start=-1;
-        if(height<minWidth) continue;
+        if(height<minWidth){
+          // Only the inner beam may be faint. Require a full-width outer beam.
+          if(soft && height>=Math.max(2,.17*g,lineWidth+.3)) prev=mid;
+          continue;
+        }
         const merged=height>=.99*g && height<=1.78*g;
         if(merged || (mid-prev>=.55*g && mid-prev<=1.12*g)){
           const center=merged?mid:(mid+prev)/2;
@@ -564,7 +568,11 @@
         prev=mid;
       }
     }
-    if(cols.length<13 || cols[0].t>.20 || cols[cols.length-1].t<.8) return false;
+    // Retry only when multiple strong double-beam columns support a small staff.
+    if(!soft && g<=12 && cols.length>=6 && cols.length<13)
+      return doubleBeamAcrossStems(ink,w,h,staff,a,b,true);
+    const required=soft ? 15 : 13;
+    if(cols.length<required || cols[0].t>.20 || cols[cols.length-1].t<.8) return false;
     const first=cols[0], last=cols[cols.length-1];
     const delta=(last.y-first.y)/(last.t-first.t);
     const y=first.y-first.t*delta;
@@ -572,7 +580,7 @@
     if(Math.min((y-p.y)*dir,(y+delta-q.y)*dir)<2.1*g) return false;
     // Two detached parallel strokes higher on the page are not beams.
     if((!a.tip || Math.abs(a.tip.y-y)>g) && (!b.tip || Math.abs(b.tip.y-y-delta)>g)) return false;
-    return cols.filter(c=>Math.abs(c.y-y-c.t*delta)<.30*g).length>=13;
+    return cols.filter(c=>Math.abs(c.y-y-c.t*delta)<(soft ? .20 : .30)*g).length>=required;
   }
 
   function stemTip(ink, w, h, g, n) {
@@ -1317,14 +1325,26 @@
       const barLengths = [];
       const flats = advanced ? suggestFlats(aligned.ink,w,aligned.ink.length/w,s,opts.clef) : 0;
       staves.push({ x1: pageX(s.x1), x2: pageX(s.x2), lines, gap: s.g, slope: slope + aligned.slope, barLengths, flats });
-      const result = scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced,
-        advanced && slope && cos === 1 && s.g >= 8 ? py => round((py + aligned.offset - h/2) * slope) : null);
+      const shear = advanced && slope && cos === 1 && s.g >= 8
+        ? py => round((py + aligned.offset - h/2) * slope) : null;
+      const scan = shift => scanStaff(aligned.ink, w, aligned.ink.length / w, s, opts.clef, advanced, shift);
+      const result = scan(shear);
+      // Recheck only rows where the one-pixel path actually rescued a stem.
+      // Preserve the isolated sustain part and mark uncertain main-voice heads.
+      if (shear && shear.used && (rows.length >= 7 || options?.densePage) && result.notes.length) {
+        const control = scan(null).notes;
+        for (const n of result.notes) {
+          if (!control.some(p => p.y === n.y && Math.abs(p.x - n.x) <= .5*s.g))
+            n.review = 'missing';
+        }
+      }
       function pageNote(n,measure) {
         const { step, octave, type, duration } = n;
         const y = n.y + aligned.offset + (n.x - w / 2) * aligned.slope;
         return { x: round(w/2 + cos * (n.x - w/2 - (y - h/2) * slope)),
           y: round(h/2 + cos * (y - h/2 + (n.x - w/2) * slope)),
           step, octave, type, duration, staff, measure,
+          ...(n.review ? { review: n.review } : {}),
           ...(opts.fifths ? { alter: keyAlter(step, opts.fifths) } : {}),
           ...(advanced ? { chord: n.chord, dots: n.dots, beams: n.beams } : {}) };
       }

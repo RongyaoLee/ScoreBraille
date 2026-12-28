@@ -35,6 +35,7 @@ def desktop_matches(name, windows, source):
 
 
 def verify_signed(spec, repo, root):
+    tag = spec["tag"]
     blob = spec["signed_apk_blob"]
     require(re.fullmatch("[0-9a-f]{40}", blob), "Invalid APK blob")
     apk = Path("ScoreBraille-release.apk")
@@ -50,9 +51,16 @@ def verify_signed(spec, repo, root):
     require(re.fullmatch("[0-9a-f]{64}", expected) and
             re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)", certificate)==[expected],
             "Wrong Android signing certificate")
+    for scheme in ("v1", "v2", "v3"):
+        require(re.search(rf"^Verified using {scheme} scheme .*: true$", certificate, re.M),
+                f"Missing Android {scheme} signing scheme")
     run(buildtools / "zipalign","-c","4",apk)
     details = run(buildtools / "aapt2","dump","badging",apk)
-    require("package: name='io.github.rongyaolee.scorebraille'" in details
+    manifest = run("gh","api", f"repos/{repo}/contents/android/AndroidManifest.xml?ref={spec['source']}",
+                   "-H","Accept: application/vnd.github.raw+json")
+    code = re.search(r'android:versionCode="(\d+)"', manifest)
+    require(code and f"versionCode='{code[1]}'" in details and
+            "package: name='io.github.rongyaolee.scorebraille'" in details
             and f"versionName='{tag[1:].split('-')[0]}'" in details and "application-debuggable" not in details,
             "Unexpected app identity, version or debug flag")
     signed = read_assets(apk, "")
@@ -124,10 +132,11 @@ def main():
     manifest.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))
     print(manifest.read_text())
     if spec.get("add_android"):
-        return add_android(repo, tag, sha, apk, web, win, manifest)
-    mode = ["--prerelease","--latest=false"] if "-" in tag else ["--latest"]
-    print(run("gh","release","create",tag,*files,manifest,"--target",sha,"--title",f"谱点 · ScoreBraille {tag}",
-              "--notes-file","docs/release.md",*mode))
+        add_android(repo, tag, sha, apk, web, win, manifest)
+    else:
+        mode = ["--prerelease","--latest=false"] if "-" in tag else ["--latest"]
+        print(run("gh","release","create",tag,*files,manifest,"--target",sha,"--title",f"谱点 · ScoreBraille {tag}",
+                  "--notes-file","docs/release.md",*mode))
     released = json.loads(run("gh", "api", f"repos/{repo}/releases/tags/{tag}"))
     require(not released["draft"] and released["prerelease"] == ("-" in tag), "Release state mismatch")
     if "-" not in tag:

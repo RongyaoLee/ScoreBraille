@@ -142,11 +142,11 @@ function measure(sample, engine = require('../web/multiscan.js')) {
   return stats;
 }
 
-function run(engine = require('../web/multiscan.js'), count = perSet) {
+function run(engine = require('../web/multiscan.js'), count = perSet, offset = 0) {
   const aggregate = { clean: {}, degraded: {}, total: {} };
   for (const degraded of [false, true]) {
     for (let i = 0; i < count; i++) {
-      const r = measure(exercise((degraded ? 92000003 : 71000003) + 919 * i, degraded), engine);
+      const r = measure(exercise((degraded ? 92000003 : 71000003) + 919 * (offset + i), degraded), engine);
       for (const dest of [aggregate[degraded ? 'degraded' : 'clean'], aggregate.total]) {
         for (const k of Object.keys(r)) dest[k] = (dest[k] || 0) + r[k];
       }
@@ -159,7 +159,7 @@ const pct = (x, y) => y ? (100 * x / y).toFixed(2) + '%' : '—';
 
 // Use raw counts rather than rounding percentages before testing a limit.
 // Report every regression in one run, even when recognition fails entirely.
-function check({ total: t, degraded: d }) {
+function check({ total: t, degraded: d }, batches = 1) {
   const errors = [];
   function minimum(label, hits, count, threshold) {
     if (!(count > 0 && hits * 100 >= threshold * count)) {
@@ -167,12 +167,12 @@ function check({ total: t, degraded: d }) {
     }
   }
   minimum('Eighth-note F1', 2 * t.hit8, t.eighth + t.out8, 95);
-  if (t.out8 - t.hit8 > 15) errors.push('More than 15 false eighth notes');
+  if (t.out8 - t.hit8 > 6 * batches) errors.push('More than ' + 6*batches + ' false eighth notes');
   minimum('Up-stem flag recall', t.upHits, t.up, 88);
   minimum('Down-stem flag recall', t.downHits, t.down, 88);
   minimum('Degraded eighth-note F1', 2 * d.hit8, d.eighth + d.out8, 90);
-  if (!(t.controls > 0 && t.false8Control <= 4)) {
-    errors.push('Control-page false positives ' + t.false8Control + ' (maximum 4)');
+  if (!(t.controls > 0 && t.false8Control <= 2 * batches)) {
+    errors.push('Control-page false positives ' + t.false8Control + ' (maximum ' + 2*batches + ')');
   }
   minimum('All-note F1', 2 * t.hits, t.expected + t.predicted, 89);
   minimum('Sixteenth-note recall', t.sixteenthHits, t.sixteenth, 88);
@@ -185,11 +185,13 @@ function main() {
   const dirs = [];
   if (argv.includes('--baseline')) dirs.push(['旧版', path.resolve(argv[argv.indexOf('--baseline') + 1])]);
   dirs.push(['当前版', current]);
+  const extra = argv.includes('--extra');
+  if (extra && argv.includes('--report')) throw new Error('Use --report only on the original set');
   const table = [], detail = [];
   let candidate;
   for (const [name, dir] of dirs) {
     const title = name + ' ' + version(dir);
-    const result = run(require(path.join(dir, 'multiscan.js')));
+    const result = run(require(path.join(dir, 'multiscan.js')), extra ? 1080 : perSet, extra ? 5000 : 0);
     if (dir === current) candidate = result;
     console.log(title, JSON.stringify(result));
     for (const [key, condition] of [['clean', '清晰'], ['degraded', '退化'], ['total', '合计']]) {
@@ -213,8 +215,9 @@ function main() {
     '每个匹配必须同时满足音名、八度、时值类型和附点数一致，横纵位置与标注分别相距不超过 0.67 个线间距。每个标注只能匹配一次。误报包括音高或位置不符的八分音符输出及重复输出。整页正确要求所有标注均匹配且没有额外音符。', '',
     '这些是单行合成图的结果。横梁和独立符尾按标注来源分组，指标考察音符本身，不衡量 MusicXML 横梁连接、小节划分或盲文输出。真实印刷字体、复杂声部和手机照片仍需单独验证。', ''
   ].join('\n');
-  console.log(report);
-  if (argv.includes('--check')) check(candidate);
+  if (extra) console.log('Additional synthetic pages, indices 5000–6079 for each condition', ...table);
+  else console.log(report);
+  if (argv.includes('--check')) check(candidate, extra ? 6 : 1);
   if (argv.includes('--report')) fs.writeFileSync(path.resolve(__dirname, '../docs/eighth.md'), report);
 }
 module.exports = { exercise, measure, run, check };
