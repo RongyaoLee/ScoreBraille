@@ -504,7 +504,7 @@
       // shift and both neighbours support the existing position. A shift
       // of a full space can be a real bottom-line vs middle-line error.
       if (confirmed && gap<6 && i && i+1<locations.length &&
-          Math.abs(center-mid)>.6*gap && Math.abs(center-mid)<.9*gap) {
+          Math.abs(center-mid)>.6*gap && Math.abs(center-mid)<gap) {
         const left=locations[i-1], right=locations[i+1];
         if (left.confirmed && right.confirmed && mid-left.mid>6*gap &&
             Math.abs((left.mid+right.mid)/2-mid)<.26*gap) center=mid;
