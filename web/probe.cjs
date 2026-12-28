@@ -631,7 +631,9 @@
     // pitches or durations from neighbouring parts.
     const normal=sample(false);
     if(normal || g<3.75 || g>=5 || rows.length<7)return normal;
-    return sample(true);
+    const dark=sample(true);
+    if(dark || g>4.25 || rows.length<12)return dark;
+    return sample('thin');
 
     function sample(deep) {
       const readings=[];
@@ -678,6 +680,16 @@
           if(deep) {
             if(n.type!=='quarter' && n.type!=='half')continue;
             if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<(n.type==='half' ? .80 : .88))continue;
+            if(n.type==='quarter'){
+              let peak=0,dip=0;
+              for(let r=y-1;r<=y+1;r++){
+                const left=Math.max(ink(x-1,r),ink(x-2,r));
+                const right=Math.max(ink(x+1,r),ink(x+2,r));
+                const v=(left+right)/2-ink(x,r);
+                peak=Math.max(peak,v);dip+=v;
+              }
+              if(peak>42 && dip>30)continue;
+            }
             const cy=center[x]+off, onLine=round(2*off/g)%2===0;
             if(possibleDot(ink,x,cy,g,onLine)) {
               if(dotSpot(ink,x,cy,g,onLine))continue;
@@ -701,7 +713,7 @@
             // only when the ruling continues on both sides of the stem.
             if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
           }
-          if(g<5 && !deep) {
+          if(g<=4.25 && !deep) {
             if(n.type==='quarter' && !n.dots &&
                possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
             if(n.type==='eighth' && n.beams?.length &&
