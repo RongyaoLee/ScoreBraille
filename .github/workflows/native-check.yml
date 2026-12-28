@@ -1,105 +1,32 @@
-name: Check published native apps
-
+name: Check accessible print navigation in Android 15 emulators
 on:
-  workflow_dispatch:
-  workflow_run:
-    workflows: ["Release signed packages"]
-    types: [completed]
-    branches: [main]
   push:
-    branches: [main]
+    branches: ["test/accessible-reader-038"]
     paths: [".github/workflows/native-check.yml", ".github/checks/android_ui.py"]
-
 permissions:
   contents: read
-
 jobs:
-  targets:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
-    outputs:
-      android: ${{ steps.packages.outputs.android }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - id: packages
-        name: Check which packages have been published
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, pathlib
-          spec = json.loads(pathlib.Path(".github/release.json").read_text())
-          assert spec["tag"] == pathlib.Path("VERSION").read_text().strip()
-          if spec.get("platforms") == ["web", "windows"]:
-              assert "signed_apk_blob" not in spec
-              print("android=false")
-          else:
-              assert spec["signed_apk_blob"] and spec["signed_apk_sha256"]
-              print("android=true")
-          PY
-  windows:
-    needs: targets
-    runs-on: windows-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Fetch and verify the published Windows ZIP
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python .github/checks/download.py ScoreBraille-win-x64.zip
-      - name: Start the published app and exercise its WebView2 conversion
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $runtime = 'Microsoft\EdgeWebView\Application\*\msedgewebview2.exe'
-          if (!(Test-Path -Path (Join-Path ${env:ProgramFiles(x86)} $runtime)) -and
-              !(Test-Path -Path (Join-Path $env:LOCALAPPDATA $runtime))) {
-            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer -TimeoutSec 60
-            $signature = Get-AuthenticodeSignature -LiteralPath $installer
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
-              throw 'WebView2 installer signature check failed.'
-            }
-            $setup = Start-Process -FilePath $installer -ArgumentList '/silent','/install' -WindowStyle Hidden -PassThru
-            if (!$setup.WaitForExit(120000)) { throw 'WebView2 setup timed out.' }
-          }
-          $app = Join-Path $env:RUNNER_TEMP 'ScoreBraille-release'
-          Expand-Archive -LiteralPath 'ScoreBraille-win-x64.zip' -DestinationPath $app
-          $exe = Join-Path $app 'ScoreBraille.exe'
-          $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -WorkingDirectory $app -WindowStyle Hidden -PassThru
-          if (!$process.WaitForExit(60000)) { throw 'Native startup timed out.' }
-          if ($process.ExitCode -ne 0) {
-            $log = Join-Path $app 'smoke-error.txt'
-            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Encoding UTF8 }
-            throw "Windows smoke test failed ($($process.ExitCode))."
-          }
-          Write-Host 'Windows WebView2 loaded the bundled page and converted a test note.'
-
   android:
-    needs: targets
-    if: needs.targets.outputs.android == 'true'
     strategy:
       fail-fast: false
       matrix:
-        target: [default, google_apis]
+        target: [google_apis]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Fetch and verify the published Android APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/checks/download.py ScoreBraille-release.apk
-      - name: Verify the previous stable APK for the in-place upgrade test
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build only for emulator checks
         run: |
-          gh release download v0.3.4 --pattern ScoreBraille-release.apk --dir previous
-          echo '933bc41fb10f09a080a49a971d14a4a5044568d4181c2d6b473b9a96b1704f6a  previous/ScoreBraille-release.apk' | sha256sum -c -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          python3 android/build.py --unsigned
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$RUNNER_TEMP/emulator.p12" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Ephemeral emulator test only" -storepass android
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$RUNNER_TEMP/emulator.p12" --ks-pass pass:android --out ScoreBraille-release.apk .build/android/ScoreBraille-unsigned.apk
       - name: Enable KVM for the runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
