@@ -103,9 +103,9 @@ def measure(task):
                 subprocess.run(["pdftoppm", "-gray", "-singlefile", "-scale-to", str(size),
                                 "-f", str(number), "-l", str(number), path, base], check=True, timeout=35)
                 files.append(base.with_suffix(".pgm"))
-            mode = "audit" if (name, number) in AUDIT else "pair"
+            mode = "pair"
             high = []
-            if mode == "audit":
+            if True:
                 # These audited pages are portrait. Render from the original PDF,
                 # keeping each overlapping crop within the app's input budget.
                 for y in (0, 1512):
@@ -116,8 +116,6 @@ def measure(task):
                     high.append(base.with_suffix(".pgm"))
             result = subprocess.check_output(["node", HERE / "symphony.cjs", *files, mode, *high], timeout=160)
             item = {"score":name, "page":number, **json.loads(result)}
-            old = subprocess.check_output(["node", Path("previous/.github/checks/symphony.cjs"), *files, "pair"], timeout=160)
-            item["before"] = json.loads(old)
             if mode == "audit":
                 ref = AUDIT[name, number]
                 item["groups"] = [group_check(pos, ref) for pos in item["centers"]]
@@ -127,63 +125,10 @@ def measure(task):
         return None
 
 
-def main():
-    # New pages at 20, 40, 60 and 80 percent, skipping the original set.
-    for name,(count,used,url) in list(SCORES.items()):
-        extra = []
-        for i in range(1,5):
-            page = round(i * count / 5)
-            while page in used or page in extra:
-                page += 1
-            extra.append(page)
-        SCORES[name]=(count,extra,url)
-    samples = []
-    with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as pool:
-        paths = dict(zip(SCORES, pool.map(lambda name: source(name, Path(folder)), SCORES)))
-        tasks = [(name, paths[name], page) for name, (_, pages, _) in SCORES.items()
-                 if paths.get(name) for page in pages]
-        for row in pool.map(measure, tasks):
-            if row:
-                if "darkness" in row:
-                    print("PROFILE", row["score"], row["page"], json.dumps(row.pop("darkness"), separators=(",",":")))
-                print("PAIR", json.dumps(row))
-                samples.append(row)
-    report = ["## Advanced full-score scan stability", "",
-              "Rows are detected staves. Active means at least one candidate note. "
-              "Same events are matching candidates across resolutions, not ground truth. "
-              "Identical errors can match. No attempt to identify instruments or to validate concert pitch.", "",
-              "| Score | PDF | 2700 active/rows | 1536 active/rows | Matching rows | Different index | Same events | Half-page rows / matched / same events |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
-    for r in samples:
-        a,b = r["large"],r["small"]
-        tile = r["tile"]
-        report.append(f"| {r['score']} | {r['page']} | {a['active']}/{a['rows']} | "
-                      f"{b['active']}/{b['rows']} | {r['matched']} | {r['shift']} | {r['same']} | "
-                      f"{tile['small']['rows']}/{tile['matched']}/{tile['same']} |")
-    report.extend(["", "## Position checks on seven selected pages", "",
-                   "Pairs give matched five-line clusters and extra detections. Clusters are estimated "
-                   "from horizontal darkness, not verified voice assignments. The 3600 px crops "
-                   "are rendered from the PDF, not by enlarging the 1536 px input.", "",
-                   "| Score | PDF | Clusters | 2700 | 1536 | 1536 halves | 3600 halves | Layout warning 2700 / 1536 |",
-                   "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
-    for row in samples:
-        if "groups" not in row:
-            continue
-        key = (row["score"], row["page"])
-        counts = " | ".join(f"{n} + {extra}" for n, extra in row["groups"])
-        alerts = " / ".join("yes" if row[k].get("risk") else "no" for k in ("large", "small"))
-        report.append(f"| {key[0]} | {key[1]} | {len(AUDIT[key][1])} | {counts} | {alerts} |")
-    target = sum(len(pages) for _, pages, _ in SCORES.values())
-    report.extend(["", f"{len(samples)} of {target} page pairs processed. "
-                   "Zero-output pages are retained. Blank threshold: " +
-                   ", ".join(f"{r['score']} p{r['page']}" for r in samples
-                             if r["large"]["blank"] or r["small"]["blank"]) + ". Missing editions or failed jobs are not counted."])
-    print("\n".join(report))
-    if "GITHUB_STEP_SUMMARY" in os.environ:
-        Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(report)+"\n", encoding="utf8")
-    if len(samples) != target:
-        raise SystemExit("Incomplete sample. See edition and page diagnostics.")
-
-
-if __name__ == "__main__":
-    main()
+with TemporaryDirectory() as folder:
+    pdf = source("Mahler8", Path(folder))
+    assert pdf
+    for page in (57,86,173):
+        row = measure(("Mahler8",pdf,page))
+        assert row
+        print("COUNTS",json.dumps(row))

@@ -5,10 +5,10 @@ const {fromPgm} = require('./bulk-page.cjs');
 const scan = require('../../web/multiscan.js');
 const options = {advanced:true, clef:'G', beats:4, beatType:4, fifths:0};
 
-function read(input) {
+function read(input, reader=scan) {
   if (!input) return {rows:[], n:0, flags:0, blank:true};
   try {
-    const {result:{staves,notes}, image, initialRows} = scan.recognize(input, options, 'auto');
+    const {result:{staves,notes}, image, initialRows} = reader.recognize(input, options, 'auto');
     const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, events:[]}));
     for (const n of notes) {
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
@@ -102,17 +102,25 @@ function profile({data,width:w,height:h}) {
 if (require.main === module) {
   const [big,small,inspect,...high]=process.argv.slice(2);
   const input=fromPgm(fs.readFileSync(big)), low=fromPgm(fs.readFileSync(small));
-  const a=read(input), b=read(low), c=halves(low);
-  const pair=compare(a,b), tile=compare(a,c);
-  delete tile.large;
-  if (inspect==='audit' && input) {
-    const d=halves(null,high);
-    pair.high=summary(d);
-    pair.centers=[a,b,c,d].map(r=>r.rows.map(s=>Math.round(s.y*input.height)));
-    // Optional: print only a pooled one-dimensional trace for rechecking
-    // the reference positions. Do not emit any original page or note data.
-    if (process.env.SCOREBRAILLE_TRACE==='1') pair.darkness=profile(input);
+  const old=read(input,require('../../previous/web/multiscan.js'));
+  const current=read(input);
+  const alt=[read(low),halves(null,high),halves(input)];
+  const events=s=>s.rows.flatMap(r=>r.events.map(e=>({...e,g:r.gap})));
+  const compareTo=events(old), indices=alt.map(events);
+  function paired(e,other) {
+    let bestIndex=-1, best=Infinity;
+    other.forEach((v,i)=>{
+      if(v.id!==e.id) return;
+      const g=Math.max(e.g,v.g);
+      const dx=Math.abs(e.x-v.x)/g,dy=Math.abs(e.y-v.y)/g;
+      if(dx<1 && dy<.6 && dx+dy<best) {bestIndex=i;best=dx+dy;}
+    });
+    if(bestIndex<0)return false;
+    other.splice(bestIndex,1);
+    return true;
   }
-  process.stdout.write(JSON.stringify({...pair,tile}));
+  const unique=events(current).filter(e=>!paired(e,compareTo));
+  const check=indices.map(other=>unique.filter(e=>paired(e,other)).length);
+  process.stdout.write(JSON.stringify({added:unique.length,removed:compareTo.length,
+    flagged:unique.filter(e=>e.flag).length,at1536:check[0],at3600:check[1],split2700:check[2]}));
 }
-module.exports={compare,read,halves};
