@@ -8,7 +8,7 @@ web = root / "web"
 out = root / "outputs" / "ScoreBraille-web.zip"
 out.parent.mkdir(exist_ok=True)
 manifest = json.loads((web / "manifest.webmanifest").read_text(encoding="utf-8"))
-assets = {"index.html", "app.css", "app.js", "score.js", "omr.js", "reader.js", "enhance.js", "multiscan.js", "model.js", "braille.js", "engine-i18n.js", "locale.js",
+assets = {"index.html", "app.css", "app.js", "score.js", "omr.js", "reader.js", "bar-check.js", "enhance.js", "multiscan.js", "model.js", "braille.js", "engine-i18n.js", "locale.js",
           "manifest.webmanifest", "sw.js", "icon.svg"}
 assets.add("hands.js")
 assets.update(Path(item["src"]).name for item in manifest["icons"])

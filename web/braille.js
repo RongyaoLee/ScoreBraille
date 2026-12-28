@@ -231,7 +231,8 @@
       }
       voice.alters.set(position, alter);
     }
-    const ties = children(node, 'tie').concat(children(child(node, 'notations'), 'tied'));
+    const soundTies = children(node, 'tie');
+    const ties = soundTies.length ? soundTies : children(child(node, 'notations'), 'tied');
     const tie = ties.some(t => t.attrs.type === 'start' || t.attrs.type === 'continue');
     return {index, position, octave, accidental, tie};
   }

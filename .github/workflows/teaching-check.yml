@@ -1,0 +1,23 @@
+name: Check bar-by-bar comparison
+on:
+  push:
+    branches: [test/teaching-copy-039]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 scripts/pack.py
+      - run: node --test tests/*.test.cjs
+      - if: always()
+        run: |
+          npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
+          CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs

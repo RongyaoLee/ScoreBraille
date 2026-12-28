@@ -20,6 +20,7 @@
 <script defer src="hands.js"></script>
 <script defer src="score.js"></script>
 <script defer src="reader.js"></script>
+<script defer src="bar-check.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -54,7 +55,7 @@
 <p id="formats" class="sr">支持 PNG、JPG、WebP 图片，MusicXML、XML 和 MXL 乐谱。</p>
 <section id="guide" hidden aria-labelledby="guideTitle"><h2 id="guideTitle">盲人模式已开启</h2>
 <p>先选“导入乐谱”，或使用当前示例。可直接听读，按小节或逐音检查，再导出盲文。所有功能都能用键盘或读屏手势操作。</p>
-<div class="row"><a href="#readerTitle">跳至听读</a><button id="goReview" aria-controls="reviewPanel" hidden>跳至待核对音符</button><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><button id="goPrint" aria-controls="binding" aria-keyshortcuts="Alt+Shift+P">跳至打印与装订</button><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div><p id="keyHelp">按 Alt + Shift + N 跳至下一处待核对的音，按 Alt + Shift + P 打开打印与装订。按 Esc 停止朗读。</p></section>
+<div class="row"><a href="#readerTitle">跳至听读</a><button id="goCheck" data-bar-word="jump" aria-controls="barCheck" aria-keyshortcuts="Alt+Shift+M">跳至逐小节校对</button><button id="goReview" aria-controls="reviewPanel" hidden>跳至待核对音符</button><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><button id="goPrint" aria-controls="binding" aria-keyshortcuts="Alt+Shift+P">跳至打印与装订</button><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div><p id="keyHelp">按 Alt + Shift + N 跳至下一处待核对的音，按 Alt + Shift + P 打开打印与装订。按 Esc 停止朗读。</p></section>
 <div id="live" role="status" aria-live="polite" aria-atomic="true" class="sr"></div>
 <p id="updateReady" role="status" hidden>新版已就绪。先导出要保留的修改，再刷新页面。</p>
 <div id="problem" role="alert" tabindex="-1" hidden></div>
@@ -145,6 +146,24 @@
 <button id="speak" class="soft" data-icon="audio">朗读本音</button><button id="next" data-icon="next">下一音</button><button id="nextBar">下一小节</button>
 <button id="speakBar">朗读本小节</button><button id="tone">试听音高</button>
 </div>
+<details id="barCheck">
+<summary data-bar-word="title">逐小节校对</summary>
+<p data-bar-word="guide"></p>
+<div class="checkCard">
+<h3 id="checkHeading" tabindex="-1" aria-describedby="checkTime barProgress checkLimit"></h3>
+<p id="checkTime"></p>
+<p id="checkLimit" hidden></p>
+<button id="checkRead" data-icon="audio"><span data-bar-word="read"></span></button>
+<ol id="checkNotes"></ol>
+<div class="checkRows">
+<label class="option"><input type="checkbox" id="check-pitch"><span data-bar-word="pitch"></span></label>
+<label class="option"><input type="checkbox" id="check-rhythm"><span data-bar-word="rhythm"></span></label>
+<label class="option"><input type="checkbox" id="check-accidentals"><span data-bar-word="accidentals"></span></label>
+</div>
+<p id="barProgress" tabindex="-1"></p>
+<button class="primary" id="checkNext" data-bar-word="next"></button>
+</div>
+</details>
 <details><summary>定位和练习</summary><div class="row ranges"><label><span id="jumpUnit">小节编号</span><input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
 <details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
 <details id="binding">
@@ -168,7 +187,7 @@
 </section>
 </div>
 <aside id="review" tabindex="-1"><h2><i data-icon="info"></i>转写提示</h2><ul id="warnings"></ul></aside>
-<footer><span>谱点 0.3.9-r1 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
+<footer><span>谱点 0.3.9-r2 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
 </main>
 <dialog id="manual" aria-labelledby="manualTitle"><div class="panelhead"><h2 id="manualTitle">使用帮助</h2><button id="close">关闭</button></div>
 <div id="how"><h3>导入和识别</h3><p>把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。</p>
