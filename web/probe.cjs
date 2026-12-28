@@ -650,12 +650,10 @@
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
           mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
-        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+        if(!deep && g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
         if(deep) {
           if(n.type!=='quarter' && n.type!=='half')continue;
-          if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<.88)continue;
-          if(n.type==='half' && !bareTip(ink,x,y,g,n.dir))continue;
-          if(possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+          if(n.dots||x<.1*w||x>w-5*g)continue;
           const sx=round((n.stemX+.5)/scale-.5);
           let support=0;
           for(let v=3;v<=12;v++){
@@ -663,7 +661,10 @@
             const peak=Math.max(ink(sx,py),ink(sx+1,py),ink(sx-1,py));
             if(peak>24+Math.max(ink(sx-2,py),ink(sx+2,py)))support++;
           }
-          if(support<5)continue;
+          const heightAdj=center[x]+off, at=d=>ink(x,y+d)-(ink(x+4,y+d)+ink(x-4,y+d))/2;
+          let mass=0,moment=0;
+          for(let d=-3;d<=3;d++){let a=Math.max(0,at(d));mass+=a;moment+=a*(y+d-heightAdj)}
+          n.f=[+bareTip(ink,x,y,g,n.dir),+!possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0),support,+!n.clutter,round(n.score*100),round(Math.abs(moment)/(1+mass)*100),round(mass),+!!(x>.12*w),rows.filter((r,k)=>k!==i&&r.notes.some(a=>Math.abs(a.x-x)<.55*g)).length,+!!(n.type==='half')];
         }
         if(g<3.75) {
           if(n.type==='quarter' && !n.dots &&
@@ -671,7 +672,7 @@
           if(n.type==='eighth' && n.beams?.length &&
              splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
         }
-        events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+        events.push({f:n.f,x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
       readings.push(events);
@@ -689,7 +690,12 @@
     }
     if(deep) {
       for(const n of readings[0]) {
-        if(readings.slice(1).every(list=>list.some(p=>same(p,n,.45,.4))))accept(n);
+        let near=readings.slice(1).map(list=>list.find(p=>same(p,n,.45,.4))).filter(Boolean);
+        if(!near.length)continue;
+        const votes=[n,...near];
+        n.f=n.f.map((v,i)=>[5].includes(i)?Math.max(...votes.map(v=>v.f[i])):Math.min(...votes.map(v=>v.f[i])));
+        n.f.push(votes.length);
+        accept(n);
       }
       return notes.length ? notes : undefined;
     }
