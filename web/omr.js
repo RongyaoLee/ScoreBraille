@@ -1455,7 +1455,8 @@
   // original ink at this geometry without drawing any missing staff lines.
   function readStrip(image, g, clef, sourceGap, deep=false) {
     const {width:w,height:h}=image;
-    const contrast=deep ? (g===10 ? .48 : g===13 ? .53 : .41) :
+    const contrast=deep==='thin' ? (g===10 ? .69 : g===13 ? .74 : .65) :
+      deep ? (g===10 ? .48 : g===13 ? .53 : .41) :
       sourceGap<5 ? (g===10 ? .72 : g===13 ? .67 : .78) :
       (g===10 ? .65 : g===13 ? .56 : .71);
     const ink=binarize(image,contrast);
