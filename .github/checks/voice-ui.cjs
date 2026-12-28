@@ -113,9 +113,29 @@ const path=require('node:path');
     await click('returnReview');
     assert.equal(await read('now'),origin);
     await page.keyboard.press('Alt+Shift+N');
-    await page.waitForFunction(()=>document.getElementById('live').textContent.includes('No pending flags'),null,{timeout:3000});
+    await page.locator('#live').filter({hasText:'No pending flags'}).waitFor({state:'attached',timeout:3000});
     assert.equal(await read('now'),origin);
     console.log('Verified accessible print shortcut, field protection, flagged note round trip and no pending flags');
+    await page.evaluate(()=>{
+      const recognize=window.ScoreMultiScan.recognize;
+      window.ScoreMultiScan.recognize=(...args)=>{
+        const data=recognize(...args);
+        data.result.staves[0].retried=true;
+        data.result.notes[1].review='rescan';
+        data.result.staves.push({...data.result.staves[0],retried:false,placeholder:true});
+        return data;
+      };
+    });
+    await click('demo');
+    assert.match(await read('layoutWarning'),/No notes read on line 2.*Line 1 rescanned/);
+    await click('goReview');
+    assert.match(await read('now'),/line rescanned/);
+    await click('language');
+    assert.match(await read('layoutWarning'),/第 2 行仅保留位置.*第 1 行经过局部重读/);
+    await click('goPrint');
+    await page.locator('#paperLines').fill('25');
+    await page.locator('#paperLines').press('Tab');
+    assert.match(await read('sheetInfo'),/第 2 行仅保留位置/);
     assert.deepEqual(errors,[]);
     console.log('Verified both locales, onset groups, restored cursor, browser focus, notes and separate MusicXML downloads');
   } finally { await browser.close(); }

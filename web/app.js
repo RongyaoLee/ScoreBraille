@@ -149,7 +149,21 @@
     if (!document.hidden) return;
     if (reader.getState()==='playing') reader.pause(); else stopVoice();
   });
+  function lineNotice() {
+    if (!state.canvas || state.longVoice) return '';
+    const group=prop=>state.staves.flatMap((s,i)=>s[prop]?[rowNumber(i)]:[]);
+    const format=rows=>rows.slice(0,6).join(tr('、',', '))+(rows.length>6 ?
+      tr(' 等 '+rows.length+' 行',' and '+(rows.length-6)+' more') : '');
+    const blank=group('placeholder'), retry=group('retried');
+    return (blank.length ? tr('第 '+format(blank)+' 行仅保留位置，未读出音符。请单独拍摄或核对分谱。',
+      'No notes read on '+(blank.length===1?'line ':'lines ')+format(blank)+'. Positions preserved. Check the part or photograph it separately. ') : '')+
+      (retry.length ? tr('第 '+format(retry)+' 行经过局部重读，请核对声部和音符。',
+        (retry.length===1?'Line ':'Lines ')+format(retry)+' rescanned. Check the part and notes. ') : '');
+  }
   function layoutWarning() {
+    return lineNotice()+positionWarning();
+  }
+  function positionWarning() {
     if (!state.canvas || !state.scan?.layoutRisk) return '';
     const before=state.scan.initialRows, after=state.pageRows;
     if (Number.isInteger(before) && after>before)
@@ -365,7 +379,7 @@
   function showReview(n) {
     const show=state.canvas && state.flagged?.length;
     $('reviewPanel').hidden=$('goReview').hidden=!show;
-    if (!show || (reviewOrigin && !state.notes.includes(reviewOrigin))) reviewOrigin=null;
+    if (!show) reviewOrigin=null;
     $('returnReview').hidden=!reviewOrigin;
     $('goLayout').hidden=!state.canvas;
     if (!show) return;
@@ -555,7 +569,7 @@
       'Overlapping dotted notes only. Grouped by onset. Check timing against the score.'));
     // Inspect the selected rows only. A jump in paper line numbers is
     // expected when the reader follows one instrument across systems.
-    const empty=state.rows.flatMap((row,i)=>row.count===0?[rowNumber(i)]:[]);
+    const empty=state.rows.flatMap((row,i)=>row.count===0 && !state.staves[i].placeholder?[rowNumber(i)]:[]);
     if (!empty.length) return layoutWarning();
     const first=empty.slice(0,6);
     const missing=empty.length>first.length
@@ -666,7 +680,10 @@
     lockOutput(false);
     $('voiceNotice').textContent='';
     if (reset) { reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null); }
-    else updateMark(state.mark);
+    else {
+      updateMark(state.mark);
+      if (reviewOrigin && !state.notes.includes(reviewOrigin)) reviewOrigin=null;
+    }
     readingLabels();
     $('gotoBar').min=state.notes[0].measure;
     $('gotoBar').max=state.notes[state.notes.length-1].measure;
@@ -1039,10 +1056,10 @@
       const n=sheet.pages.length, sheets=config.duplex ? Math.ceil(n/2) : n;
       const edition=state.longVoice ? tr('附点长音稿','Dotted sustains') :
         state.result.isExcerpt ? tr('节选','Excerpt') : tr('当前读谱','Current reading');
-      info.textContent=edition+' · '+tr(n+' 页，共 '+sheets+' 张纸，正文每行最多 '+sheet.bodyWidth+' 方。',
+      info.textContent=layoutWarning()+edition+' · '+tr(n+' 页，共 '+sheets+' 张纸，正文每行最多 '+sheet.bodyWidth+' 方。',
         n+(n===1?' page, ':' pages, ')+sheets+(sheets===1?' sheet, ':' sheets, ')+sheet.bodyWidth+' music cells per line.')+
         (config.gutter ? (config.duplex ?
-          tr('奇数页左侧、偶数页右侧留 '+config.gutter+' 方。',' Margin of '+config.gutter+' on the left of odd pages and right of even pages, in braille cells.') :
+          tr('奇数页左侧、偶数页右侧留 '+config.gutter+' 方。',' Leave '+config.gutter+(config.gutter===1?' cell':' cells')+' on the left of odd pages and right of even pages.') :
           tr('左侧留 '+config.gutter+' 方。',' Left margin of '+config.gutter+(config.gutter===1?' cell.':' cells.'))) :
           tr('不额外留装订边。',' No extra binding margin.'))+
         (config.spacing===2 ? tr('隔行留空。',' Double spacing.') : tr('单行。',' Single spacing.'))+
