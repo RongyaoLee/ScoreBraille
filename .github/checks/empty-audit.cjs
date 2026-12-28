@@ -26,7 +26,7 @@ function score(row,refs,mode) {
 const rows=[],stat={old:0,new:0,nonSlot:0,unstable:0,added:0,unmarked:0};
 for(const [k,a] of baseline.entries()){
   if(!a.rows.length)continue;
-  const b=a;
+  const b=a.rows.some(r=>r.placeholder)?candidate.read(inputs[k]):a;
   stat.old+=a.rows.filter(s=>s.placeholder).length;
   stat.new+=b.rows.filter(s=>s.placeholder).length;
   stat.nonSlot+=a.rows.filter(s=>!s.placeholder&&!s.events.length).length;

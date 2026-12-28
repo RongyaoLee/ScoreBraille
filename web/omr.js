@@ -1451,5 +1451,17 @@
     return hints;
   }
 
-  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats };
+  // The page reader has measured and rectified these strips. Read the
+  // original ink at this geometry without drawing any missing staff lines.
+  function readStrip(image, g, clef) {
+    const {width:w,height:h}=image;
+    const ink=binarize(image);
+    const rows=[-2,-1,0,1,2].map(k=>{
+      const y=h/2+k*g;
+      return {y,start:y-1,end:y+1};
+    });
+    return scanStaff(ink,w,h,{rows,g,x1:0,x2:w-1},clef,true,null);
+  }
+
+  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats, readStrip };
 });
