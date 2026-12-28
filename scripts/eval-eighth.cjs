@@ -142,11 +142,11 @@ function measure(sample, engine = require('../web/multiscan.js')) {
   return stats;
 }
 
-function run(engine = require('../web/multiscan.js'), count = perSet) {
+function run(engine = require('../web/multiscan.js'), count = perSet, offset = 0) {
   const aggregate = { clean: {}, degraded: {}, total: {} };
   for (const degraded of [false, true]) {
     for (let i = 0; i < count; i++) {
-      const r = measure(exercise((degraded ? 92000003 : 71000003) + 919 * i, degraded), engine);
+      const r = measure(exercise((degraded ? 92000003 : 71000003) + 919 * (offset + i), degraded), engine);
       for (const dest of [aggregate[degraded ? 'degraded' : 'clean'], aggregate.total]) {
         for (const k of Object.keys(r)) dest[k] = (dest[k] || 0) + r[k];
       }
@@ -189,7 +189,7 @@ function main() {
   let candidate;
   for (const [name, dir] of dirs) {
     const title = name + ' ' + version(dir);
-    const result = run(require(path.join(dir, 'multiscan.js')));
+    const result = run(require(path.join(dir, 'multiscan.js')), perSet, argv.includes('--extra') ? 5000 : 0);
     if (dir === current) candidate = result;
     console.log(title, JSON.stringify(result));
     for (const [key, condition] of [['clean', '清晰'], ['degraded', '退化'], ['total', '合计']]) {
