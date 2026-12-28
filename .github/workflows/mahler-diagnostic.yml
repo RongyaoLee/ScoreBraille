@@ -22,3 +22,19 @@ jobs:
           fi
           cd .github/checks
           python3 -u profile-mahler.py
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cp -R web previous
+          cp web/probe.cjs web/multiscan.js
+          node --test tests/subpixel.test.cjs
+          node scripts/eval-staff-recall.cjs 914173 128 previous --tiny
+          node scripts/eval-staff-recall.cjs 914173 48 previous

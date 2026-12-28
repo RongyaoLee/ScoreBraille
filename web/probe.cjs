@@ -470,7 +470,7 @@
     // provide better evidence than fragments of ledgers or noteheads.
     function longest(k) {
       let best=0, run=0;
-      const r=round(.42*g);
+      const r=Math.max(2,round(.42*g));
       for(let x=0;x<w;x++){
         const y=round(center[x]+k*g);
         const peak=Math.max(ink(x,y-1),ink(x,y),ink(x,y+1));
@@ -514,7 +514,7 @@
         }
         if(inked>=2 && far>=2 && beyond<3)return true;
       }
-      return null;
+      return false;
     }
     const a=round(.2*g), b=round(.88*g), side=round(.37*g);
     let head=0;
@@ -566,9 +566,44 @@
     return true;
   }
 
-  function readVacant(image,rows,i,options,stat) {
+  // A low-resolution dot can be too small for the duration reader.
+  // Do not turn its residual ink into a confident undotted quarter.
+  function possibleDot(ink,x,y,g,onLine) {
+    const row=round(y-(onLine ? .5*g : 0));
+    for(let a=x+round(.9*g);a<=x+round(1.55*g);a++){
+      for(let b=row-1;b<=row+1;b++){
+        const bg=[-3,-2,2,3].map(t=>ink(a+t,b)).sort((p,q)=>p-q)[1];
+        if(ink(a,b)-bg>37)return true;
+      }
+    }
+    return false;
+  }
+
+  // Sample between two stems in original pixels. Two dark ridges
+  // separated by a valley can be a pair of merged sixteenth beams.
+  // Veto the eighth reading without inventing a new duration.
+  function splitBeam(notes,j,scale,height,center,ink,g) {
+    const p=notes[j], q=notes[j+(p.beams[0]==='begin'?1:-1)];
+    if(!q?.beams?.length || q.dir!==p.dir)return false;
+    const x0=(p.stemX+.5)/scale-.5, x1=(q.stemX+.5)/scale-.5;
+    const l=round(Math.min(x0,x1)), r=round(Math.max(x0,x1));
+    if(!(r-l>=1.7*g && r-l<=8*g))return false;
+    const band=[];
+    for(let d=round(1.7*g);d<=round(4.7*g);d++) {
+      let sum=0;
+      for(let x=l+1;x<r;x++) {
+        const y=round(center[x]+(p.y-height/2+(x-x0)*(q.y-p.y)/(x1-x0))/scale+d*p.dir);
+        sum+=ink(x,y)-(ink(l-4,y)+ink(r+4,y))*.5;
+      }
+      band.push(sum/(r-l-1));
+    }
+    return band.some((v,i)=>v>73 && band.some((u,j)=>j-i>=2 && j-i<=5 &&
+      u>73 && Math.min(...band.slice(i+1,j))<.5*Math.min(v,u)));
+  }
+
+  function readVacant(image,rows,i,options,deep=false) {
     const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
-    if (g<3.75 || g>16 || w/g>500 || w<20*g) return;
+    if (g<3.5 || g>16 || w/g>500 || w<20*g) return;
     const top=i?(rows[i-1].staff.lines[2]+mid)/2:0;
     const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
     if(Math.min(mid-top,bottom-mid)<3*g)return;
@@ -576,7 +611,6 @@
     if(!fit)return;
     const {center,valid,ink}=fit;
     const readings=[];
-    stat.stage=[];
     let referenceBars;
     // Independent subpixel lattices. Use the source image every time.
     const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
@@ -601,58 +635,46 @@
       }
       if(g<5) {
         const original=data.slice();
-        const amount=.22;
+        const amount=deep ? .22 : size===10 ? .65 : size===13 ? .9 : .4;
         for(let p=4*width;p<data.length-4*width;p+=4) {
           const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
           data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
         }
       }
-      const side={};stat.stage.push(side);
-      for(const exp of [.34,.46,.55]){
-      for(const k of ['single','half','plain','raw','strong','other','chord','onset','overlap','both','ink','bare','clean','aligned','stable','strict','long','nice','hfull','hsingle'])side[k+exp]=[];
-            const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,exp);
+      const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,deep);
       referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
-        const d=n.dir;
+        if(!n.dir || n.chord || scan.notes[j+1]?.chord || (!deep && n.type==='half') || n.type==='whole') continue;
         const x=round((n.x+.5)/scale-.5);
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
-        const a={x,y,dir:d,step:n.step,octave:n.octave,type:n.type,dots:n.dots||0};
-        if(!valid[x]||x<8*g||x>w-4*g||Math.abs(off)>3*g||mid+off<top+.75*g||mid+off>bottom-.75*g)continue;
-        function hit(k){side[k+exp].push(a)}
-        if(!n.dir||!printedHead(ink,x,center[x]+off,g,n.dir))continue;
-        const plain=bareTip(ink,x,y,g,n.dir);
-        const cols=rows.filter((r,k)=>k!==i && r.notes.some(p=>Math.abs(p.x-x)<.55*g));
-        const votes=cols.length;
-        const strong=n.score>.89&&!n.clutter;
-        const chord=n.chord||scan.notes[j+1]?.chord;
-        hit('raw');
-        if(chord){hit('chord');continue}
-        hit('single');
-        const sx=round((n.stemX+.5)/scale-.5);
-        let m=0;
-        for(let h=3;h<=12;h++) {
-          let py=y+h*n.dir;
-          let val=Math.max(ink(sx,py),ink(sx+1,py),ink(sx-1,py))-Math.max(ink(sx-2,py),ink(sx+2,py));
-          if(val>24)m++;
+        if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
+          mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
+        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+        if(deep) {
+          if(n.type!=='quarter' && n.type!=='half')continue;
+          if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<.88)continue;
+          if(n.type==='half' && !bareTip(ink,x,y,g,n.dir))continue;
+          if(possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+          const sx=round((n.stemX+.5)/scale-.5);
+          let support=0;
+          for(let v=3;v<=12;v++){
+            const py=y+v*n.dir;
+            const peak=Math.max(ink(sx,py),ink(sx+1,py),ink(sx-1,py));
+            if(peak>24+Math.max(ink(sx-2,py),ink(sx+2,py)))support++;
+          }
+          if(support<5)continue;
         }
-        if(n.type==='half'){hit('half');if(plain)hit('ink');if(votes&&m>=4)hit('hfull');if(votes&&plain)hit('hsingle');continue}
-        if(n.type!=='quarter'){hit('other');continue}
-        if(!n.dots)hit('plain');
-        if(strong)hit('strong');
-        if(plain)hit('bare');
-        if(votes>=1)hit('onset');
-        if(votes>=2)hit('overlap');
-        if(votes>=1&&plain)hit('both');
-        if(m>=5)hit('long');
-        if(m>=5&&plain)hit('clean');
-        if(m>=5&&votes)hit('aligned');
-        if(m>=5&&votes&&plain)hit('strict');
-        if(votes&&n.score>=.9)hit('stable');
-        if(plain&&strong)hit('nice');
+        if(g<3.75) {
+          if(n.type==='quarter' && !n.dots &&
+             possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+          if(n.type==='eighth' && n.beams?.length &&
+             splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
+        }
+        events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+          measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
       }
-      }
-      readings.push([]);
+      readings.push(events);
       // A fourth sampling lattice only adjudicates a possible two-pass
       // agreement on a larger staff. It cannot propose a new position.
       if (size===11 && g>=5 && readings.some(list=>list.some(n=>
@@ -664,6 +686,12 @@
       if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))return;
       if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
       notes.push(n);
+    }
+    if(deep) {
+      for(const n of readings[0]) {
+        if(readings.slice(1).every(list=>list.some(p=>same(p,n,.45,.4))))accept(n);
+      }
+      return notes.length ? notes : undefined;
     }
     for(const n of readings[0]) {
       const votes=readings.slice(1,3).filter(list=>list.some(p=>same(p,n,.55,.45)));
@@ -694,7 +722,10 @@
       }
       notes.sort((a,b)=>a.x-b.x);
     }
-    if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
+    if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g) {
+      if(g>=3.75 && g<5 && rows.length>=7)return readVacant(image,rows,i,options,true);
+      return;
+    }
     return notes;
   }
 
