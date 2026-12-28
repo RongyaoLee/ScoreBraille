@@ -63,3 +63,13 @@
 Android 请安装 ScoreBraille-release.apk。0.3.2 正式版可直接覆盖升级。0.3.1 和更早的 debug 包使用了不同签名。升级前请导出需要保留的成果，卸载旧测试版后再安装正式版。Windows 要解压整个目录后运行 ScoreBraille.exe，缺少 WebView2 时可直接打开 web/index.html。网页版压缩包解压后打开 index.html，无需装服务器。建议使用近期版本的浏览器和 Android System WebView。
 
 [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose)是公开页面。也可以在软件底部选择“反馈需求”，把文字复制给邀请你的人。
+
+## 打印与装订
+
+在“音乐盲文”下展开“打印与装订”。只导出当前读谱，MusicXML 的声部、谱表和小节节选会保留。默认每行 32 方、每页 25 行，左边留 3 方，正文可用 29 方。若压印机已经留装订边，请把文件留白设为 0。首行右侧的盲文页码和下面一空行计入总行数。遇到过长小节时，先增加每行总方数或减小装订边，设备必须容纳调整后的宽度。
+
+1. 先导出首页试压 BRF。使用六点盲文压印机或请盲文印制中心代印。按已排版的北美 Braille ASCII 导入，保留空格和换页，关闭二次翻译、自动重排和重复页码。
+2. 触摸页码和首尾音符，试打孔并翻页。确认装订后仍可摊平，再导出装订版 BRF。可勾选隔行留空。双面时选择偶数页右侧留白，并在支持双面的设备另开双面压印。
+3. A4 校样 PDF 用于目视检查布局。普通打印机不会生成可触摸凸点。装订宜用活页环或梳式装订，避免挤压正文。盲文仍需人工校对。
+
+[DBT 导入已排版的 BRF](https://duxburysystems.com/documentation/dbtmac12.7/Content/miscellaneous/brf_files.htm)

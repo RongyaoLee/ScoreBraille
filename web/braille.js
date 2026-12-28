@@ -515,7 +515,7 @@
     return tokens;
   }
 
-  function layout(bars, width, warn) {
+  function layout(bars, width, warn, sheet) {
     const lines = [];
     let line = '', pitch = null;
     const flush = () => { if (line) lines.push(line); line = ''; pitch = null; };
@@ -524,6 +524,7 @@
       if (bar.signature) {
         flush();
         if (bar.signature.length > width) warn('调号和拍号组合超过行宽，请调大每行方数。');
+        if (sheet) sheet.signs.add(lines.length);
         lines.push(bar.signature);
       }
       const tokens = tokensForBar(bar);
@@ -549,6 +550,18 @@
           continue;
         }
         flush();
+      }
+      // Re-render at a real line start. A new octave mark may change the
+      // length. Tactile sheets keep a whole bar or report it to the reader.
+      if (sheet) {
+        let length=suffix.length, prev=null;
+        for (const t of tokens) {
+          const cell=t.render(prev);
+          length+=cell.s.length;
+          prev=cell.pitch;
+        }
+        if (length>width) sheet.fail('第 '+bar.sourceIndex+' 小节需要 '+length+' 方，正文只有 '+width+' 方。请增加每行方数或减小装订边，未拆开小节。',
+          'Bar '+bar.sourceIndex+' needs '+length+' cells but only '+width+' fit. Increase the width or reduce the margin. The bar was not split.');
       }
       for (let j = 0; j < tokens.length; j++) {
         const tail = j === tokens.length - 1 ? suffix : '"';
@@ -599,7 +612,9 @@
   // fromBar/toBar are inclusive 1-based positions in the selected part, not
   // MusicXML's free-form measure number labels. Omit either bound to extend
   // the selection to the corresponding end of the score.
-  function convert(xml, options) {
+  function convert(xml, options) { return transcribe(xml, options); }
+
+  function transcribe(xml, options, sheet) {
     const {part = 0, staff = 1, width = 32} = options || {};
     const {nodes, parts} = readScore(xml);
     const index = Number(part), selected = Number(staff);
@@ -631,6 +646,7 @@
         // for a previous key which is outside the selection.
         bar.signature = counted(Math.abs(state.fifths), state.fifths > 0 ? '%' : '<') + state.time;
       }
+      if (sheet) bar.sourceIndex=i+1;
       bars.push(bar);
     }
     const last = bars.slice().reverse().find(b => b.voices.length);
@@ -638,10 +654,110 @@
     if (!last) throw translatedError('所选谱表没有可转写的音符或休止符，请更换谱表或检查乐谱。');
     if (toBar === totalMeasures && last.end !== '<2') last.end = '<K';
     markSlurs(bars, warn);
-    const brf = layout(combineRests(bars), Number(width), warn);
+    const brf = layout(combineRests(bars), Number(width), warn, sheet);
     return {unicode: unicodeFromBrf(brf), brf, warnings: Array.from(warnings,localize), parts,
       measures: bars.length, totalMeasures, fromBar, toBar, isExcerpt};
   }
 
-  return Object.freeze({convert, inspect: xml => readScore(xml).parts, unicodeFromBrf});
+  // Width includes the additional file margin. Leave it at zero when the
+  // embosser adds its own binding space. FF separates pages, never ends a job.
+  function emboss(xml, options = {}) {
+    const {cells=32, lines=25, gutter=3, numbered=true, duplex=false, spacing=1, english=false}=options;
+    const fail = (zh,en) => { throw new Error(english ? en : zh); };
+    if (![cells,lines,gutter,spacing].every(Number.isInteger) || cells<20 || cells>48 ||
+        lines<8 || lines>40 || gutter<0 || gutter>6 || ![1,2].includes(spacing))
+      fail('每行 20 至 48 方，每页 8 至 40 行，装订边 0 至 6 方，行距 1 或 2 行，请填写整数。',
+        'Use whole numbers. Set 20–48 cells, 8–40 lines, a 0–6 cell margin and spacing of 1 or 2.');
+    const bodyWidth=cells-gutter;
+    const sheet={signs:new Set(), fail};
+    const result=transcribe(xml,{...options,width:bodyWidth},sheet);
+    const music=result.brf.split('\r\n');
+    if (music.some(row=>row.length>bodyWidth)) fail('调号或拍号组合超出正文宽度，请增加每行方数。','A signature exceeds the available width. Increase the cell count.');
+    const pages=[];
+    let i=0;
+    while (i<music.length) {
+      const even=duplex && pages.length%2===1;
+      const margin=even ? '' : ' '.repeat(gutter);
+      const rows=[];
+      if (numbered) rows.push(margin+upper(pages.length+1).padStart(bodyWidth,' '),'');
+      let count=0;
+      while (i<music.length) {
+        const next=rows.length+(count ? spacing-1 : 0);
+        const withBar=sheet.signs.has(i) && i+1<music.length;
+        if (next+(withBar ? spacing : 0)>=lines) break;
+        if (next>rows.length) rows.push('');
+        rows.push(margin+music[i++]);
+        count++;
+      }
+      pages.push(rows);
+    }
+    const brf=pages.map(rows=>rows.join('\r\n')).join('\f');
+    return {pages,brf,bodyWidth,cells,lines,duplex,gutter,warnings:result.warnings};
+  }
+
+  // A4 visual proof. ASCII-only PDF keeps byte offsets identical over the
+  // Android text bridge. Each dot pattern is a reusable vector form.
+  function proofPdf(sheet, firstOnly=false) {
+    const {cells,lines,duplex,gutter}=sheet;
+    const pages=firstOnly ? sheet.pages.slice(0,1) : sheet.pages;
+    const objs=['','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    const add=value=>objs.push(value);
+    const stream=(value,extra='')=>'<< '+extra+' /Length '+value.length+' >>\nstream\n'+value+'\nendstream';
+    const forms=new Map();
+    function form(mask) {
+      if (forms.has(mask)) return;
+      let dots='';
+      for (let i=0;i<6;i++) if (mask&(1<<i)) {
+        const x=i<3?5:12, y=21-i%3*7;
+        dots+='q 1 0 0 1 '+x+' '+y+' cm 2 0 m 2 1.105 1.105 2 0 2 c -1.105 2 -2 1.105 -2 0 c '+
+          '-2 -1.105 -1.105 -2 0 -2 c 1.105 -2 2 -1.105 2 0 c f Q\n';
+      }
+      forms.set(mask,add(stream(dots,'/Type /XObject /Subtype /Form /BBox [0 0 17 28] /Resources << >>')));
+    }
+    const scale=Math.min(1,547/(17*cells),756/(28*lines));
+    const left=(595-17*cells*scale)/2, top=(842+28*lines*scale)/2;
+    const ids=[];
+    let bytes=0;
+    for (const [p,rows] of pages.entries()) {
+      const right=duplex && p%2===1;
+      let ops='q '+scale.toFixed(6)+' 0 0 '+scale.toFixed(6)+' '+left.toFixed(3)+' '+top.toFixed(3)+' cm\n';
+      if (gutter) {
+        const x=(right ? cells-gutter : gutter)*17;
+        ops+='q 0.75 G 0.6 w [3 5] 0 d '+x+' 0 m '+x+' '+(-28*lines)+' l S Q\n';
+      }
+      for (const row of rows) {
+        ops+='1 0 0 1 0 -28 cm q\n';
+        let prev=0;
+        for (let i=0;i<row.length;i++) {
+          const mask=BRF.indexOf(row[i]);
+          if (mask<=0) continue;
+          form(mask);
+          ops+='1 0 0 1 '+(i-prev)*17+' 0 cm /C'+mask+' Do\n';
+          prev=i;
+        }
+        ops+='Q\n';
+      }
+      ops+='Q\nBT /F 9 Tf 30 21 Td (ScoreBraille   /   Visual proof only   /   '+cells+' x '+lines+
+        '   /   '+(gutter ? (right?'Right':'Left')+' margin '+gutter : 'No added margin')+
+        '   /   '+(p+1)+' of '+sheet.pages.length+') Tj ET\n';
+      bytes+=ops.length;
+      if (bytes>12000000) throw new Error(localize('校样过长，请选择较短的节选。'));
+      const content=add(stream(ops));
+      ids.push(add('<< /Type /Page /Parent 2 0 R /Contents '+content+' 0 R >>'));
+    }
+    const resources=Array.from(forms,([m,id])=>'/C'+m+' '+id+' 0 R').join(' ');
+    objs[0]='<< /Type /Catalog /Pages 2 0 R >>';
+    objs[1]='<< /Type /Pages /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >> /XObject << '+resources+
+      ' >> >> /Kids ['+ids.map(n=>n+' 0 R').join(' ')+'] /Count '+ids.length+' >>';
+    let pdf='%PDF-1.4\n', xref='0000000000 65535 f \n';
+    objs.forEach((value,i)=>{
+      xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n';
+      pdf+=(i+1)+' 0 obj\n'+value+'\nendobj\n';
+    });
+    const offset=pdf.length;
+    return pdf+'xref\n0 '+(objs.length+1)+'\n'+xref+'trailer\n<< /Size '+(objs.length+1)+
+      ' /Root 1 0 R >>\nstartxref\n'+offset+'\n%%EOF\n';
+  }
+
+  return Object.freeze({convert, emboss, proofPdf, inspect: xml => readScore(xml).parts, unicodeFromBrf});
 });

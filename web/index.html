@@ -50,7 +50,7 @@
 <p id="formats" class="sr">支持 PNG、JPG、WebP 图片，MusicXML、XML 和 MXL 乐谱。</p>
 <section id="guide" hidden aria-labelledby="guideTitle"><h2 id="guideTitle">盲人模式已开启</h2>
 <p>先选“导入乐谱”，或使用当前示例。可直接听读，按小节或逐音检查，再导出盲文。所有功能都能用键盘或读屏手势操作。</p>
-<div class="row"><a href="#readerTitle">跳至听读</a><a id="goReview" href="#nextReview" hidden>跳至待核对音符</a><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div></section>
+<div class="row"><a href="#readerTitle">跳至听读</a><a id="goReview" href="#nextReview" hidden>跳至待核对音符</a><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><a href="#bindTitle">跳至打印与装订</a><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div></section>
 <div id="live" role="status" aria-live="polite" aria-atomic="true" class="sr"></div>
 <p id="updateReady" role="status" hidden>新版已就绪。先导出要保留的修改，再刷新页面。</p>
 <div id="problem" role="alert" tabindex="-1" hidden></div>
@@ -142,6 +142,22 @@
 </div>
 <details><summary>定位和练习</summary><div class="row ranges"><label><span id="jumpUnit">小节编号</span><input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
 <details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
+<details id="binding">
+<summary id="bindTitle">打印与装订</summary>
+<p id="bindingHelp">触读请用盲文压印机。普通打印机只能打印平面校样。请按设备可用的方数和行数设置，压印时保留原始分页，关闭二次翻译和自动重排。</p>
+<div class="bindGrid ranges">
+<label>每行总方数<input id="paperCells" type="number" inputmode="numeric" min="20" max="48" required value="32"></label>
+<label>每页总行数<input id="paperLines" type="number" inputmode="numeric" min="8" max="40" required value="25"></label>
+<label>装订留白（方）<input id="gutter" type="number" inputmode="numeric" min="0" max="6" required value="3" aria-describedby="gutterHelp"></label>
+<label>正文行距<select id="spacing"><option value="1">单行</option><option value="2">隔行留空</option></select></label>
+</div>
+<p id="gutterHelp">装订边算在总方数内。若设备已留装订边，这里填 0。请先试压一页，摸读并检查打孔位置。</p>
+<label class="option"><input type="checkbox" id="numbered" checked>首行右侧加盲文页码</label>
+<label class="option"><input type="checkbox" id="duplex">双面装订，偶数页右侧留白</label>
+<p id="sheetInfo" role="status" aria-atomic="true"></p>
+<div class="row"><button id="trialBrf">导出首页试压 BRF</button><button class="primary" id="bookBrf">导出装订版 BRF</button><button id="bookPdf">导出 A4 校样 PDF</button></div>
+<p>PDF 仅供目视校对，会按 A4 缩放。建议用能摊平的活页环或梳式装订，避免压平凸点。</p>
+</details>
 <details id="transcript"><summary>查看全部音名与时值</summary><div id="allNotes" tabindex="0"></div><button id="saveNotes">导出中文音名</button></details>
 </section>
 </div>

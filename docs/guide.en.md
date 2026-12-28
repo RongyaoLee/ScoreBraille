@@ -1,6 +1,6 @@
 # ScoreBraille for blind music learners
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.6). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.7). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 
@@ -52,3 +52,9 @@ In Blind mode, use **Go to flagged notes** when Auto scans differ. **Next flagge
 Which step prevented you from studying independently? Feedback at the foot of the app lets you copy a note and reply privately to the person who invited you. [GitHub issues](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) are public. Omit personal details, medical information and private scores.
 
 Ask a music braille reader to proofread output before using it for a lesson, exam or performance. You can upgrade directly from Android 0.3.2. Export your work and uninstall any older debug build before installing ScoreBraille-release.apk. Unzip the complete Windows package before opening ScoreBraille.exe. For a portable offline copy, unzip the web package and open index.html in a modern browser.
+
+## Printing and binding
+
+Open **Printing and binding** under Music braille. The selected part, staff, excerpt or reading is retained. The default 32 cells include 3 for binding. Set the extra margin to 0 if the embosser adds it. The page number and spacer use two of the 25 lines. If a bar does not fit, increase the width within your device's limits or reduce the margin.
+
+Use **Test first page (BRF)** with a six-dot embosser. [Preserve the formatted BRF](https://duxburysystems.com/documentation/dbtmac12.7/Content/miscellaneous/brf_files.htm), including spaces, line breaks and page breaks. Disable translation, reflow and additional numbering. Check both ends of each line, the page number and hole positions by touch. Export the bound BRF after checking the sample. For two-sided work, enable interpoint on the device too. The file mirrors the margin on even pages. Ring or comb binding allows pages to lie flat. The A4 PDF is a visual proof only. An ordinary printer cannot raise dots. Proofread the music before embossing.

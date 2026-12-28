@@ -12,6 +12,7 @@
     return typeof document !== 'undefined' && /^en(?:-|$)/i.test(document.documentElement?.lang || '');
   }
   const messages = [
+    ['校样过长，请选择较短的节选。','Proof too large. Choose a shorter excerpt.'],
     // Import and file errors.
     ['不支持带自定义实体的 XML。','XML with custom entities is not supported.'],
     ['请使用有效的分声部 MusicXML（score-partwise）。','Choose a valid partwise MusicXML file (score-partwise).'],

@@ -2,6 +2,22 @@
 const Locale = (() => {
   'use strict';
   const words = {
+    '跳至打印与装订':'Go to printing and binding',
+    "打印与装订":"Printing and binding",
+    "触读请用盲文压印机。普通打印机只能打印平面校样。请按设备可用的方数和行数设置，压印时保留原始分页，关闭二次翻译和自动重排。":"For touch reading, use a braille embosser. A regular printer produces a flat proof. Match the available cells and lines on your device. Preserve page breaks and turn off retranslation and reflow.",
+    "每行总方数":"Total cells per line",
+    "每页总行数":"Total lines per page",
+    "装订留白（方）":"Binding margin (cells)",
+    "正文行距":"Music line spacing",
+    "单行":"Single",
+    "隔行留空":"Leave a blank line",
+    "装订边算在总方数内。若设备已留装订边，这里填 0。请先试压一页，摸读并检查打孔位置。":"The margin is included in the total width. Set it to 0 if your device adds its own. Emboss one page first to check the dots and hole positions.",
+    "首行右侧加盲文页码":"Braille page number at top right",
+    "双面装订，偶数页右侧留白":"Two-sided binding, right margin on even pages",
+    "导出首页试压 BRF":"Test first page (BRF)",
+    "导出装订版 BRF":"Export bound BRF",
+    "导出 A4 校样 PDF":"Export A4 proof (PDF)",
+    "PDF 仅供目视校对，会按 A4 缩放。建议用能摊平的活页环或梳式装订，避免压平凸点。":"The PDF is scaled to A4 for visual proofing only. Choose a ring or comb binding that opens flat without crushing raised dots.",
     '跳至待核对音符':'Go to flagged notes','跳至谱表选择':'Go to staff selection',
     '新版已就绪。先导出要保留的修改，再刷新页面。':'An update is ready. Save your changes before refreshing.',
     '开启自动选择后，若读法有分歧，点“下一处待核对”可听原因。也可直接跳到下一处有标记的小节。标为已核对不会修改乐谱。没有标记的音也可能读错。':'In Auto mode, use Next flagged note to hear where scans differ. You can also skip to the next flagged bar. Marking a note as reviewed does not edit it. Unmarked notes can still be wrong.',

@@ -199,3 +199,12 @@ html[lang=en] #import{grid-column:1/-1}
 #chips button[data-review]{text-decoration:underline dotted 2px;text-underline-offset:.22em}
 #checkReview[aria-pressed=true]{background:var(--accent);color:var(--paper)}
 @media(max-width:690px){#layout{max-width:100%}#reviewPanel .controls button{width:100%}.actions #pairDemo{grid-column:1/-1}}
+#binding summary{color:var(--accent)}
+#binding p{font-size:.94rem;margin:.55rem 0 .8rem}
+#binding .option{display:flex;margin:.25rem 0}
+#binding .bindGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10.5rem,100%),1fr));gap:12px}
+#binding .bindGrid label{display:flex;min-width:0}
+#binding .bindGrid :is(input,select){width:100%;min-height:48px}
+#binding .row button{flex:1 1 10rem;min-height:48px;padding:.5rem;line-height:1.4}
+#binding #sheetInfo{padding:.75rem 1rem;border-radius:10px;background:var(--light);color:var(--accent);font-weight:600}
+#binding #sheetInfo[data-error]{border:2px solid currentColor}

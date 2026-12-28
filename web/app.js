@@ -597,6 +597,7 @@
     $('count').textContent=tr(lines.length+' 行 · '+state.cells.length+' 方',lines.length+(lines.length===1?' line':' lines')+' · '+state.cells.length+' cells');
     $('download').lastChild.textContent=(Locale.en()?{unicode:'Save braille',brf:'Export BRF',dots:'Save dot numbers'}:{unicode:'导出盲文',brf:'导出 BRF',dots:'导出点位'})[state.mode];
     cell(Math.min(state.cell,state.cells.length-1),true);
+    if ($('binding').open) printLayout();
   }
   for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
   function refreshScanSummary() {
@@ -946,7 +947,7 @@
     const name='ScoreBraille-'+stem+staff+range+suffix;
     if (bridge) bridge.saveFile(name,text);
     else {
-      const url=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));
+      const url=URL.createObjectURL(new Blob([text],{type:suffix.endsWith('.pdf')?'application/pdf':'application/octet-stream'}));
       const a=document.createElement('a'); a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
@@ -974,6 +975,64 @@
   }
   action('copy',()=>copy(selected()));
   action('download',()=>save({unicode:'.txt',brf:'.brf',dots:'-dots.txt'}[state.mode],selected()));
+  // Settings stay on this device. Re-transcribe the selected score or
+  // excerpt at the usable width, without changing the reading cursor.
+  const bindFields=['paperCells','paperLines','gutter','spacing','numbered','duplex'];
+  function sheetOptions() {
+    return {cells:$('paperCells').valueAsNumber,lines:$('paperLines').valueAsNumber,
+      gutter:$('gutter').valueAsNumber,spacing:Number($('spacing').value),
+      numbered:$('numbered').checked,duplex:$('duplex').checked};
+  }
+  function printLayout() {
+    if (!$('binding').open || !state.xml) return;
+    const info=$('sheetInfo');
+    const controls=['trialBrf','bookBrf','bookPdf'];
+    try {
+      const config=sheetOptions();
+      const sheet=BrailleMusic.emboss(state.xml,{...(state.canvas ? {} : state.options),
+        ...config,english:Locale.en()});
+      const n=sheet.pages.length, sheets=config.duplex ? Math.ceil(n/2) : n;
+      const edition=state.longVoice ? tr('附点长音稿','Dotted sustains') :
+        state.result.isExcerpt ? tr('节选','Excerpt') : tr('当前读谱','Current reading');
+      info.textContent=edition+' · '+tr(n+' 页，共 '+sheets+' 张纸，正文每行最多 '+sheet.bodyWidth+' 方。',
+        n+(n===1?' page, ':' pages, ')+sheets+(sheets===1?' sheet, ':' sheets, ')+sheet.bodyWidth+' music cells per line.')+
+        (config.duplex ? tr(' 设备需另行开启双面压印。',' Enable interpoint separately on the embosser.') : '')+
+        (sheet.warnings.length ? tr(' 请先核对转写提示。',' Check the transcription notes before embossing.') : '');
+      info.removeAttribute('data-error');
+      for (const id of controls) $(id).disabled=false;
+      return sheet;
+    } catch (e) {
+      info.textContent=e.message;
+      info.dataset.error='true';
+      for (const id of controls) $(id).disabled=true;
+    }
+  }
+  for (const id of bindFields) {
+    const el=$(id), prop=el.type==='checkbox'?'checked':'value', key='scorebraille.print.'+id;
+    try {
+      const v=localStorage.getItem(key);
+      if (v!==null && prop==='checked') el.checked=v==='true';
+      else if (v!==null && /^\d+$/.test(v)) {
+        const original=el.value;
+        el.value=v;
+        if (!el.value || !el.validity.valid) el.value=original;
+      }
+    } catch {}
+    el.addEventListener('change',()=>{
+      if (el.validity.valid) try { localStorage.setItem(key,String(el[prop])); } catch {}
+      printLayout();
+    });
+  }
+  $('binding').addEventListener('toggle',printLayout);
+  for (const id of ['trialBrf','bookBrf','bookPdf']) action(id,()=>{
+    const sheet=printLayout();
+    if (!sheet) return;
+    try {
+      if (id==='trialBrf') save('-test-page-1.brf',sheet.pages[0].join('\r\n'));
+      else if (id==='bookPdf') save('-proof-A4.pdf',BrailleMusic.proofPdf(sheet));
+      else save('-bound.brf',sheet.brf);
+    } catch (e) { $('sheetInfo').textContent=e.message; }
+  });
   action('saveBrf',()=>save('.brf',state.result.brf));
   action('saveXml',()=>save('.musicxml',state.xml));
   action('saveNotes',()=>{
