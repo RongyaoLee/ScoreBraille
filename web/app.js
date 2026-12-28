@@ -159,7 +159,21 @@
     if (!document.hidden) return;
     if (reader.getState()==='playing') reader.pause(); else stopVoice();
   });
+  function lineNotice() {
+    if (!state.canvas || state.longVoice) return '';
+    const group=prop=>state.staves.flatMap((s,i)=>s[prop]?[rowNumber(i)]:[]);
+    const format=rows=>rows.slice(0,6).join(tr('、',', '))+(rows.length>6 ?
+      tr(' 等 '+rows.length+' 行',' and '+(rows.length-6)+' more') : '');
+    const blank=group('placeholder'), retry=group('retried');
+    return (blank.length ? tr('第 '+format(blank)+' 行仅保留位置，未读出音符。请单独拍摄或核对分谱。',
+      'No notes read on '+(blank.length===1?'line ':'lines ')+format(blank)+'. Positions preserved. Check the part or photograph it separately. ') : '')+
+      (retry.length ? tr('第 '+format(retry)+' 行经过局部重读，请核对声部和音符。',
+        (retry.length===1?'Line ':'Lines ')+format(retry)+' rescanned. Check the part and notes. ') : '');
+  }
   function layoutWarning() {
+    return lineNotice()+positionWarning();
+  }
+  function positionWarning() {
     if (!state.canvas || !state.scan?.layoutRisk) return '';
     const before=state.scan.initialRows, after=state.pageRows;
     if (Number.isInteger(before) && after>before)
@@ -221,7 +235,9 @@
   }
   document.addEventListener('keydown',event=>{
     if (event.key==='Escape') { stop(); return; }
-    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || $('manual').open) return;
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.repeat ||
+        event.isComposing || event.defaultPrevented || $('manual').open ||
+        event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
     if (event.code==='KeyB') {
       event.preventDefault();
       const turningOn=$('blind').getAttribute('aria-pressed')!=='true';
@@ -229,7 +245,9 @@
       if (!turningOn) $('blind').focus();
       return;
     }
-    if (document.querySelector('.workspace').inert || !state.notes.length) return;
+    if (event.code==='KeyP') { event.preventDefault(); openBinding(); return; }
+    if (event.code==='KeyN') { event.preventDefault(); goToReview(); return; }
+    if (!readyForNavigation() || !state.notes.length) return;
     if (event.code==='ArrowLeft') { event.preventDefault(); stepNote(-1); }
     else if (event.code==='ArrowRight') { event.preventDefault(); stepNote(1); }
     else if (event.code==='ArrowUp') { event.preventDefault(); stepBar(-1); }
@@ -244,14 +262,9 @@
     }
     else if (event.code==='KeyS') { event.preventDefault(); speakCurrentBar(); }
     else if (event.code==='KeyO') { event.preventDefault(); speak(overview()); }
-    else if (event.code==='KeyP') { event.preventDefault(); playNote(); }
+    else if (event.code==='KeyH') { event.preventDefault(); playNote(); }
     else if (event.code==='KeyM') { event.preventDefault(); playBar(); }
     else if (event.code==='KeyD') { event.preventDefault(); speakCurrentBarDots(); }
-    else if (event.code==='KeyN') {
-      event.preventDefault();
-      if (!$('reviewPanel').hidden) jumpReview(1);
-      else feedback(tr('当前乐谱没有待核对标记。','No flagged notes in this score.'));
-    }
     else if (event.code==='KeyG') {
       event.preventDefault();
       $('navPanel').open=true;
@@ -390,9 +403,28 @@
   $('reviewDetails').onchange=()=>{
     try { localStorage.setItem('scorebraille.reviewDetails',String($('reviewDetails').checked)); } catch {}
   };
+  function readyForNavigation() {
+    if (state.xml && !document.querySelector('.workspace').inert) return true;
+    feedback($('problem').hidden ? tr('请等待读谱完成。','Wait until the score is ready.') : $('problem').textContent);
+    return false;
+  }
+  // A focused paragraph is announced by the screen reader. Use app speech
+  // only if requested, without queueing another copy in the live region.
+  function focusReading(id) {
+    const target=$(id);
+    stop();
+    clearTimeout(announce.timer);
+    const same=document.activeElement===target;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'center',behavior:'instant'});
+    if ($('autoVoice').checked || same) feedback(target.textContent);
+  }
+  let reviewOrigin=null;
   function showReview(n) {
     const show=state.canvas && state.flagged?.length;
     $('reviewPanel').hidden=$('goReview').hidden=!show;
+    if (!show) reviewOrigin=null;
+    $('returnReview').hidden=!reviewOrigin;
     $('goLayout').hidden=!state.canvas;
     if (!show) return;
     $('reviewStatus').textContent=reviewSummary()+tr('。不同读法有分歧，请对照原谱。','. Scan results differ. Verify against the score.');
@@ -405,9 +437,28 @@
   }
   function jumpReview(direction, byBar=false) {
     const i=ScoreReader.seekReview(state.notes,state.index,direction,byBar);
-    if(i>=0) select(i);
-    else feedback(tr('其他小节没有待核对的音。','No other bars have flagged notes.'));
+    if(i<0) return feedback(tr('其他小节没有待核对的音。','No other bars have flagged notes.'));
+    if (i!==state.index && !reviewOrigin) reviewOrigin=now();
+    select(i);
   }
+  function goToReview() {
+    if (!readyForNavigation()) return;
+    const i=state.canvas ? ScoreReader.seekReview(state.notes,state.index,1) : -1;
+    if (i<0) {
+      stop();
+      return feedback(tr('当前没有待核对标记。仍请对照原谱。','No pending flags. Please still check the score.'));
+    }
+    if (i!==state.index && !reviewOrigin) reviewOrigin=now();
+    select(i,true);
+    focusReading('now');
+  }
+  action('goReview',goToReview);
+  action('returnReview',()=>{
+    const i=state.notes.indexOf(reviewOrigin);
+    reviewOrigin=null;
+    if (i>=0) select(i,true);
+    focusReading('now');
+  });
   action('prevReview',()=>jumpReview(-1));
   action('nextReview',()=>jumpReview(1));
   action('nextReviewBar',()=>jumpReview(1,true));
@@ -623,7 +674,7 @@
   action('nextBar',()=>stepBar(1));
   action('speak',()=>speak($('now').textContent));
   action('speakBar',speakCurrentBar);
-  action('instructions',()=>speak($('guide').querySelector('p').textContent+tr(' 可用 Alt 加 Shift 加左右箭头切音、上下箭头切小节、D 读本小节盲文点位、M 试听本小节，按退出键停止朗读。',' Use Alt+Shift+left or right for notes, up or down for bars, D for bar braille dots, M to hear the bar, and Escape to stop.')));
+  action('instructions',()=>speak($('guide').querySelector('p').textContent+tr(' 可用 Alt 加 Shift 加左右箭头切音、上下箭头切小节、H 试听音高、M 试听本小节、D 读本小节盲文点位。',' Use Alt+Shift+left or right for notes, up or down for bars, H to hear pitch, M to hear the bar, and D for bar braille dots. ')+$('keyHelp').textContent));
   action('readShortcuts',()=>{
     const items=Array.from($('shortcutList').querySelectorAll('li'),li=>li.textContent);
     speak(tr('键盘快捷键：','Keyboard shortcuts. ')+items.join(endMark()));
@@ -653,7 +704,7 @@
       'Overlapping dotted notes only. Grouped by onset. Check timing against the score.'));
     // Inspect the selected rows only. A jump in paper line numbers is
     // expected when the reader follows one instrument across systems.
-    const empty=state.rows.flatMap((row,i)=>row.count===0?[rowNumber(i)]:[]);
+    const empty=state.rows.flatMap((row,i)=>row.count===0 && !state.staves[i].placeholder?[rowNumber(i)]:[]);
     if (!empty.length) return layoutWarning();
     const first=empty.slice(0,6);
     const missing=empty.length>first.length
@@ -842,8 +893,11 @@
     stop();
     lockOutput(false);
     $('voiceNotice').textContent='';
-    if (reset) { state.index=0; state.undo=[]; updateMark(null); }
-    else updateMark(state.mark);
+    if (reset) { reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null); }
+    else {
+      updateMark(state.mark);
+      if (reviewOrigin && !state.notes.includes(reviewOrigin)) reviewOrigin=null;
+    }
     readingLabels();
     $('gotoBar').min=state.notes[0].measure;
     $('gotoBar').max=state.notes[state.notes.length-1].measure;
@@ -1236,9 +1290,15 @@
       const n=sheet.pages.length, sheets=config.duplex ? Math.ceil(n/2) : n;
       const edition=state.longVoice ? tr('附点长音稿','Dotted sustains') :
         state.result.isExcerpt ? tr('节选','Excerpt') : tr('当前读谱','Current reading');
-      info.textContent=edition+' · '+tr(n+' 页，共 '+sheets+' 张纸，正文每行最多 '+sheet.bodyWidth+' 方。',
+      info.textContent=layoutWarning()+edition+' · '+tr(n+' 页，共 '+sheets+' 张纸，正文每行最多 '+sheet.bodyWidth+' 方。',
         n+(n===1?' page, ':' pages, ')+sheets+(sheets===1?' sheet, ':' sheets, ')+sheet.bodyWidth+' music cells per line.')+
-        (config.duplex ? tr(' 设备需另行开启双面压印。',' Enable interpoint separately on the embosser.') : '')+
+        (config.gutter ? (config.duplex ?
+          tr('奇数页左侧、偶数页右侧留 '+config.gutter+' 方。',' Leave '+config.gutter+(config.gutter===1?' cell':' cells')+' on the left of odd pages and right of even pages.') :
+          tr('左侧留 '+config.gutter+' 方。',' Left margin of '+config.gutter+(config.gutter===1?' cell.':' cells.'))) :
+          tr('不额外留装订边。',' No extra binding margin.'))+
+        (config.spacing===2 ? tr('隔行留空。',' Double spacing.') : tr('单行。',' Single spacing.'))+
+        (config.numbered ? tr('首行右侧有页码。',' Page numbers at top right.') : tr('无页码。',' No page numbers.'))+
+        (config.duplex ? tr('设备需另行开启双面压印。',' Enable interpoint separately on the embosser.') : '')+
         (sheet.warnings.length ? tr(' 请先核对转写提示。',' Check the transcription notes before embossing.') : '');
       info.removeAttribute('data-error');
       for (const id of controls) $(id).disabled=false;
@@ -1263,8 +1323,19 @@
     el.addEventListener('change',()=>{
       if (el.validity.valid) try { localStorage.setItem(key,String(el[prop])); } catch {}
       printLayout();
+      feedback($('sheetInfo').textContent);
     });
   }
+  function openBinding() {
+    if (!readyForNavigation()) return;
+    $('binding').open=true;
+    printLayout();
+    focusReading('sheetInfo');
+  }
+  action('goPrint',openBinding);
+  action('readLayout',()=>speak($('sheetInfo').textContent));
+  action('editLayout',()=>{stop(); $('paperCells').focus();});
+  action('backToNote',()=>focusReading('now'));
   $('binding').addEventListener('toggle',printLayout);
   for (const id of ['trialBrf','bookBrf','bookPdf']) action(id,()=>{
     const sheet=printLayout();
@@ -1273,7 +1344,7 @@
       if (id==='trialBrf') save('-test-page-1.brf',sheet.pages[0].join('\r\n'));
       else if (id==='bookPdf') save('-proof-A4.pdf',BrailleMusic.proofPdf(sheet));
       else save('-bound.brf',sheet.brf);
-    } catch (e) { $('sheetInfo').textContent=e.message; }
+    } catch (e) { $('sheetInfo').textContent=e.message; feedback(e.message); }
   });
   action('saveBrf',()=>save('.brf',state.result.brf));
   action('saveXml',()=>save('.musicxml',state.xml));

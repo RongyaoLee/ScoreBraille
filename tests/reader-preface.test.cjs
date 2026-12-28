@@ -39,7 +39,7 @@ async function play(state, id, lang) {
   });
   ctx.stop=()=>ctx.reader.stop();
   vm.runInContext(section('const rowNumber=', 'const rowName=')+
-    section('function layoutWarning()', 'function overview()')+
+    section('function lineNotice()', 'function overview()')+
     section("action('stop',stop);","action('pauseRead'"),ctx);
   actions[id]();
   await new Promise(resolve=>setImmediate(resolve));
@@ -66,6 +66,18 @@ for (const lang of ['zh-CN','en']) {
       assert.deepEqual(positions,id==='readAll'?[0,1]:[1]);
       assert.equal(speech.length,positions.length+1);
       assert.match(speech.at(-1),en?/^Line 21\./:/^第 21 行/);
+    }
+  });
+  test(lang+' announce original paper lines for preserved and rescanned staves exactly once',async()=>{
+    const state=page([13]);
+    state.staves[1].placeholder=true;
+    state.staves[2].retried=true;
+    for (const id of ['readAll','readHere']) {
+      const {speech,positions}=await play(state,id,lang);
+      assert.match(speech[0],en?/No notes read on line 13.*Line 21 rescanned/:/第 13 行仅保留位置.*第 21 行经过局部重读/);
+      assert.equal(speech[0].split('13').length,2);
+      assert.deepEqual(positions,id==='readAll'?[0,1]:[1]);
+      assert.equal(speech.length,positions.length+1);
     }
   });
   test(lang+' intentional staff selection and MusicXML need no warning',async()=>{

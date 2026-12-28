@@ -13,6 +13,7 @@ on:
       - scripts/quality.cjs
       - scripts/eval-multiline.cjs
       - scripts/eval-eighth.cjs
+      - scripts/eval-weak-stems.cjs
       - .github/workflows/quality.yml
   pull_request:
     paths:
@@ -25,6 +26,7 @@ on:
       - scripts/quality.cjs
       - scripts/eval-multiline.cjs
       - scripts/eval-eighth.cjs
+      - scripts/eval-weak-stems.cjs
       - .github/workflows/quality.yml
 
 permissions:
@@ -49,3 +51,16 @@ jobs:
         run: node scripts/eval-eighth.cjs --check
       - name: Verify an additional 2160 pages with distinct seeds
         run: node scripts/eval-eighth.cjs --extra --check
+
+  degraded:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Guard precision and recall on 2400 additional soft-focus pages
+        run: node scripts/eval-weak-stems.cjs --check

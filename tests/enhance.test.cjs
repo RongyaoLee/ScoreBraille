@@ -95,7 +95,8 @@ for (const [name, gap, opts, originalCount, quality] of [
   });
 }
 test('Prefer a readable original when enhancement drops a note, and keep soft-blur accuracy', () => {
-  const noisy = fixture(8, { noise: 170, contrast: 180 });
+  assert.deepEqual(read(recognize(fixture(8, { noise: 170, contrast: 180 }))), expected);
+  const noisy = fixture(8, { noise: 190, contrast: 180 });
   const enhanced = recognize(noisy, {}, 'enhanced');
   const auto = recognize(noisy);
   assert.notDeepEqual(read(enhanced), expected);

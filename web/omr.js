@@ -432,14 +432,18 @@
         else if (++missing > (partial ? 0.62 * g : maxMiss)) break;
       }
       // The integer deskew transform can split a fine vertical stem
-      // across adjacent columns. Follow its predicted single step only
+      // across adjacent columns. Follow its predicted step(s) only
       // when ink is unbroken at every pixel along the transformed path.
       if (shear && missing > maxMiss && x>0 && x<w-1 && ink[near*w + x]) {
         const base = shear(near);
-        if (Math.abs(shear(far-sign)-base) === 1) {
-          let py = near;
-          while (py !== far && ink[py*w + x + shear(py)-base]) py += sign;
-          if (py === far) { missing = 0; shear.used = true; }
+        const shift = Math.abs(shear(far-sign)-base);
+        if (shift===1 || (shift===2 && g>=18 && x>=2 && x<w-2)) {
+          const stop = shift===1 ? far : round(y+sign*2.4*g);
+          if (stop>=0 && stop<h && Math.abs(shear(stop-sign)-base)<=2) {
+            let py = near;
+            while (py !== stop && ink[py*w + x + shear(py)-base]) py += sign;
+            if (py === stop) { missing = 0; shear.used = true; }
+          }
         }
       }
       if (missing <= maxMiss) stems[x] = 1;
@@ -568,6 +572,71 @@
       } else if (sStart !== -1) {
         if (sStart <= 1.22 * g && d - sStart >= min2 && !isBareStaffLine(sStart, d)) return 2;
         sStart = -1;
+      }
+    }
+    // On blurred/upscaled staves, edge sharpening can bleach the outer pixel
+    // of a real secondary 16th beam below the binary threshold while leaving a
+    // wide dark grayscale profile separated from the primary beam by a bright
+    // valley. Require a solid dark core and verify it exceeds bare staff lines.
+    if (g >= 12) {
+      let minGrey0 = 255;
+      for (let d = bands[0].start; d < bands[0].end; d++) minGrey0 = Math.min(minGrey0, profGrey[d]);
+      const b0Mid = (bands[0].start + bands[0].end - 1) / 2;
+      const gMinW = Math.max(4, round(0.24 * g), Math.ceil(lineWidth + 1.2));
+      let gStart = -1;
+      for (let d = Math.max(bands[0].end + 2, Math.floor(0.52 * g)); d <= maxD + 1; d++) {
+        if (d <= maxD && profGrey[d] <= 160) {
+          if (gStart === -1) gStart = d;
+        } else if (gStart !== -1) {
+          const gEnd = d, gW = gEnd - gStart, gMid = (gStart + gEnd - 1) / 2;
+          let coreRows = 0, minG = 255;
+          for (let k = gStart; k < gEnd; k++) {
+            if (profHits[k] >= 15) coreRows++;
+            if (profGrey[k] < minG) minG = profGrey[k];
+          }
+          let maxValG = 0, minValH = 19;
+          for (let k = bands[0].end; k < gStart; k++) {
+            if (profGrey[k] > maxValG) maxValG = profGrey[k];
+            if (profHits[k] < minValH) minValH = profHits[k];
+          }
+          if (gStart <= 1.22 * g && gW >= gMinW && coreRows >= 2 &&
+              minG <= Math.min(70, minGrey0 + 45) &&
+              gMid - b0Mid >= 0.58 * g && gMid - b0Mid <= 1.18 * g &&
+              maxValG >= 175 && minValH <= 7) {
+            const yMid = (a.y + b.y) / 2 - gMid * a.dir;
+            const yB0 = (a.y + b.y) / 2 - b0Mid * a.dir;
+            const onStaff = Math.abs(b.y - a.y) <= 0.45 * g &&
+              staff.rows.some(r => Math.abs(yMid - r.y) < 0.35 * g);
+            if (!onStaff) return 2;
+            const bareWidths = [], bareMins = [];
+            for (const r of staff.rows) {
+              if (Math.abs(r.y - yMid) < 0.45 * g || Math.abs(r.y - yB0) < 0.45 * g) continue;
+              let bw = 0, bm = 255;
+              for (let dy = -3; dy <= 3; dy++) {
+                const ry = round(r.y) + dy;
+                if (ry < 0 || ry * w >= grey.length) continue;
+                let gs = 0;
+                for (let i = 0; i < 19; i++) {
+                  const x = round(a.x + (b.x - a.x) * (0.13 + i * 0.74 / 18));
+                  gs += grey[ry * w + x] ?? 255;
+                }
+                const avg = gs / 19;
+                if (avg <= 160) bw++;
+                if (avg < bm) bm = avg;
+              }
+              bareWidths.push(bw);
+              bareMins.push(bm);
+            }
+            if (bareWidths.length) {
+              bareWidths.sort((u, v) => u - v);
+              bareMins.sort((u, v) => u - v);
+              const medW = bareWidths[Math.floor(bareWidths.length / 2)];
+              const medMin = bareMins[Math.floor(bareMins.length / 2)];
+              if (gW >= medW + 1.5 && (minG <= medMin - 40 || gW >= medW + 2.5)) return 2;
+            }
+          }
+          gStart = -1;
+        }
       }
     }
     return 1;
@@ -763,9 +832,10 @@
     const lineWidth=staff.rows.reduce((n,r)=>n+r.end-r.start+1,0)/5;
     const minWidth=Math.max(2,round(.25*g),lineWidth+.45);
     const cols=[];
+    let offStaff=0;
     for(let j=0;j<17;j++){
       const t=.09+.82*j/16, x=round(p.stemX+t*span), y=round(p.y+(q.y-p.y)*t);
-      let start=-1, prev=-Infinity;
+      let start=-1, prev=-Infinity, supported=false;
       for(let k=round(g*1.7);k<=Math.ceil(g*5.6);k++){
         const yy=y+dir*k;
         if(yy>=0 && yy<h && ink[yy*w+x]){
@@ -775,9 +845,18 @@
         if(start<0) continue;
         const height=k-start, mid=(start+k-1)/2;
         start=-1;
-        if(height<minWidth){
-          // Only the inner beam may be faint. Require a full-width outer beam.
-          if(soft && height>=(g<=12 ? Math.max(2,.17*g,lineWidth+.3) : Math.max(2,.12*g))) prev=mid;
+        // A faint outer stroke must track both measured stem tips and
+        // the inner beam at the same time. The final 15-column test applies.
+        const aligned=soft && a.tip && b.tip && height>=Math.max(2,.16*g,lineWidth+.45) &&
+          Math.abs(y+dir*mid-(a.tip.y*(1-t)+b.tip.y*t))<=.34*g &&
+          mid-prev>=.65*g && mid-prev<=.92*g;
+        if(height<minWidth && !aligned){
+          // Count each sampled column at most once. A thin inner stroke
+          // must be clear of all five lines, with both stem tips present.
+          const betweenLines=g<=12 && a.tip && b.tip && height>=Math.max(2,lineWidth+.3) &&
+            staff.rows.every(r=>Math.abs(r.y-y-dir*mid)>.22*g);
+          if (!supported && betweenLines) { supported=true; offStaff++; }
+          if (soft && (betweenLines || height>=(g<=12 ? Math.max(2,.17*g,lineWidth+.3) : Math.max(2,.12*g)))) prev=mid;
           continue;
         }
         const merged=height>=.99*g && height<=1.78*g;
@@ -795,8 +874,9 @@
     }
     // With two stem tips, the independent trajectory check above also
     // allows testing a faint inner beam on larger staves.
-    if(!soft && cols.length<13 && ((g<=12 && cols.length>=6) ||
-        (a.tip && b.tip && cols.length>=(g<=12 ? 4 : 6))))
+    if(!soft && cols.length<13 && (((a.tip || b.tip) && cols.length>=10) ||
+        (g<=12 && cols.length>=6) ||
+        (a.tip && b.tip && (cols.length>=(g<=12 ? 4 : 6) || offStaff>=12))))
       return doubleBeamAcrossStems(ink,w,h,staff,a,b,true);
     const required=soft ? 15 : 13;
     if(cols.length<required || cols[0].t>.20 || cols[cols.length-1].t<.8) return false;
@@ -1148,9 +1228,16 @@
   // Do not concatenate simultaneous unequal durations in a single voice.
   function recoverDotted(accepted, hollow, g) {
     const groups=[], sustained=[];
-    for (const n of hollow.sort((a,b)=>b.score-a.score)) {
+    for (const n of hollow.sort((a,b)=>Number(a.crowded)-Number(b.crowded) || b.score-a.score)) {
       const group=groups.find(e=>Math.abs(e.x-n.x)<.36*g);
-      if (!group) { groups.push({x:n.x,heads:[n]}); continue; }
+      if (!group) {
+        if (!n.crowded) groups.push({x:n.x,heads:[n]});
+        continue;
+      }
+      // A crowded hollow head needs independently confirmed heads above
+      // and below it. It cannot create or extend a chord on its own.
+      if (n.crowded && ![-1,1].every(sign=>group.heads.some(p=>
+        !p.crowded && Math.abs(p.y-n.y-sign*g)<.16*g))) continue;
       const first=group.heads[0];
       if (n.dir===first.dir && Math.abs(n.stemX-first.stemX)<.2*g &&
           Math.abs(n.dot.x-first.dot.x)<.21*g &&
@@ -1292,7 +1379,7 @@
       const depth = Math.max(e.left, right);
       const flagDepth = depth ? 0 : flagsOnStem(ink, w, h, s,
         e.heads[0].dir < 0 ? e.heads[e.heads.length - 1] : e.heads[0], e.tip);
-      if (e.heads[0].faint && !depth && !flagDepth) continue;
+      if (e.heads[0].faint && !depth && (!flagDepth || (g>12 && (!e.tip || e.dots)))) continue;
       const beams = Array.from({ length: depth }, (_, k) =>
         e.left > k ? (right > k ? 'continue' : 'end') : 'begin');
       for (const [j, n] of e.heads.entries()) {
@@ -1502,6 +1589,32 @@
             stemX = x - dir * r;
           }
         }
+        // A faint stem requires aligned remnants near the head and farther
+        // away. Horizontal staff lines cannot contribute to either count.
+        // advancedNotes still requires a matching flag or beam.
+        if (!stem && advanced && g>12 && x>right &&
+            density(ink,normal.center,x)>=.95 && density(ink,normal.rim,x)>=.88) {
+          const side=round(.33*g);
+          for(let r=Math.ceil(.43*g);r<=Math.floor(.66*g);r++) {
+            if(Math.abs(r-.54*g)>=offset) continue;
+            for(const sign of [-1,1]) {
+              const col=x-sign*r;
+              if (col<side || col+side>=w) continue;
+              let near=0,far=0;
+              for(let d=round(.56*g);d<=round(3.05*g);d++) {
+                const row=round(y)+sign*d;
+                if (row<0 || row>=h) break;
+                const j=row*w+col;
+                if(!ink[j] || (ink[j-side] && ink[j+side])) continue;
+                if(d>1.65*g) far++; else near++;
+              }
+              if(near>=.25*g && far>=.25*g && near+far>=.80*g) {
+                stem=3; dir=sign; stemX=col; offset=Math.abs(r-.54*g);
+                break;
+              }
+            }
+          }
+        }
         const mask = stem ? normal : wide;
         const rim = density(ink, mask.rim, x);
         if (rim < (stem ? 0.47 : thickness > 0.18 * g ? 0.70 : 0.49)) continue;
@@ -1532,12 +1645,13 @@
         if (solid && rim < 0.63) continue;
         if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
-        if (advanced && stem===1 && g>=8 && center<.18 && rim>=.53 && outside<.27 &&
+        if (advanced && stem===1 && g>=8 && center<.18 && rim>=.53 &&
+            (outside<.27 || (outside<.30 && rim>=.76 && center<.05)) &&
             !bars.some(b=>Math.abs(b-stemX)<.24*g)) {
           const score=.5*rim+.2*(1-center)+.3*(1-outside);
           const n={x,y,dir,stemX,score,type:'half',step:names[index%7],octave:Math.floor(index/7)};
           if (score>=.70 && (pitch>=-6 || ledgers(ink,w,x,s,true)) &&
-              dottedHead(ink,w,h,s,n,mask)) hollow.push(n);
+              dottedHead(ink,w,h,s,n,mask)) hollow.push({...n,crowded:outside>=.27});
         }
         if (pitch < -6) continue;
         if (!stem && advanced && bars.some(bar => Math.abs(x-bar)<.65*g)) continue;
@@ -1593,7 +1707,8 @@
     }
     // One melody only. Non-maximum suppression also merges nearby scans of
     // the same head, including scans on neighboring staff positions.
-    found.sort((a, b) => b.score - a.score);
+    // Prefer complete stems where the head evidence is comparable.
+    found.sort((a,b) => b.score-a.score + (g>12 ? .035*(Number(a.faint)-Number(b.faint)) : 0));
     // The corner of a thick beam can resemble a second, weaker head at
     // the opposite end of the same stem.
     const byStem = new Map();
@@ -1876,7 +1991,7 @@
         ? py => round((py + aligned.offset - h/2) * slope) : null;
       const scan = shift => scanStaff(aligned.ink, aligned.grey, w, aligned.ink.length / w, s, opts.clef, advanced, shift);
       const result = scan(shear);
-      // Recheck only rows where the one-pixel path actually rescued a stem.
+      // Recheck only rows where the predicted path actually rescued a stem.
       // Preserve the isolated sustain part and mark uncertain main-voice heads.
       if (shear && shear.used && (rows.length >= 7 || options?.densePage) && result.notes.length) {
         const control = scan(null).notes;

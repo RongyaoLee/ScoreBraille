@@ -9,8 +9,11 @@ function read(input) {
   if (!input) return {rows:[], n:0, flags:0, blank:true};
   try {
     const {result:{staves,notes}, image, initialRows} = scan.recognize(input, options, 'auto');
-    const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, events:[]}));
+    const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height,
+      placeholder:!!s.placeholder, retried:!!s.retried, events:[]}));
     for (const n of notes) {
+      if (rows[n.staff].retried && !n.review) throw new Error('Unflagged local retry');
+      if (rows[n.staff].placeholder) throw new Error('Phantom note in a placeholder');
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
         flag:!!n.review,id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
     }
@@ -24,6 +27,8 @@ function read(input) {
 
 function summary(r) {
   return {rows:r.rows.length, active:r.rows.filter(s=>s.events.length).length,
+    placeholders:r.rows.filter(s=>s.placeholder).length, retries:r.rows.filter(s=>s.retried).length,
+    recovered:r.rows.reduce((sum,s)=>sum+(s.retried?s.events.length:0),0),
     notes:r.n, flags:r.flags, blank:!!r.blank, ...(r.risk==null?{}:{risk:r.risk})};
 }
 

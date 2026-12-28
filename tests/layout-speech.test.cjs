@@ -14,12 +14,12 @@ function section(a,b) {
 test('state changes keep the whole-page warning ahead of the reading in both languages',()=>{
   const ui={scanInfo:{textContent:'method'},rangeInfo:{textContent:'range'},now:{textContent:'note'},
     summary:{textContent:'2 bars · 7 notes'},layoutWarning:{hidden:true},autoVoice:{checked:false}};
-  const state={canvas:{},scan:{layoutRisk:true},priority:'check'};
+  const state={canvas:{},staves:[],scan:{layoutRisk:true},priority:'check'};
   const ctx={state,$:id=>ui[id],en:false,reset:true,displayName:()=>'demo',source:'',
     messages:['check'],priority:state.priority,endMark:()=>'. '};
   ctx.tr=(zh,en)=>ctx.en?en:zh;
   ctx.announce=ctx.speak=t=>{ctx.last=t;};
-  const code=section('function layoutWarning()', "action('orientation'")+
+  const code=section('function lineNotice()', "action('orientation'")+
     'function renderTest(){'+section('    const img=!!state.canvas;', "    $('filename').textContent")+
     section("    if (reset && $('autoVoice').checked) speak(overview());",'  function recognize(canvas');
   vm.runInNewContext(code,ctx);

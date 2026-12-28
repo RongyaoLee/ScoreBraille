@@ -102,13 +102,13 @@
           if (center < low - 10 || center > high + 10) {
             // An isolated spot has no support from even one neighbor.
             center = 0.18 * center + 0.82 * smooth;
-          } else if (high - low < Math.max(2.5, Math.min(7, 0.85 * sd), 0.35 * sd)) {
+          } else if (high - low < Math.max(7, 0.35 * sd)) {
             center = 0.65 * center + 0.35 * smooth;
           } else {
             sharpen = clamp((smooth - center) * 0.45, -sd * 0.45, sd * 0.45);
           }
         }
-        const gain = Math.min(24, 147 / (sd + 2.4));
+        const gain = Math.min(15, 147 / (sd + 3));
         const paperOffset = sd > 8 ? (sd - 8) * 0.16 - 8 * 0.19 : -sd * 0.19;
         const floor = Math.min(1.5, 0.42 * sd + 0.35);
         const ink = Math.max(0, mean - center + sharpen + paperOffset - floor);
@@ -126,7 +126,9 @@
     const contrast = quantile(deviations, 0.96);
     const shading = quantile(means, 0.95) - quantile(means, 0.05);
     const sharpness = gradient ? round(100 * curvature / gradient) / 100 : 0;
-    const gap = estimateGap(profile, w, h) || estimateGap(stripProfile, Math.max(1, s2 - s1), h);
+    const fullGap = estimateGap(profile, w, h);
+    const stripGap = fullGap ? 0 : estimateGap(stripProfile, Math.max(1, s2 - s1), h);
+    const gap = fullGap || (stripGap && stripGap < 9 ? stripGap : 0);
     return { out, contrast, shading, sharpness, gap };
   }
 

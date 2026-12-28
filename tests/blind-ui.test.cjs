@@ -31,14 +31,17 @@ test('Every visible Chinese UI string in web/index.html has an English entry in 
 test('Blind mode shortcuts and bar-braille controls stay wired without colliding with Alt+A', () => {
   for (const id of ['guide', 'guideTitle', 'shortcutList', 'readShortcuts', 'barBrailleBox',
     'barBrailleLabel', 'barBrailleMeta', 'barBrailleText', 'speakBarDots', 'syncBarCell',
-    'toneBar', 'splitBar', 'navPanel', 'cellPanel', 'cellExplorer']) {
+    'toneBar', 'splitBar', 'navPanel', 'cellPanel', 'cellExplorer', 'goPrint', 'goReview',
+    'returnReview', 'readLayout', 'editLayout', 'backToNote']) {
     assert.ok(html.includes('id="' + id + '"'), 'Missing #' + id);
   }
   assert.doesNotMatch(appJs, /KeyA/);
   assert.match(appJs, /Alt\+Shift\+B|event\.code==='KeyB'/);
   assert.match(appJs, /event\.code==='KeyD'/);
+  assert.match(appJs, /event\.code==='KeyH'/);
   assert.match(appJs, /event\.code==='KeyM'/);
   assert.match(appJs, /event\.code==='KeyN'/);
+  assert.match(appJs, /event\.code==='KeyP'/);
   // Raw Unicode braille cells stay exposed to refreshable Braille displays.
   assert.match(html, /id="barBrailleText"[^>]*tabindex="0"/);
   assert.doesNotMatch(appJs, /\$\('barBrailleText'\)\.setAttribute\('aria-label'/);

@@ -28,6 +28,7 @@ jobs:
           node scripts/eval-texture.cjs --check
           node scripts/eval-dotted-half.cjs --check
           node scripts/eval-dotted-half.cjs --extended --check
+          node scripts/eval-dotted-half.cjs --extended --stable-grid --check
       - run: python3 scripts/pack.py
       - uses: actions/upload-artifact@v4
         with:
