@@ -174,7 +174,19 @@ const path=require('node:path');
     await click('next');
     await page.locator('#live').filter({hasText:'note 6'}).waitFor({state:'attached',timeout:3000});
     assert.doesNotMatch(await read('live'),/No notes detected/);
-    console.log('Verified line and bar navigation across both kinds of empty staff');
+    for(const [lang,expected] of [
+      ['fr',/Aucune note.*2, 3.*Ligne 4/],
+      ['ja',/2、3行目の音符.*第4行/],
+      ['ko',/2, 3번 줄.*4번째 줄/],
+      ['ru',/2, 3.*Строка 4/]
+    ]) {
+      await page.locator('#language').selectOption(lang);
+      await click('prevLine');
+      await click('nextLine');
+      await page.locator('#live').filter({hasText:expected}).waitFor({state:'attached',timeout:3000});
+      assert.match(await read('now'),/4/);
+    }
+    console.log('Verified line and bar navigation across both kinds of empty staff in six languages');
     assert.deepEqual(errors,[]);
     console.log('Verified both locales, onset groups, restored cursor, browser focus, notes and separate MusicXML downloads');
   } finally { await browser.close(); }
