@@ -1,0 +1,23 @@
+name: Check local contrast on blurred and unevenly lit synthetic symbols
+on:
+  push:
+    branches: ["test/recovery-038"]
+    paths: [".github/workflows/contrast.yml", "compare-contrast.cjs"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, conservative, narrow, mild, noresize, suppress, lessEdge, smooth]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node compare-contrast.cjs ${{ matrix.mode }}
