@@ -38,6 +38,24 @@
 
 9 页合计 286 行，没有音符的行从 111 行减至 106 行。没有删去原有候选。马勒第八第 208 页和第 211 页各多读到一行，第 213 页多读到两行，第 214 页多读到一行。在一条已有补读结果的行上还新增了一个候选。新增的 6 个候选在至少一种更清晰的读数中都有对应音符。第 211 页有 40 行，仍有 27 行没有音符输出。第 212 页没有改善。已定位的行可能是休止，也可能是真的漏读。
 
+### 交响曲与进行曲复测
+
+[旧版](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52228484743)和[新版](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52242490237)都测了同一批 80 页，每页分别按长边 1,536 和 2,700 像素读取。内含上面专项测试中的第 212 至 214 页，两组结果不能相加。3 页没有检测到谱行，仍计入页数。
+
+| 检查项 | 0.3.9 | 0.3.9-r1 |
+| --- | ---: | ---: |
+| 两个尺寸合计，3,054 次谱行读取中无音符输出 | 139 | 136 |
+| 其中马勒第八共 12 页，674 次谱行读取中无音符输出 | 60 | 57 |
+| 两个尺寸读到的候选合计 | 59,255 | 59,259 |
+| 两个尺寸在位置和音符判断上相符的候选对数 | 13,287 | 13,289 |
+| 按位置配对的 1,527 对谱行中行号不一致 | 0 | 0 |
+
+整页统计的变化集中在马勒第八小图第 213 和 214 页。新增 4 个候选，全部标为待核对。两个尺寸行号一致也可能同时选错声部。仅凭这些数据无法判断逐音误报率。
+
+[构建检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52242490224)通过 208 项自动测试。[另 2,400 张模糊单行练习](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52242490293)中 18,240 个标注有 16,489 个匹配，未匹配输出 356 个，与 0.3.9 相同。[Chrome 离线测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52242490218)通过。在公开网页的盲人模式下，三行示例共 6 小节、21 个音符。连续使用“下一小节”时，无障碍文本依次提示第 2 行第 3 小节和第 3 行第 5 小节。尚未用安卓真机 TalkBack 验证这次修订。
+
 ## English
 
 This web revision checks notehead openings, dots and beams at small staff spacings. Turn on Auto and Advanced scan, select a part and press Alt + Shift + N to review flagged notes. Export edits before rescanning. A partial staff may contain just one candidate. On 384 seven-staff synthetic pages, exact label matches improved from 7,722 to 7,729 and unmatched outputs fell from 1,983 to 1,968. The separate thin-stroke test uses known staff positions. These are regression tests. Agreement across render sizes does not establish real score accuracy.
+
+On the 80-page orchestral and march check, 136 of 3,054 staff readings had no note output, down from 139 across two sizes. Four new candidates on Mahler VIII pages 213 and 214 were flagged for review. Three of the 80 pages also occur in the nine-page check. Export edits before reloading if the footer still shows 0.3.9. This revision is available on the web only.
