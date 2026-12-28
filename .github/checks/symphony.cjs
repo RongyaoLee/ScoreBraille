@@ -24,7 +24,7 @@ function read(input,engine=scan) {
 }
 
 function summary(r) {
-  return {rows:r.rows.length, retries:r.rows.filter(s=>s.tried).length, recovered:r.rows.reduce((a,s)=>a+(s.tried?s.events.length:0),0),placeholders:r.rows.filter(s=>s.empty).length,active:r.rows.filter(s=>s.events.length).length,
+  return {rows:r.rows.length, retries:r.rows.filter(s=>s.tried).length, recovered:r.rows.reduce((a,s)=>a+(s.tried?s.events.length:0),0),placeholders:r.rows.filter(s=>s.empty).length, vacant:r.rows.filter(s=>s.empty).map(s=>[+(s.y*1536).toFixed(2),+(s.gap*1536).toFixed(2)]),active:r.rows.filter(s=>s.events.length).length,
     notes:r.n, flags:r.flags, blank:!!r.blank, ...(r.risk==null?{}:{risk:r.risk})};
 }
 

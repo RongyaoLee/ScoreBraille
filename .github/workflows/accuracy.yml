@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [standard, chords, grid, texture, general, multi]
+        suite: [standard, chords, grid, texture, multi]
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:

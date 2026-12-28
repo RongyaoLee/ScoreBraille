@@ -29,7 +29,7 @@ jobs:
       - name: Prepare the PDF renderer
         run: |
           if ! command -v pdftoppm >/dev/null; then
-            sudo apt-get update -qq
+            sudo apt-get update -qq -o Acquire::Retries=1 -o Acquire::http::Timeout=12
             sudo apt-get install -y --no-install-recommends poppler-utils
           fi
       - name: Compare two page sizes with the built-in advanced reader
