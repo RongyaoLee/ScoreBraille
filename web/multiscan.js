@@ -349,6 +349,54 @@
     return mid+round(shift);
   }
 
+  // A one-pixel shift during deskewing can interrupt a thin stave. Only
+  // retry physically confirmed empty slots. Never infer pitches from spacing.
+  function retryStrip(image,locations,i,options) {
+    const {width:w,height:h}=image;
+    const {mid,gap:g,slope}=locations[i];
+    const start=Math.max(0,round(mid-7*g),i?round((locations[i-1].mid+mid)/2):0);
+    const end=Math.min(h,round(mid+7*g),i+1<locations.length?round((mid+locations[i+1].mid)/2):h);
+    if (end-start<32) return;
+    const readings=[];
+    for (const delta of [-.35,.35,-.75,.75]) {
+      const tilt=slope+delta*g/w;
+      const crop=strip(image,start,end,tilt);
+      const leveled=level(crop.data,w,crop.height);
+      let scan;
+      try { scan=selector.recognize(crop,{...options,densePage:true}); }
+      catch (_) { continue; }
+      if (scan.result.staves.length!==1 || scan.result.notes.length<4) continue;
+      if (leveled) { scan.used='enhanced'; scan.quality='low-contrast'; }
+      const row=recover(scan,0,w,start,tilt);
+      if (Math.abs(row.staff.lines[2]-mid)>.45*g || Math.abs(row.staff.gap-g)>.12*g ||
+          row.sustained.length || merit(row)<.55) continue;
+      for (const other of readings) {
+        // No borrowing from a neighbouring part, no merging different scans.
+        const used=new Set(), paired=new Set();
+        for (const n of row.notes) {
+          const j=other.notes.findIndex((p,k)=>!used.has(k) && n.step===p.step &&
+            n.octave===p.octave && (n.alter||0)===(p.alter||0) && n.type===p.type &&
+            (n.dots||0)===(p.dots||0) && !!n.chord===!!p.chord &&
+            Math.abs(n.x-p.x)<.7*g && Math.abs(n.y-p.y)<.55*g);
+          if (j>=0) { used.add(j); paired.add(n); }
+        }
+        if (used.size<.8*Math.max(row.notes.length,other.notes.length)) continue;
+        const choice=other.notes.length<row.notes.length ||
+          (other.notes.length===row.notes.length && merit(other)>merit(row)) ? other : row;
+        // Keep only the intersection. Never break a chord by removing
+        // a disputed base or one of its other heads.
+        const supported=choice.notes.filter((n,j)=>choice===row ? paired.has(n) : used.has(j));
+        if (supported.length<4 || (supported.length!==choice.notes.length && choice.notes.some(n=>n.chord))) continue;
+        choice.notes=supported;
+        choice.staff.retried=true;
+        for (const n of choice.notes) n.review ||= 'rescan';
+        compact(choice);
+        return choice;
+      }
+      readings.push(row);
+    }
+  }
+
   function recognize(image, options = {}, mode = 'auto') {
     let full, failure;
     try { full = selector.recognize(image, options, mode); } catch (e) { failure = e; }
@@ -437,11 +485,30 @@
     if (!rows.some(r=>r.notes.length)) return fallback();
     // Retain clearly detected but unreadable staves in the navigation UI.
     // A missing row must be visible to readers and must not invent events.
-    let missing = 0;
-    for (const { mid, gap, slope, weight, confirmed } of locations) {
+    let missing = 0, retries = 0;
+    for (const [i, { mid, gap, slope, weight, confirmed }] of locations.entries()) {
       if ((!confirmed && weight < 2.0 * image.width / Math.ceil(image.width / 78)) ||
           rows.some(r => Math.abs(r.staff.lines[2] - mid) < 2.6 * gap)) continue;
-      const center=dense ? refineEmpty(image,mid,gap,slope) : mid;
+      if (dense && confirmed && gap>=4.7 && gap<=9 && retries<3) {
+        retries++;
+        const alternate=retryStrip(image,locations,i,options);
+        if (alternate) {
+          rows.push(alternate);
+          improvements++;
+          disagreement=true;
+          continue;
+        }
+      }
+      let center=dense ? refineEmpty(image,mid,gap,slope) : mid;
+      // Keep a confirmed ridge when a coarse local fit gives a fractional
+      // shift and both neighbours support the existing position. A shift
+      // of a full space can be a real bottom-line vs middle-line error.
+      if (confirmed && gap<6 && i && i+1<locations.length &&
+          Math.abs(center-mid)>.6*gap && Math.abs(center-mid)<gap) {
+        const left=locations[i-1], right=locations[i+1];
+        if (left.confirmed && right.confirmed && mid-left.mid>6*gap &&
+            Math.abs((left.mid+right.mid)/2-mid)<.26*gap) center=mid;
+      }
       rows.push({ staff: { gap, slope, placeholder:true, x1: 0, x2: image.width - 1,
         lines: [-2, -1, 0, 1, 2].map(i => center + i * gap) }, notes: [],
         scan: { used: 'original', quality: 'normal', disagreement: false, result: { warnings: [] } } });
@@ -619,8 +686,28 @@
       if (!continuous(image,slot)) continue;
       slots.push(slot);
     }
+    // A continuous ridge can be obscured on one side of a curled page.
+    // A matching independent side projection can confirm the slot even
+    // if there are too few complete groups to extend the grid.
+    const agrees=(r,v)=>Math.abs(r.mid-v.mid)<.65*typical &&
+      Math.abs(r.gap-typical)<.15*typical && Math.abs(v.g-typical)<.2*typical;
+    for (const r of locations) {
+      if ((left.some(v=>agrees(r,v)) || right.some(v=>agrees(r,v))) && continuous(image,r)) {
+        r.confirmed=true;
+      }
+    }
     if (slots.length<7 || slots.length>48) return null;
     localRidges(image,typical,slots);
+    // Fill only previously vacant positions. Never move a stronger slot
+    // just because the narrower projection has a slightly different peak.
+    for (const r of gridPeaks(image,.2,.8)) {
+      if (slots.length>=48 || Math.abs(r.g-typical)>.15*typical ||
+          slots.some(s=>Math.abs(s.mid-r.mid)<4.6*typical) ||
+          locations.some(s=>Math.abs(s.mid-r.mid)<4.6*typical)) continue;
+      const slot={mid:r.mid,gap:r.g,slope:r.slope,weight:0,extra:true,confirmed:true};
+      if ((left.some(v=>agrees(slot,v)) || right.some(v=>agrees(slot,v))) && continuous(image,slot))
+        slots.push(slot);
+    }
     const overlaps = (y,g)=>slots.some(r=>Math.abs(y-r.mid)<2.2*(r.gap+g));
     const conflict = (y,g)=>Math.abs(g-typical)>.38*typical && overlaps(y,g);
     for (let i=locations.length-1;i>=0;i--) {

@@ -10,6 +10,14 @@
 4. Open **Explore braille cells**. The first cell has dots 3, 4, 5 and 6. Move through the cells and listen for line breaks.
 5. In **Music braille**, select a line width and export Unicode text or six-dot North American BRF. Your display or embosser should not translate these files a second time.
 
+## Reader update 1 on the web
+
+- In blind mode, choose **Go to flagged notes** or press Alt + Shift + N. Mark a note reviewed, move to the next flag or return to where you started reviewing. Your practice mark stays separate. Leave an input field with Tab before using shortcuts.
+- A preserved line with no notes may be silent or unreadable. Check it against the part. A rescanned line carries review flags. Confirm the instrument before practicing. If the score omits resting instruments, import proofread MusicXML.
+- Choose **Go to printing and binding** or press Alt + Shift + P. Focus moves to the summary. Use **Read page layout** to hear page and sheet counts, binding margins and spacing. **Edit paper and binding** moves to the first field. **Return to current note** resumes at the same position. Screen readers can read the summary with automatic speech off.
+
+Look for “Reader update 1” in the web footer. In the v0.3.7 installers, expand **Printing and binding** manually under the reader.
+
 ## Review overlapping dotted half notes
 
 Choose **Dotted sustain demo** and listen to the three quarter notes. In the reader, choose **Review dotted sustains**. Step through two dotted half notes that start together. **Return to main reading** takes you back to your previous position.
@@ -55,6 +63,6 @@ Ask a music braille reader to proofread output before using it for a lesson, exa
 
 ## Printing and binding
 
-Open **Printing and binding** under Music braille. The selected part, staff, excerpt or reading is retained. The default 32 cells include 3 for binding. Set the extra margin to 0 if the embosser adds it. The page number and spacer use two of the 25 lines. If a bar does not fit, increase the width within your device's limits or reduce the margin.
+Open **Printing and binding** in the reader. The selected part, staff, excerpt or reading is retained. The default 32 cells include 3 for binding. Set the extra margin to 0 if the embosser adds it. The page number and spacer use two of the 25 lines. If a bar does not fit, increase the width within your device's limits or reduce the margin.
 
 Use **Test first page (BRF)** with a six-dot embosser. [Preserve the formatted BRF](https://duxburysystems.com/documentation/dbtmac12.7/Content/miscellaneous/brf_files.htm), including spaces, line breaks and page breaks. Disable translation, reflow and additional numbering. Check both ends of each line, the page number and hole positions by touch. Export the bound BRF after checking the sample. For two-sided work, enable interpoint on the device too. The file mirrors the margin on even pages. Ring or comb binding allows pages to lie flat. The A4 PDF is a visual proof only. An ordinary printer cannot raise dots. Proofread the music before embossing.

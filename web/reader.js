@@ -12,6 +12,7 @@
     return Number.isInteger(i) && i >= 0 ? i + 1 : null;
   }
   const reasons = {
+    rescan:['整行重新识别，请核对声部和音符','line rescanned, check the part and note'],
     pitch:['音高不一致','pitch differs'], rhythm:['时值不一致','duration differs'],
     missing:['可能多读了这个音','possible extra note'], gap:['附近可能漏音','possible missing note nearby'],
     multiple:['多项识别结果不一致','several results differ']

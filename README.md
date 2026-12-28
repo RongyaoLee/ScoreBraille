@@ -4,6 +4,8 @@
 
 为盲人音乐学习者设计，所有功能完全免费。把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。打开后第一个按钮就是**盲人模式**。
 
+**[网页识谱修订 1 · Reader update 1](docs/reader-update-1.md)** 在网页用 Alt + Shift + N 跳至待核对音符，Alt + Shift + P 打开打印排版。安装包仍为 v0.3.7。On the web, use Alt + Shift + N to check flagged notes or Alt + Shift + P for binding. The installers below are v0.3.7.
+
 **[打印与装订](docs/start.md#打印与装订)** 支持单独试压首页、分页 BRF、盲文页码和单双面装订边。普通打印机只能印平面 A4 校样，摸读需要盲文压印机。
 
 Free, open-source music braille for blind music learners. No account, paid features or score uploads required. Available in English and Chinese. Offline music braille for Android, Windows and the web. Read music by note, bar or braille cell. Export Unicode braille, BRF and MusicXML.

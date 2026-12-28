@@ -14,26 +14,35 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = Path(__file__).resolve().parent
 # Credit, expected PDF length, fixed sample, publisher/edition below.
 SCORES = {
+    # John Philip Sousa, The Washington Post. Harry Coleman, 1889.
+    # Library of Congress piano edition (cover and advertisement included)
+    # and historical wind band parts. All page numbers are PDF indices.
+    "SousaPiano": (5, [1, 2, 3, 4, 5],
+                   "https://tile.loc.gov/storage-services/public/music/musihas-200028287/musihas-200028287.pdf"),
+    "SousaBand": (20, list(range(7, 21)),
+                  "https://tile.loc.gov/storage-services/public/music/musihas-200028224/musihas-200028224.pdf"),
     # Universal Edition 1911, first edition, later printing.
-    "Mahler8": (216, [5, 8, 12, 57, 205, 209, 212, 214],
+    "Mahler8": (216, [5, 8, 12, 57, 203, 205, 206, 209, 210, 212, 213, 214],
                 "https://s9.imslp.org/files/imglnks/usimg/7/7e/IMSLP17066-Mahler-Symphony8fs.pdf"),
     # Friedrich Hofmeister 1897, first edition reprint.
-    "Mahler2": (209, [3, 19, 137, 162, 197, 201, 204, 207],
+    "Mahler2": (209, [3, 19, 137, 162, 195, 197, 198, 200, 201, 203, 204, 207],
                 "https://s9.imslp.org/files/imglnks/usimg/e/e2/IMSLP415748-PMLP49406-GMahler_Symphony_No.2_fe_UE_reprint_RSL1.pdf"),
     # Schlesinger S.8288, 1892.
-    "Bruckner8": (135, [6, 12, 18, 53, 99, 124, 129, 131, 133],
+    "Bruckner8": (135, [6, 12, 18, 53, 99, 121, 124, 126, 129, 130, 131, 132, 133],
                   "https://s9.imslp.org/files/imglnks/usimg/5/54/IMSLP925089-PMLP16220-WAB108-1892-Score.pdf"),
     # Breitkopf & Härtel B.9, 1864.
-    "Beethoven9": (276, [8, 49, 179, 218, 254, 261, 268, 273],
+    "Beethoven9": (276, [8, 49, 179, 218, 252, 254, 255, 261, 262, 268, 271, 273],
                    "https://s9.imslp.org/files/imglnks/usimg/1/11/IMSLP516486-PMLP1607-Beethoven_Breitkopf_Serie_1_Band_3_B_9_1_%28etc%29.pdf"),
     # Berlioz Werke, Breitkopf & Härtel H.B.1, 1900.
-    "Berlioz": (148, [1, 23, 76, 91, 115, 132, 139, 144],
+    "Berlioz": (148, [1, 23, 76, 88, 89, 90, 91, 92, 115, 132, 139, 144],
                 "https://ks15.imslp.org/files/imglnks/usimg/b/b6/IMSLP894499-PMLP03653-symphonie-fantastique-berlioz-fullscore-kalmus.pdf"),
 }
 
 
 # Fingerprint the first run. A changed scan requires fresh page selection.
 EXPECTED = {
+    "SousaPiano": "589efd126985bcfb4f09c2248ae7a99b35bf3cd71b688570ed5662ced3f94f73",
+    "SousaBand": "7bf37241373a5b042c71d7ccdceb64ba3581053af9fd4edc1877a5666d4b0862",
     "Mahler8": "2ce7b4c367a87cb7ffafa0b96508043f0592dade93d29f8d4bb5a0c98a4eca75",
     "Mahler2": "e56f9fb7f1e6507483b8cee8d806e722d95d9be8a8c265adf509dcd0e7d5d3f6",
     "Bruckner8": "bb54c1d0426a93469fd268530d522cfda0f9d00e7885c283fd4ca4a8ab2f4a6d",
@@ -67,7 +76,10 @@ def group_check(positions, reference):
 def source(name, root):
     expected, _, url = SCORES[name]
     path = root / (name + ".pdf")
-    for address in dict.fromkeys([url, re.sub(r"^https://[^/]+/", "https://vmirror.imslp.org/", url)]):
+    addresses = [url]
+    if ".imslp.org/" in url:
+        addresses.append(re.sub(r"^https://[^/]+/", "https://vmirror.imslp.org/", url))
+    for address in addresses:
         try:
             subprocess.run(["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
                             "--max-filesize", "58000000", "--max-time", "70", "-o", path, address],
@@ -126,10 +138,16 @@ def measure(task):
 
 
 def main():
+    # Keep both groups runnable as a single local check as well.
+    group = os.environ.get("SCOREBRAILLE_GROUP", "all")
+    groups = {"symphonies": {"Mahler8", "Mahler2", "Beethoven9"},
+              "orchestra-and-march": {"Bruckner8", "Berlioz", "SousaPiano", "SousaBand"}}
+    names = set(SCORES) if group == "all" else groups[group]
+    selected = {k:v for k,v in SCORES.items() if k in names}
     samples = []
     with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as pool:
-        paths = dict(zip(SCORES, pool.map(lambda name: source(name, Path(folder)), SCORES)))
-        tasks = [(name, paths[name], page) for name, (_, pages, _) in SCORES.items()
+        paths = dict(zip(selected, pool.map(lambda name: source(name, Path(folder)), selected)))
+        tasks = [(name, paths[name], page) for name, (_, pages, _) in selected.items()
                  if paths.get(name) for page in pages]
         for row in pool.map(measure, tasks):
             if row:
@@ -137,7 +155,7 @@ def main():
                     print("PROFILE", row["score"], row["page"], json.dumps(row.pop("darkness"), separators=(",",":")))
                 print("PAIR", json.dumps(row))
                 samples.append(row)
-    report = ["## Advanced full-score scan stability", "",
+    report = ["## Score and part stability at two resolutions", "",
               "Rows are detected staves. Active means at least one candidate note. "
               "Same events are matching candidates across resolutions, not ground truth. "
               "Identical errors can match. No attempt to identify instruments or to validate concert pitch.", "",
@@ -149,7 +167,7 @@ def main():
         report.append(f"| {r['score']} | {r['page']} | {a['active']}/{a['rows']} | "
                       f"{b['active']}/{b['rows']} | {r['matched']} | {r['shift']} | {r['same']} | "
                       f"{tile['small']['rows']}/{tile['matched']}/{tile['same']} |")
-    report.extend(["", "## Position checks on seven selected pages", "",
+    report.extend(["", "## Position checks on selected pages", "",
                    "Pairs give matched five-line clusters and extra detections. Clusters are estimated "
                    "from horizontal darkness, not verified voice assignments. The 3600 px crops "
                    "are rendered from the PDF, not by enlarging the 1536 px input.", "",
@@ -162,16 +180,33 @@ def main():
         counts = " | ".join(f"{n} + {extra}" for n, extra in row["groups"])
         alerts = " / ".join("yes" if row[k].get("risk") else "no" for k in ("large", "small"))
         report.append(f"| {key[0]} | {key[1]} | {len(AUDIT[key][1])} | {counts} | {alerts} |")
-    target = sum(len(pages) for _, pages, _ in SCORES.values())
+    target = sum(len(pages) for _, pages, _ in selected.values())
     report.extend(["", f"{len(samples)} of {target} page pairs processed. "
                    "Zero-output pages are retained. Blank threshold: " +
                    ", ".join(f"{r['score']} p{r['page']}" for r in samples
                              if r["large"]["blank"] or r["small"]["blank"]) + ". Missing editions or failed jobs are not counted."])
+    shifts = sum(r["shift"] for r in samples)
+    matched = sum(r["matched"] for r in samples)
+    report.extend(["", f"{matched} paired staff positions. {shifts} changed indices. "
+                   "A placeholder preserves the row only. It does not imply successful note recognition."])
     print("\n".join(report))
     if "GITHUB_STEP_SUMMARY" in os.environ:
         Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(report)+"\n", encoding="utf8")
     if len(samples) != target:
         raise SystemExit("Incomplete sample. See edition and page diagnostics.")
+    counts = {("SousaPiano", 2): 10, ("Bruckner8", 126): 30, ("Mahler8", 203): 31}
+    controls = {("Bruckner8", 6), ("SousaPiano", 1), ("SousaPiano", 5)}
+    for row in samples:
+        key = row["score"], row["page"]
+        sizes = (row["large"], row["small"])
+        if key in controls:
+            if any(a["rows"] or a["notes"] for a in sizes):
+                raise SystemExit(f"Unexpected recognition on negative control {key}")
+            continue
+        if row["shift"] or not row["matched"] or any(a["rows"] != row["matched"] for a in sizes):
+            raise SystemExit(f"Unmatched or reindexed staff on {key}")
+        if key in counts and any(a["rows"] != counts[key] for a in sizes):
+            raise SystemExit(f"Check staff count on {key}")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ const opts = {advanced:true,beats:3,beatType:4,clef:'G',fifths:-1};
 // Independent synthetic symbols, measured in staff spaces. Draw thin hollow
 // rims, a common stem, detached dots and arcs entering the heads.
 function sample({g=16,slope=0,parallel=true,dots=true,ledgers=false,lower=false,
-                 hollow=true,stretch=0,missing=false,solid=false}={}) {
+                 hollow=true,stretch=0,missing=false,solid=false,stableGrid=false}={}) {
   const width=37*g,height=19*g;
   const data=new Uint8ClampedArray(width*height*4).fill(255);
   const draw=(x,y)=>{
@@ -38,7 +38,9 @@ function sample({g=16,slope=0,parallel=true,dots=true,ledgers=false,lower=false,
     const xx=x+stretch;
     const heads=lower?[9.5,13]:[7.5,8.5,9.5];
     if (ledgers) for(let j=10;j<=13;j++)rect(xx-1,j-.06,xx+1,j+.06);
-    if (!missing) rect(xx-.62,heads[0],xx-.53,heads.at(-1)+2.8);
+    // Keep the original test intact. An exactly integral left edge can
+    // round up when multiplied by g, erasing a one-pixel stem at g=10.
+    if (!missing) rect(xx-.62-(stableGrid?1e-9:0),heads[0],xx-.53,heads.at(-1)+2.8);
     for (const y of heads) {
       if (hollow) head(xx,y, !solid);
       if (dots) {
@@ -86,7 +88,7 @@ function record(stats,image,expected,gap) {
   if (!remaining.length && hits===held.length) stats.exactPages++;
 }
 
-function run(extended=false) {
+function run(extended=false,stableGrid=false) {
   // Additional spacings and steeper tilts use the same rendering code.
   const gaps=extended ? [10,12,15,16,18,19,21,22,24] : [9,11,13,14,17,20,23];
   const slopes=extended ? [-.033,-.026,-.014,.013,.021,.029,.037] : [.006,.018,-.019,-.010];
@@ -98,7 +100,7 @@ function run(extended=false) {
     for(const g of gaps) {
       for(const slope of slopes) {
         for(const stretch of [0,extended?1.12:1.15]) {
-          const image=sample({g,slope,stretch,...options});
+          const image=sample({g,slope,stretch,stableGrid,...options});
           // Use the intended geometry of the two written chords. Compare
           // each head once. This does not score the timings between voices.
           const expected=name==='secondary' ? [12,24].flatMap(x=>
@@ -118,9 +120,9 @@ function run(extended=false) {
   return report;
 }
 
-function check(report,extended=false) {
+function check(report,extended=false,stableGrid=false) {
   const p=report.secondary, pages=extended?126:56;
-  if (p.pages!==pages || p.expected!==pages*6 || p.matched<(extended?731:336))
+  if (p.pages!==pages || p.expected!==pages*6 || p.matched<(extended?(stableGrid?756:735):336))
     throw new Error('Dotted half-note recovery fell below the regression target.');
   for (const [name,s] of Object.entries(report)) {
     if (s.extra || s.unreadable || s.pages!==(name==='singleVoice'?360:pages))
@@ -131,7 +133,7 @@ function check(report,extended=false) {
 module.exports={sample,run,check};
 if (require.main===module) {
   const extended=process.argv.includes('--extended');
-  const report=run(extended);
+  const report=run(extended,process.argv.includes('--stable-grid'));
   console.log(JSON.stringify(report,null,2));
-  if(process.argv.includes('--check')) check(report,extended);
+  if(process.argv.includes('--check')) check(report,extended,process.argv.includes('--stable-grid'));
 }

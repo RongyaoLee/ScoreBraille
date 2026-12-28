@@ -10,6 +10,12 @@ jobs:
   compare:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [symphonies, orchestra-and-march]
+    env:
+      SCOREBRAILLE_GROUP: ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -3,6 +3,9 @@ const Locale = (() => {
   'use strict';
   const words = {
     '跳至打印与装订':'Go to printing and binding',
+    '朗读排版':'Read page layout','调整纸张和装订':'Edit paper and binding','返回当前音':'Return to current note',
+    '回到核对前的位置':'Return to where I started reviewing',
+    '按 Alt + Shift + N 跳至下一处待核对的音，按 Alt + Shift + P 打开打印与装订。按 Esc 停止朗读。':'Press Alt + Shift + N for the next flagged note or Alt + Shift + P for printing and binding. Press Escape to stop speech.',
     "打印与装订":"Printing and binding",
     "触读请用盲文压印机。普通打印机只能打印平面校样。请按设备可用的方数和行数设置，压印时保留原始分页，关闭二次翻译和自动重排。":"For touch reading, use a braille embosser. A regular printer produces a flat proof. Match the available cells and lines on your device. Preserve page breaks and turn off retranslation and reflow.",
     "每行总方数":"Total cells per line",
@@ -68,7 +71,7 @@ const Locale = (() => {
     '下一小节':'Next bar','朗读本小节':'Read bar','试听音高':'Hear pitch','停止朗读':'Stop',
     '逐方读点':'Explore braille cells','上一方':'Previous cell','朗读点位':'Read dots','下一方':'Next cell',
     '查看全部音名与时值':'All notes and durations','导出中文音名':'Save note names','转写提示':'Review notes',
-    '谱点 0.3.7 · 全功能免费':'ScoreBraille 0.3.7 · All features free','反馈需求':'Feedback','使用帮助':'Help','关闭':'Close',
+    '谱点 0.3.7 · 识谱修订 1 · 全功能免费':'ScoreBraille 0.3.7 · Reader update 1 · All features free','反馈需求':'Feedback','使用帮助':'Help','关闭':'Close',
     '导入和识别':'Open and scan',
     '把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。':'Photograph a single melody on a flat surface. Keep all five staff lines and crop excess margins. Open or drop a JPG, PNG, WebP or MusicXML file, including MXL. Images default to treble clef and 4/4. Rescan applies new settings and clears manual edits.',
     '第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab 或读屏手势在控件间移动。选择“上一音”“下一音”即可逐音检查。按 Esc 停止朗读。设备须有可用的中文语音，未安装也可直接使用系统读屏。':'The first button toggles blind mode. Keyboard shortcut Alt + Shift + B. Use Tab or screen reader gestures, then Previous note and Next note. Press Escape to stop speech. Install an offline English voice for spoken prompts or use your system screen reader.',
