@@ -660,7 +660,7 @@
     cell(Math.min(state.cell,state.cells.length-1),true);
     if ($('binding').open) printLayout();
   }
-  for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+'，'+$('count').textContent); });
+  for (const id of ['unicode','brf','dots']) action(id,()=>{ state.mode=id;output();announce($('out').getAttribute('aria-label')+tr('，',', ')+$('count').textContent); });
   function refreshScanSummary() {
     const count=state.result.measures, n=state.notes.length;
     const units=state.longVoice ? tr(count+' 个起音组',count+(count===1?' onset group':' onset groups'),"{1} 个起音组",count) :
@@ -735,7 +735,7 @@
     messages.push(tr('结果为试读稿，正式使用前请由熟悉音乐盲文的人核校。','This is a draft. Ask a music braille reader to proofread it before use.'));
     if(Locale.message) for(let i=0;i<messages.length;i++) messages[i]=Locale.message(messages[i]);
     $('warnings').replaceChildren(...messages.map(t=>{ const li=document.createElement('li');li.textContent=t;return li; }));
-    const source=img?'':EngineI18n.text(state.parts[state.options.part].name)+', '+namedStaff(state.options.staff)+', ';
+    const source=img?'':(Locale.message||String)(EngineI18n.text(state.parts[state.options.part].name))+', '+namedStaff(state.options.staff)+', ';
     const priority=messages.find(t=>/不符|不一致|未识别|不支持|略过|differ|mismatch|omitted|unsupported|No notes were detected/i.test(t))||messages[0];
     state.priority=priority;
     if (quiet) return;
@@ -850,7 +850,7 @@
       $(key).max=result.totalMeasures; $(key).value=result[key];
     }
     $('rangeInfo').textContent=tr('当前为第 '+result.fromBar+' 至 '+result.toBar+' 小节，共 '+result.totalMeasures+' 小节。','Bars '+result.fromBar+'–'+result.toBar+' of '+result.totalMeasures+'.',"当前为第 {1} 至 {2} 小节，共 {3} 小节。",result.fromBar,result.toBar,result.totalMeasures);
-    setOptions('part',parts.map((p,i)=>[i,EngineI18n.text(p.name)||tr('声部 ','Part ')+(i+1)]),opts.part);
+    setOptions('part',parts.map((p,i)=>[i,(Locale.message||String)(EngineI18n.text(p.name))||tr('声部 ','Part ')+(i+1)]),opts.part);
     setOptions('staff',Array.from({length:parts[opts.part].staves},(_,i)=>[i+1,namedStaff(i+1)]),opts.staff);
   }
   function applyRange(all) {
