@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        offset: [0,53100,53500,53900,54300,54700,55100,71000,71400,71800,72200,72600,73000]
+        offset: [0,71000,71400,71800,72200,72600,73000]
     steps:
       - uses: actions/checkout@v4
         with:

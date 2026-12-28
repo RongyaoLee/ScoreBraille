@@ -9,7 +9,7 @@ function read(input,engine=scan) {
   if (!input) return {rows:[], n:0, flags:0, blank:true};
   try {
     const {result:{staves,notes}, image, initialRows} = engine.recognize(input, options, 'auto');
-    const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, empty:!!s.placeholder, events:[]}));
+    const rows = staves.map(s => ({y:s.lines[2]/image.height, gap:s.gap/image.height, tried:!!s.retried,empty:!!s.placeholder, events:[]}));
     for (const n of notes) {
       rows[n.staff].events.push({x:n.x/image.width, y:n.y/image.height,
         flag:!!n.review,id:[n.step,n.octave,n.alter||0,n.type,n.dots||0,!!n.chord].join('/')});
@@ -23,7 +23,7 @@ function read(input,engine=scan) {
 }
 
 function summary(r) {
-  return {rows:r.rows.length, placeholders:r.rows.filter(s=>s.empty).length,active:r.rows.filter(s=>s.events.length).length,
+  return {rows:r.rows.length, retries:r.rows.filter(s=>s.tried).length,placeholders:r.rows.filter(s=>s.empty).length,active:r.rows.filter(s=>s.events.length).length,
     notes:r.n, flags:r.flags, blank:!!r.blank, ...(r.risk==null?{}:{risk:r.risk})};
 }
 
@@ -48,7 +48,7 @@ function compare(a,b) {
       if(q>=0) { seen.add(q); same++; }
     }
   }
-  return {large:summary(a),small:summary(b),matched:matches.length,shift,same};
+  return {large:summary(a),small:summary(b),matched:matches.length,shift,same,drift:a.rows.filter((r,i)=>!matches.some(p=>p[0]===i)).map((r,i)=>[Math.round(r.y*1536),Math.round(b.rows.reduce((m,v)=>Math.abs(v.y-r.y)<Math.abs(m-r.y)?v.y:m,-1)*1536),r.empty])};
 }
 
 
