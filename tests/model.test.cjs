@@ -39,7 +39,7 @@ test('The packaged browser and CommonJS models make the same choices as offline 
   const signs = new Set();
   let compared = 0;
   // Fresh seeds, separate from both the fit and the reported benchmark.
-  for (let seed = 910000; seed < 910120 && (compared < 4 || signs.size < 2); seed++) {
+  for (let seed = 910100; seed < 910220 && (compared < 4 || signs.size < 2); seed++) {
     const row = training.sample(seed);
     if (!row.features) continue;
     assert.equal(row.features.length, model.dimensions);

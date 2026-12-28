@@ -234,6 +234,18 @@
   }
   const decoder = new TextDecoder('utf-8', {fatal:true});
   const limit = 12 * 1024 * 1024;
+  function decodeXML(bytes) {
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe)
+      return new TextDecoder('utf-16le', {fatal:true}).decode(bytes);
+    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff)
+      return new TextDecoder('utf-16be', {fatal:true}).decode(bytes);
+    return decoder.decode(bytes);
+  }
+  function unescapeAttr(s) {
+    return s.replace(/&(?:(amp|apos|quot|lt|gt)|#(\d{1,7})|#x([0-9a-fA-F]{1,6}));/g,
+      (_, name, dec, hex) => name ? ({amp:'&',apos:"'",quot:'"',lt:'<',gt:'>'})[name]
+        : String.fromCodePoint(dec ? Number(dec) : parseInt(hex, 16)));
+  }
   function crc32(bytes) {
     let crc = -1;
     for (const byte of bytes) {
@@ -245,7 +257,7 @@
   async function readXML(buffer) {
     if (buffer.byteLength > limit) throw translatedError('乐谱过大，请将文件拆分为 12 MB 以内。');
     const b = new Uint8Array(buffer);
-    if (b[0] !== 80 || b[1] !== 75) return decoder.decode(b);
+    if (b[0] !== 80 || b[1] !== 75) return decodeXML(b);
     const bad = () => { throw translatedError('MXL 压缩包无效、受损或超出大小限制。请改用未压缩的 MusicXML。'); };
     const v = new DataView(buffer);
     const u16 = i => v.getUint16(i,true), u32 = i => v.getUint32(i,true);
@@ -284,12 +296,14 @@
         bytes=output;
       } else if (method!==0) bad();
       if (bytes.length!==len || crc32(bytes)!==u32(o+16)) bad();
-      return decoder.decode(bytes);
+      return decodeXML(bytes);
     }
     let name;
     if (entries.has('META-INF/container.xml')) {
-      const meta=await extract('META-INF/container.xml', 256*1024);
-      name=meta.match(/<(?:[\w.-]+:)?rootfile\b[^>]*?\bfull-path\s*=\s*["']([^"']+)["']/i)?.[1].replace(/&amp;/g,'&');
+      const meta=(await extract('META-INF/container.xml', 256*1024)).replace(/<!--[\s\S]*?-->/g, '');
+      const raw=meta.match(/<(?:[\w.-]+:)?rootfile\b[^>]*?\bfull-path\s*=\s*["']([^"']+)["']/i)?.[1];
+      name=raw ? unescapeAttr(raw) : undefined;
+      if (name && !entries.has(name) && entries.has(name.replace(/^\.\//, ''))) name=name.replace(/^\.\//, '');
     } else {
       const candidates=[...entries.keys()].filter(s=>!s.startsWith('META-INF/') && /\.(musicxml|xml)$/i.test(s));
       if (candidates.length===1) name=candidates[0];

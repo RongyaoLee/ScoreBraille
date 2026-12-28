@@ -88,3 +88,45 @@ test('An intermediate line tilted relative to its neighbours remains readable', 
     assert.ok(group.every(n=>Math.abs(n.y-(80+staff*210))<12));
   }
 });
+
+test('Partial secondary 16th beamlet hooks recognize dotted-8th + 16th and 16th + dotted-8th without firing on plain eighths', () => {
+  function hookPage(g, hookSide) {
+    const width = 26 * g, height = 13 * g;
+    const data = new Uint8ClampedArray(4 * width * height).fill(255);
+    const paint = (x1, y1, x2, y2, shape) => {
+      for (let y = Math.ceil(y1 * g); y <= y2 * g; y++) {
+        for (let x = Math.ceil(x1 * g); x <= x2 * g; x++) {
+          if (shape && !shape(x / g, y / g)) continue;
+          const i = (y * width + x) * 4;
+          data[i] = data[i + 1] = data[i + 2] = 20;
+        }
+      }
+    };
+    for (let y = 4; y <= 8; y++) paint(1, y - 0.04, 25, y + 0.04);
+    for (const cx of [7, 12]) {
+      paint(cx - 1, 7, cx + 1, 9, (x, y) => {
+        const dx = x - cx, dy = y - 8;
+        return ((dx - dy * 0.32) / 0.62) ** 2 + ((dy + dx * 0.32) / 0.48) ** 2 <= 1;
+      });
+      paint(cx + 0.48, 4.1, cx + 0.61, 8);
+    }
+    // Primary beam along y = 4.25
+    paint(7.52, 4.04, 12.56, 4.46);
+    if (hookSide === 'right') {
+      paint(11.45, 4.82, 12.56, 5.20);
+      paint(8.05, 7.32, 8.45, 7.68, (x, y) => (x - 8.25) ** 2 + (y - 7.5) ** 2 <= 0.18 ** 2);
+    } else if (hookSide === 'left') {
+      paint(7.52, 4.82, 8.65, 5.20);
+      paint(13.05, 7.32, 13.45, 7.68, (x, y) => (x - 13.25) ** 2 + (y - 7.5) ** 2 <= 0.18 ** 2);
+    }
+    return { data, width, height };
+  }
+  for (const g of [12, 16]) {
+    const r = recognize(hookPage(g, 'right'), { advanced: true }).notes;
+    assert.deepEqual(r.map(n => [n.type, n.dots]), [['eighth', 1], ['16th', 0]]);
+    const l = recognize(hookPage(g, 'left'), { advanced: true }).notes;
+    assert.deepEqual(l.map(n => [n.type, n.dots]), [['16th', 0], ['eighth', 1]]);
+    const plain = recognize(hookPage(g, 'none'), { advanced: true }).notes;
+    assert.deepEqual(plain.map(n => [n.type, n.dots]), [['eighth', 0], ['eighth', 0]]);
+  }
+});

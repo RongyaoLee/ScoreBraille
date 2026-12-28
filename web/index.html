@@ -23,6 +23,7 @@
 <script defer src="app.js"></script>
 </head>
 <body>
+<div class="skip-links"><a class="skip-link" href="#readerTitle">跳至乐谱听读</a><a class="skip-link" href="#import">跳至导入乐谱</a></div>
 <header><div class="wrap headerbar">
 <div class="brand"><img src="icon.svg" width="40" height="40" alt=""><b>谱点</b><span lang="en">ScoreBraille</span></div>
 <nav aria-label="无障碍设置">
@@ -48,9 +49,24 @@
 <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.musicxml,.xml,.mxl" hidden>
 </div></div>
 <p id="formats" class="sr">支持 PNG、JPG、WebP 图片，MusicXML、XML 和 MXL 乐谱。</p>
-<section id="guide" hidden aria-labelledby="guideTitle"><h2 id="guideTitle">盲人模式已开启</h2>
-<p>先选“导入乐谱”，或使用当前示例。可直接听读，按小节或逐音检查，再导出盲文。所有功能都能用键盘或读屏手势操作。</p>
-<div class="row"><a href="#readerTitle">跳至听读</a><a id="goReview" href="#nextReview" hidden>跳至待核对音符</a><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><a href="#bindTitle">跳至打印与装订</a><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div></section>
+<section id="guide" hidden aria-labelledby="guideTitle"><h2 id="guideTitle" tabindex="-1">盲人模式已开启</h2>
+<p>先选“导入乐谱”，或使用当前示例。可直接听读，按小节或逐音检查，同步查看本小节盲文与点位，再导出盲文。所有功能都能用键盘或读屏手势操作。</p>
+<div class="row"><a href="#readerTitle">跳至听读</a><a href="#barBrailleLabel">跳至本小节盲文</a><a id="goReview" href="#nextReview" hidden>跳至待核对音符</a><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><a href="#bindTitle">跳至打印与装订</a><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button><button id="readShortcuts" class="plain">朗读快捷键</button></div>
+<details id="shortcutList"><summary>键盘快捷键一览</summary><ul class="shortcut-grid">
+<li>Alt + Shift + B：开关盲人模式</li>
+<li>Alt + Shift + 左右箭头：上一音 / 下一音</li>
+<li>Alt + Shift + 上下箭头：上一小节 / 下一小节</li>
+<li>Alt + Shift + [ / ]：上一行 / 下一行</li>
+<li>Alt + Shift + R：从当前音连读 / 暂停 / 继续</li>
+<li>Alt + Shift + S：朗读本小节音符</li>
+<li>Alt + Shift + O：朗读乐谱概况与当前位置</li>
+<li>Alt + Shift + P：试听当前音高</li>
+<li>Alt + Shift + M：按节奏试听本小节</li>
+<li>Alt + Shift + D：朗读本小节盲文点位</li>
+<li>Alt + Shift + N：跳至下一处待核对音符</li>
+<li>Alt + Shift + G：跳至指定小节输入框</li>
+<li>Esc：立即停止朗读与发声</li>
+</ul></details></section>
 <div id="live" role="status" aria-live="polite" aria-atomic="true" class="sr"></div>
 <p id="updateReady" role="status" hidden>新版已就绪。先导出要保留的修改，再刷新页面。</p>
 <div id="problem" role="alert" tabindex="-1" hidden></div>
@@ -94,7 +110,7 @@
 <label><span id="editUnit">小节</span><select id="bar"></select></label>
 <label>附点<select id="dotCount"><option value="0">无</option><option value="1">附点</option><option value="2">复附点</option></select></label>
 <label class="option"><input type="checkbox" id="chord">与前音同时奏</label>
-<button id="add">后插一音</button><button id="remove">删除此音</button><button id="undo">撤销</button>
+<button id="add">后插一音</button><button id="splitBar">此处分小节</button><button id="remove">删除此音</button><button id="undo">撤销</button>
 </div></div>
 </section>
 <section class="panel output" aria-labelledby="outputTitle">
@@ -112,14 +128,19 @@
 <div id="voiceChoice" hidden><p id="voiceHint"></p>
 <button id="switchReading" aria-describedby="voiceHint">切换到附点长音</button></div>
 <div id="linesNav" class="row controls" hidden>
-<button id="prevLine">上一行</button><label>跳至谱行<select id="line"></select></label><button id="nextLine">下一行</button>
+<button id="prevLine" aria-keyshortcuts="Alt+Shift+[">上一行</button><label>跳至谱行<select id="line"></select></label><button id="nextLine" aria-keyshortcuts="Alt+Shift+]">下一行</button>
 </div>
 <p id="now" tabindex="-1"></p>
+<div id="barBrailleBox" class="bar-braille" role="region" aria-labelledby="barBrailleLabel barBrailleMeta">
+<div class="bar-braille-head"><strong id="barBrailleLabel" tabindex="-1">本小节盲文</strong><span id="barBrailleMeta"></span></div>
+<p id="barBrailleText" class="braille-line" tabindex="0"></p>
+<div class="row controls"><button id="speakBarDots" aria-keyshortcuts="Alt+Shift+D">朗读本小节盲文点位</button><button id="syncBarCell" class="plain">逐方查看本小节</button></div>
+</div>
 <section id="reviewPanel" hidden aria-labelledby="reviewTitle">
 <h3 id="reviewTitle">识谱核对</h3>
 <p id="reviewStatus"></p>
 <div class="row controls">
-<button id="prevReview">上一处待核对</button><button id="nextReview">下一处待核对</button>
+<button id="prevReview">上一处待核对</button><button id="nextReview" aria-keyshortcuts="Alt+Shift+N">下一处待核对</button>
 <button id="nextReviewBar">下一个待核对小节</button>
 <button id="checkReview" aria-pressed="false">标为已核对</button>
 </div>
@@ -128,20 +149,20 @@
 <div id="voiceHelp" tabindex="-1" class="row controls voice-options">
 <label>朗读语速<select id="speed"><option value="0.6">0.6×</option><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></label>
 <label class="option"><input id="autoVoice" type="checkbox" aria-describedby="autoHelp">自动语音播报</label>
-<button id="orientation" class="plain">朗读概况</button>
+<button id="orientation" class="plain" aria-keyshortcuts="Alt+Shift+O">朗读概况</button>
 </div>
 <p id="autoHelp">使用系统读屏时建议关闭自动播报。开启后会朗读识别概况和切换到的音符。</p>
 <p id="voiceNotice" role="status"></p>
 <div class="row controls">
-<button id="readAll" class="primary" data-icon="audio">从头连读</button><button id="readHere">从当前音连读</button><button id="pauseRead" aria-disabled="true">暂停</button><button id="stop">停止朗读</button>
+<button id="readAll" class="primary" data-icon="audio">从头连读</button><button id="readHere" aria-keyshortcuts="Alt+Shift+R">从当前音连读</button><button id="pauseRead" aria-disabled="true">暂停</button><button id="stop" aria-keyshortcuts="Escape">停止朗读</button>
 <span id="playing"></span></div>
 <div class="row controls">
-<button id="prevBar">上一小节</button><button id="prev" data-icon="prev">上一音</button>
-<button id="speak" class="soft" data-icon="audio">朗读本音</button><button id="next" data-icon="next">下一音</button><button id="nextBar">下一小节</button>
-<button id="speakBar">朗读本小节</button><button id="tone">试听音高</button>
+<button id="prevBar" aria-keyshortcuts="Alt+Shift+ArrowUp">上一小节</button><button id="prev" aria-keyshortcuts="Alt+Shift+ArrowLeft" data-icon="prev">上一音</button>
+<button id="speak" class="soft" data-icon="audio">朗读本音</button><button id="next" aria-keyshortcuts="Alt+Shift+ArrowRight" data-icon="next">下一音</button><button id="nextBar" aria-keyshortcuts="Alt+Shift+ArrowDown">下一小节</button>
+<button id="speakBar" aria-keyshortcuts="Alt+Shift+S">朗读本小节</button><button id="tone" aria-keyshortcuts="Alt+Shift+P">试听音高</button><button id="toneBar" aria-keyshortcuts="Alt+Shift+M">试听本小节</button>
 </div>
-<details><summary>定位和练习</summary><div class="row ranges"><label><span id="jumpUnit">小节编号</span><input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
-<details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
+<details id="navPanel"><summary>定位和练习</summary><div class="row ranges"><label><span id="jumpUnit">小节编号</span><input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
+<details id="cellPanel"><summary>逐方读点</summary><div id="cellExplorer" class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
 <details id="binding">
 <summary id="bindTitle">打印与装订</summary>
 <p id="bindingHelp">触读请用盲文压印机。普通打印机只能打印平面校样。请按设备可用的方数和行数设置，压印时保留原始分页，关闭二次翻译和自动重排。</p>
@@ -166,14 +187,14 @@
 </main>
 <dialog id="manual" aria-labelledby="manualTitle"><div class="panelhead"><h2 id="manualTitle">使用帮助</h2><button id="close">关闭</button></div>
 <div id="how"><h3>导入和识别</h3><p>把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。</p>
-<h3>盲人模式</h3><p>第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab 或读屏手势在控件间移动。选择“上一音”“下一音”即可逐音检查。按 Esc 停止朗读。设备须有可用的中文语音，未安装也可直接使用系统读屏。</p>
+<h3>盲人模式</h3><p>第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab、读屏手势或快捷键操作：Alt + Shift + 左右箭头切音，上下箭头切小节，[ / ] 切谱行，R 连读或暂停，S 读本小节，O 读概况，P 试听音高，M 试听本小节，D 读本小节盲文点位，N 跳至待核对，G 跳至小节输入。按 Esc 停止朗读与发声。设备须有可用的中文语音，未安装也可直接使用系统读屏。</p>
 <h3>听读设置</h3><p>可以调整语速，选择“朗读概况”确认谱行、小节和需要核对的位置。打开“定位和练习”可直接跳到某小节，或记下当前音再跳回来。拍照前将纸放平，让镜头正对纸面，四边留白。识别结束后再听图像质量提示。</p>
 <h3>识谱核对</h3><p>开启自动选择后，若读法有分歧，点“下一处待核对”可听原因。也可直接跳到下一处有标记的小节。标为已核对不会修改乐谱。没有标记的音也可能读错。</p>
 <h3>多行乐谱</h3><p>用“三行示例”试读。“从头连读”会按从上到下的顺序报出谱行、小节和音符。暂停后从本段开头继续。可跳至指定行，展开“查看全部音名与时值”逐行核对。多行默认按同一旋律处理。钢琴谱可用双谱表模式单独练习上行或下行。总谱请使用 MusicXML。</p>
 <p>密集总谱会另行检查谱线位置。听到可能漏行时，请先核对声部，再逐音练习。没有提醒也不能保证谱行完整。</p>
 <p>图像处理可自动比较原图与增强图。若有漏行，可选择“增强锐化”后重新识别，或分行拍摄。请核对拍号、谱号和升降记号。</p>
-<h3>练习音高</h3><p>用“试听音高”听当前单音，按书面音高、标准音 A4 为 440 赫兹发声。可在“进阶示例”中练习辨认独立和连梁的八分音符、附点与和弦。和弦内的音会依次列出。</p>
-<h3>校对与导出</h3><p>图片识别适合清晰单旋律。选中音符可改音名、八度和时值。“更多操作”可添加、删除或调整小节。复杂曲谱建议使用 Audiveris 先识别并校对，导出 MusicXML 后导入。盲文为国际音乐盲文草稿，请由熟悉盲谱的人核校后使用。</p>
+<h3>练习音高</h3><p>用“试听音高”听当前单音，或用“试听本小节”按书面节奏听整小节音高，标准音 A4 为 440 赫兹发声。可在“进阶示例”中练习辨认独立和连梁的八分音符、附点与和弦。和弦内的音会依次列出。</p>
+<h3>校对与导出</h3><p>图片识别适合清晰单旋律。选中音符可改音名、八度和时值。“更多操作”可添加、删除、拆分或合并小节。复杂曲谱建议使用 Audiveris 先识别并校对，导出 MusicXML 后导入。盲文为国际音乐盲文草稿，请由熟悉盲谱的人核校后使用。</p>
 <p>“导出盲文”保存 Unicode 文本，BRF 使用北美六点盲文 ASCII。请按点显器或刻印机的行宽选择方数，避免设备再次翻译。点位模式给出每方凸起的点号。</p></div>
 <div id="report" hidden><p>最想解决哪一步？可以只描述一次卡住的操作，或告诉我们你需要什么。可把以下文字复制给邀请你的人，无需 GitHub 账号。</p>
 <label for="message">我的反馈</label><textarea id="message" rows="5" placeholder="我想要……&#10;我在这一步遇到了……&#10;我希望能……"></textarea>

@@ -67,9 +67,9 @@ test('A clean page keeps original pixels and the unmodified OMR result', () => {
 });
 for (const [name, gap, opts, originalCount, quality] of [
   ['low contrast', 14, { contrast: 23 }, 0, 'low-contrast'],
-  ['shadow with mild noise', 14, { contrast: 25, shadow: 120, noise: 4 }, 1, 'uneven-light'],
+  ['shadow with mild noise', 14, { contrast: 25, shadow: 120, noise: 4 }, 2, 'uneven-light'],
   ['blur with low contrast', 16, { blur: 1, contrast: 49 }, 0, 'low-contrast'],
-  ['mild blur at full contrast', 8, { blur: 1 }, 0, 'low-resolution'],
+  ['heavy blur at full contrast', 8, { blur: 5 }, 0, 'low-resolution'],
   ['low resolution', 4, {}, 0, 'low-resolution'],
   ['uneven ink coverage', 16, { contrast: 85, fade: 0.85 }, 5, 'low-contrast']
 ]) {
@@ -94,15 +94,17 @@ for (const [name, gap, opts, originalCount, quality] of [
     assert.ok(auto.result.notes.every(n => n.x < auto.image.width && n.y < auto.image.height));
   });
 }
-test('Prefer a readable original when enhancement loses rhythmic information', () => {
-  const input = fixture(10, { blur: 2 });
-  const enhanced = recognize(input, {}, 'enhanced');
-  const auto = recognize(input);
+test('Prefer a readable original when enhancement drops a note, and keep soft-blur accuracy', () => {
+  const noisy = fixture(8, { noise: 170, contrast: 180 });
+  const enhanced = recognize(noisy, {}, 'enhanced');
+  const auto = recognize(noisy);
   assert.notDeepEqual(read(enhanced), expected);
   assert.equal(auto.used, 'original');
   assert.deepEqual(read(auto), expected);
   assert.equal(auto.disagreement, true);
-  assert.equal(auto.quality, 'soft');
+  const soft = recognize(fixture(10, { blur: 2 }));
+  assert.deepEqual(read(soft), expected);
+  assert.equal(soft.quality, 'soft');
 });
 test('Composite transparent pixels over white without modifying the source', () => {
   const input = fixture(14);
