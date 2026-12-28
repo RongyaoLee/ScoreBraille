@@ -22,12 +22,12 @@ jobs:
         with:
           name: offline-signing-library
           path: .build/publish
-          run-id: 52192329697
+          run-id: 52205708370
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: android-unsigned
-          run-id: 52192329697
+          run-id: 52205708370
           github-token: ${{ github.token }}
       - name: Test the offline steps on an isolated VM with an ephemeral identity
         shell: powershell
@@ -43,9 +43,9 @@ jobs:
           & keytool -exportcert -alias scorebraille -keystore .signing/ScoreBraille-release.p12 -storepass:env SB_TEST -file ephemeral.der
           $env:SB_TEST=$null
           $testCert=(Get-FileHash -LiteralPath 'ephemeral.der').Hash.ToLowerInvariant()
-          $src=Join-Path $work 'android/SignRelease.java'
+          $src=Join-Path $work 'native/SignRelease.java'
           [IO.File]::WriteAllText($src,[IO.File]::ReadAllText($src).Replace('TEST_CERT_SHA',$testCert))
-          & powershell.exe -NoProfile -File (Join-Path $work 'sign.ps1')
+          & ./Sign-ScoreBraille-0.3.7.cmd
           if ($LASTEXITCODE -ne 0) { throw 'Offline signer failed' }
           $lines=[IO.File]::ReadAllLines((Join-Path $work 'outputs/ScoreBraille-0.3.7-signed.txt'))
           [IO.File]::WriteAllBytes((Join-Path $work 'roundtrip.apk'), [Convert]::FromBase64String(($lines[1..($lines.Length-1)] -join '')))
