@@ -126,6 +126,10 @@
   const lengths = Object.freeze({whole:'Whole',half:'Half',quarter:'Quarter',eighth:'Eighth',
     '16th':'Sixteenth','32nd':'Thirty-second','64th':'Sixty-fourth','128th':'One hundred twenty-eighth'});
   const alterations = {'-2':' double flat','-1':' flat',0:'',1:' sharp',2:' double sharp'};
+  const articulationNames = {
+    staccato:'staccato', staccatissimo:'staccatissimo', 'detached-legato':'detached legato',
+    tenuto:'tenuto', accent:'accent', 'strong-accent':'marcato'
+  };
   function describe(n) {
     const info = [];
     if (n.chord) info.push('same chord');
@@ -142,6 +146,11 @@
     if (n.tieStart) info.push('tied to the next note');
     if (n.slurStart) info.push('slur starts');
     if (n.slurStop) info.push('slur ends');
+    if (n.dynamic) info.push('dynamic ' + n.dynamic);
+    if (n.articulations?.length) {
+      for (const a of n.articulations) info.push(articulationNames[a] || a);
+    }
+    if (n.fermata) info.push('fermata');
     if (n.voice) info.push('voice ' + n.voice);
     if (n.grace || !n.type) info.push('omitted from braille');
     return info.join(', ');

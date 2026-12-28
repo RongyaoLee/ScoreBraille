@@ -44,7 +44,7 @@
 
   // Alpha-composite over white. A moving mean compensates for slow changes
   // in illumination across a page without allocating a full integral image.
-  function binarize(image) {
+  function binarize(image,contrast=.87) {
     const { width: w, height: h, data } = image || {};
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 48 || h < 32 ||
         !data || data.length !== w * h * 4) throw translatedError('请提供清晰的五线谱图片。');
@@ -72,7 +72,7 @@
         if (x + r < w) sum += columns[x + r];
         if (x > r) sum -= columns[x - r - 1];
         const area = rows * (Math.min(w - 1, x + r) - Math.max(0, x - r) + 1);
-        ink[i] = grey[i] < 60 || grey[i] * area < 0.87 * sum ? 1 : 0;
+        ink[i] = grey[i] < 60 || grey[i] * area < contrast * sum ? 1 : 0;
       }
     }
     return { ink, grey };
@@ -1589,10 +1589,11 @@
             stemX = x - dir * r;
           }
         }
+        const clefGuard = clefSeen || bassClef ? right : round(x1 + 1.8 * g);
         // A faint stem requires aligned remnants near the head and farther
         // away. Horizontal staff lines cannot contribute to either count.
         // advancedNotes still requires a matching flag or beam.
-        if (!stem && advanced && g>12 && x>right &&
+        if (!stem && advanced && g>12 && x>clefGuard &&
             density(ink,normal.center,x)>=.95 && density(ink,normal.rim,x)>=.88) {
           const side=round(.33*g);
           for(let r=Math.ceil(.43*g);r<=Math.floor(.66*g);r++) {
@@ -1643,7 +1644,7 @@
         if (pitch > 14 && (!solid || stem !== 1 || dir !== 1 || !ledgers(ink, w, x, s) ||
             found.some(n => n.y > y + .25 * g && n.y < y + .75 * g && Math.abs(n.x - x) < .6 * g))) continue;
         if (solid && rim < 0.63) continue;
-        if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= right)) continue;
+        if (stem >= 2 && (!solid || rim < 0.88 || center < 0.95 || outside > 0.18 || x <= clefGuard)) continue;
         const index = (clef === 'G' ? 30 : 18) + pitch; // E4 or G2 on the bottom line
         if (advanced && stem===1 && g>=8 && center<.18 && rim>=.53 &&
             (outside<.27 || (outside<.30 && rim>=.76 && center<.05)) &&
@@ -2058,5 +2059,19 @@
     return hints;
   }
 
-  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats, suggestSharps };
+  // The page reader has measured and rectified these strips. Read the
+  // original ink at this geometry without drawing any missing staff lines.
+  function readStrip(image, g, clef, sourceGap) {
+    const {width:w,height:h}=image;
+    const contrast=sourceGap<5 ? (g===10 ? .72 : g===13 ? .67 : .78) :
+      (g===10 ? .65 : g===13 ? .56 : .71);
+    const {ink,grey}=binarize(image,contrast);
+    const rows=[-2,-1,0,1,2].map(k=>{
+      const y=h/2+k*g;
+      return {y,start:y-1,end:y+1};
+    });
+    return scanStaff(ink,grey,w,h,{rows,g,x1:0,x2:w-1},clef,true,null);
+  }
+
+  return { recognize, toMusicXML, durationOf, keyAlter, suggestions, suggestFlats, suggestSharps, readStrip };
 });

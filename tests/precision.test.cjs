@@ -75,3 +75,63 @@ test('faint paired beams retain the second stroke on degraded images', () => {
     assert.equal(r.sixteenthHits,r.sixteenth);
   }
 });
+
+function page(g,edge=2,shade=255) {
+  const width=64*g,height=88*g,data=new Uint8ClampedArray(width*height*4).fill(255);
+  for(let i=0;i<7;i++) {
+    const y=(11+i*11)*g;
+    const dot=(x,v,tone=20)=>{const k=4*((y+v)*width+x);data.fill(tone,k,k+3)};
+    for(let x=3*g;x<width-3*g;x++) for(let j=-2;j<=2;j++)
+      dot(x,j*g,i===0||i===6||j!==edge||x<15*g?20:shade);
+    if(i===3) continue;
+    for(let x=10*g;x<width-6*g;x+=10*g){
+      if(i===4){for(let a=-Math.floor(.7*g);a<=.7*g;a++)for(let b=0;b<.5*g;b++)dot(x+a,b-g);continue;}
+      if(i===5){for(let a=-2*g;a<=2*g;a++)dot(x,a);continue;}
+      const center=(i%3-1)*g,dir=center>0?1:-1;
+      for(let a=-g;a<=g;a++)for(let b=-g;b<=g;b++)
+        if(((a-.31*b)/(.64*g))**2+((b+.31*a)/(.48*g))**2<=1)dot(x+a,b+center);
+      for(let b=0;b<3.2*g;b++)dot(x+dir*Math.round(.52*g),center-dir*b);
+    }
+  }
+  return {data,width,height};
+}
+
+test('faint outer rulings retain paper order and do not turn rests or bars into notes',()=>{
+  for(const shade of [225, 250]) {
+    for(const edge of [-2,2]) {
+      const {staves,notes}=multi.recognize(page(6,edge,shade),{advanced:true}).result;
+      assert.equal(staves.length,7);
+      assert.deepEqual(staves.map((_,i)=>notes.filter(n=>n.staff===i).length),[5,5,5,0,0,0,5]);
+      for(const i of [1,2]) {
+        const part=notes.filter(n=>n.staff===i);
+        if (shade >= 250) assert.ok(staves[i].retried);
+        const scale = staves[i].gap / 6;
+        assert.deepEqual(part.map(n=>Math.round((n.x+0.5)/scale-0.5)),[60,120,180,240,300]);
+        assert.ok(part.every(n=>n.step===(i===1?'B':'G') && n.octave===4 &&
+          n.type==='quarter' && !n.chord && !n.dots && (shade < 250 || n.review)));
+      }
+    }
+  }
+});
+
+test('partial rows respect the selected bass clef and key signature',()=>{
+  const opts={advanced:true,clef:'F',fifths:-2};
+  const {staves,notes}=multi.recognize(page(6,2,250),opts).result;
+  assert.deepEqual(staves.map(s=>!!s.partial),[false,true,true,false,false,false,false]);
+  const bass=notes.filter(n=>n.staff===2);
+  assert.equal(bass.length,5);
+  assert.ok(bass.every(n=>n.step==='B' && n.octave===2 && n.alter===-1 && n.review==='rescan'));
+});
+
+test('a stronger ruling outside the fit prevents a whole-space pitch shift',()=>{
+  const {fixture}=require('../scripts/eval-staff-recall.cjs');
+  for(const k of [288,5139]){
+    const {image,labels,g}=fixture(k);
+    const {staves,notes}=multi.recognize(image,{advanced:true}).result;
+    assert.equal(staves.length,7);
+    for(const n of notes.filter(n=>n.staff===5)){
+      assert.ok(labels.some(q=>q.row===5 && Math.abs(q.x-n.x)<.67*g &&
+        n.step===q.step && n.octave===q.octave));
+    }
+  }
+});

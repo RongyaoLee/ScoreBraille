@@ -49,6 +49,26 @@
   // and vertical lines. Bound the unsharp mask by the local signal level.
   function normalize(grey, w, h) {
     const out = new Uint8ClampedArray(w * h);
+    let pLo = 255, pHi = 0, sampN = 0;
+    const histG = new Uint32Array(256);
+    const syStep = Math.max(1, Math.floor(h / 48)), sxStep = Math.max(1, Math.floor(w / 64));
+    for (let y = Math.floor(h * 0.12); y < Math.ceil(h * 0.88); y += syStep) {
+      for (let x = Math.floor(w * 0.12); x < Math.ceil(w * 0.88); x += sxStep) {
+        const v = grey[y * w + x];
+        if (v < 255) { histG[v]++; sampN++; }
+      }
+    }
+    if (sampN > 40) {
+      let c = 0;
+      for (let i = 0; i < 256; i++) {
+        c += histG[i];
+        if (pLo === 255 && c >= sampN * 0.02) pLo = i;
+        if (c >= sampN * 0.96) { pHi = i; break; }
+      }
+    }
+    const faintPage = sampN > 40 && (pHi - pLo) < 42;
+    const smoothMin = faintPage ? Math.max(2.5, (pHi - pLo) * 0.16) : 7;
+    const gainCap = faintPage ? 24 : 15;
     const r = clamp(round(w / 36), 10, 70);
     const a = new Uint32Array(w), b = new Uint32Array(w);
     const means = new Uint32Array(256), deviations = new Uint32Array(256);
@@ -102,13 +122,13 @@
           if (center < low - 10 || center > high + 10) {
             // An isolated spot has no support from even one neighbor.
             center = 0.18 * center + 0.82 * smooth;
-          } else if (high - low < Math.max(7, 0.35 * sd)) {
+          } else if (high - low < Math.max(smoothMin, 0.35 * sd)) {
             center = 0.65 * center + 0.35 * smooth;
           } else {
             sharpen = clamp((smooth - center) * 0.45, -sd * 0.45, sd * 0.45);
           }
         }
-        const gain = Math.min(15, 147 / (sd + 3));
+        const gain = Math.min(gainCap, 147 / (sd + (faintPage ? 2.4 : 3)));
         const paperOffset = sd > 8 ? (sd - 8) * 0.16 - 8 * 0.19 : -sd * 0.19;
         const floor = Math.min(1.5, 0.42 * sd + 0.35);
         const ink = Math.max(0, mean - center + sharpen + paperOffset - floor);
@@ -200,7 +220,7 @@
     }
   }
 
-  function enhance(image) {
+  function enhance(image, options) {
     const { data, width, height } = image || {};
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
         width > 10000 || height > 10000 || width * height > 12000000 ||
@@ -220,8 +240,9 @@
     }
     const { out, contrast, shading, sharpness, gap } = normalize(gray, w, h);
     alignRidges(out, w, h, gap);
-    const small = gap ? gap < 9 : w < 760;
-    const target = !small ? 1 : gap && gap <= 4 ? 3 : 2;
+    const hintGap = gap || (options && options.gapHint > 0 && options.gapHint < 9 ? options.gapHint : 0);
+    const small = hintGap ? hintGap < 9 : w < 760;
+    const target = !small ? 1 : hintGap && hintGap <= 4.5 ? 3 : 2;
     const scale = Math.max(1, Math.min(target, Math.floor(3400 / Math.max(w, h)),
       Math.floor(Math.sqrt(4000000 / (w * h)))));
     const quality = small ? 'low-resolution' : shading > 48 ? 'uneven-light'
@@ -444,7 +465,7 @@
       try { raw = original(); } catch (e) { error = e; }
     }
     try {
-      const { image, metrics } = enhance(imageData);
+      const { image, metrics } = enhance(imageData, options);
       if (raw) raw.quality = metrics.quality;
       const result = omr.recognize(image, options);
       const better = { result, image, used: 'enhanced', quality: metrics.quality, disagreement: false };

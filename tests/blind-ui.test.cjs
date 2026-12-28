@@ -11,8 +11,11 @@ const html = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
 const appJs = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
 const localeJs = fs.readFileSync(path.join(webDir, 'locale.js'), 'utf8');
 
-test('Every DOM id referenced in web/app.js exists in web/index.html', () => {
-  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+test('Every DOM id referenced in web/app.js exists in web/index.html without duplicates', () => {
+  const allIds = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  const dupes = allIds.filter((id, i) => allIds.indexOf(id) !== i);
+  assert.deepEqual(dupes, []);
+  const ids = new Set(allIds);
   const refs = [...new Set([...appJs.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]))];
   const missing = refs.filter(id => !ids.has(id));
   assert.deepEqual(missing, []);
@@ -39,6 +42,7 @@ test('Blind mode shortcuts and bar-braille controls stay wired without colliding
   assert.match(appJs, /Alt\+Shift\+B|event\.code==='KeyB'/);
   assert.match(appJs, /event\.code==='KeyD'/);
   assert.match(appJs, /event\.code==='KeyH'/);
+  assert.match(appJs, /event\.code==='KeyL'/);
   assert.match(appJs, /event\.code==='KeyM'/);
   assert.match(appJs, /event\.code==='KeyN'/);
   assert.match(appJs, /event\.code==='KeyP'/);

@@ -49,6 +49,11 @@
     }
     return {type,dots,tuplet:Number.isInteger(actual) && actual>=2 && actual<=99 ? actual : 0};
   }
+  const articulationLabels = {
+    staccato:'顿音', staccatissimo:'极顿音', 'detached-legato':'次断音',
+    tenuto:'保持音', accent:'重音', 'strong-accent':'强重音'
+  };
+  const dynamicPattern = /^(?:p{1,6}|f{1,6}|mp|mf|sf|sfp|sfpp|fp|rf|rfz|sfz|sffz|fz|pf|sfzp)$/;
   function readNotes(xml, part, staff) {
     if (/<!ENTITY\b/i.test(xml)) throw translatedError('不支持带自定义实体的 XML。');
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -58,6 +63,7 @@
     let divisions = 1, meter = 0;
     const selected = parts(doc.documentElement,'part')[part];
     parts(selected,'measure').forEach((m,i) => {
+      let pendingDynamic = '';
       for (const node of m.children) {
         if (node.localName === 'attributes') {
           const div = +text(node,'divisions');
@@ -70,6 +76,17 @@
           }
           continue;
         }
+        if (node.localName === 'direction' && (Number(text(node,'staff')) || 1) === staff && !Number(text(node,'offset'))) {
+          for (const dt of parts(node,'direction-type')) {
+            for (const dyn of parts(dt,'dynamics')) {
+              for (const mark of Array.from(dyn.children)) {
+                const tok = (mark.localName === 'other-dynamics' ? mark.textContent.trim() : mark.localName).toLowerCase();
+                if (dynamicPattern.test(tok)) pendingDynamic = pendingDynamic ? pendingDynamic + ' ' + tok : tok;
+              }
+            }
+          }
+          continue;
+        }
         if (node.localName !== 'note' || (Number(text(node,'staff')) || 1) !== staff) continue;
         const rest = !!first(node,'rest'), pitched = first(node,'pitch');
         const step = text(pitched,'step'), octave = text(pitched,'octave');
@@ -79,14 +96,28 @@
         const notations = first(node,'notations');
         const ties = parts(node,'tie').concat(parts(notations,'tied'));
         const slurs = parts(notations,'slur');
+        const articulations = [];
+        for (const group of parts(notations,'articulations')) {
+          for (const art of Array.from(group.children)) {
+            if (Object.hasOwn(articulationLabels, art.localName) && !articulations.includes(art.localName))
+              articulations.push(art.localName);
+          }
+        }
+        const fermata = !!first(notations,'fermata');
+        const chord = !!first(node,'chord');
+        const dynamic = !chord && !rest && pendingDynamic ? pendingDynamic : '';
+        if (dynamic) pendingDynamic = '';
         const starts = items => items.some(e => ['start','continue'].includes(e.getAttribute('type')));
         const ends = items => items.some(e => e.getAttribute('type')==='stop');
         notes.push({
           measure:i+1, step, octave:+octave, rest, ...value,
           alter:explicit ? +explicit : (accidentalValues.get(accidental) || 0),
           natural:accidental==='natural', voice:text(node,'voice'),
-          chord:!!first(node,'chord'), grace:!!first(node,'grace'),
-          tieStart:starts(ties), tieStop:ends(ties), slurStart:starts(slurs), slurStop:ends(slurs)
+          chord, grace:!!first(node,'grace'),
+          tieStart:starts(ties), tieStop:ends(ties), slurStart:starts(slurs), slurStop:ends(slurs),
+          ...(dynamic ? {dynamic} : {}),
+          ...(articulations.length ? {articulations} : {}),
+          ...(fermata ? {fermata:true} : {})
         });
       }
     });
@@ -106,8 +137,11 @@
     const value = n.fullRest ? '整小节休止符' :
       (n.dots === 1 ? '附点' : n.dots === 2 ? '复附点' : n.dots ? '多附点' : '') +
       (lengths[n.type] || '时值待确认的') + kind;
+    const expr = (n.dynamic ? '，力度 ' + n.dynamic : '') +
+      (n.articulations?.length ? '，' + n.articulations.map(a => articulationLabels[a] || a).join('、') : '') +
+      (n.fermata ? '，延长记号' : '');
     return prefix + note + value + (n.tieStop ? '，续前音' : '') + (n.tieStart ? '，延至下一音' : '') +
-      (n.slurStart ? '，连奏开始' : '') + (n.slurStop ? '，连奏结束' : '') +
+      (n.slurStart ? '，连奏开始' : '') + (n.slurStop ? '，连奏结束' : '') + expr +
       (n.voice ? '，声部 ' + n.voice : '') + (n.grace || !n.type ? '，未转写到盲文' : '');
   }
   function dots(cell) {

@@ -57,6 +57,28 @@ test('speech identifies tuplet values, ties and notes omitted from the transcrip
   assert.equal(brf,'#C4\r\n2"D@C<K');
 });
 
+test('speech announces MusicXML dynamics, articulations and fermata in Chinese and English', () => {
+  const dyn = el('direction',[el('direction-type',[el('dynamics',[el('mf')])])]);
+  const n1 = el('note',[pitch,el('type','quarter'),el('notations',[
+    el('articulations',[el('staccato'),el('accent')]),el('fermata')
+  ])]);
+  const root = el('score-partwise',[el('part',[el('measure',[attrs,dyn,n1])])]);
+  const xml = serialize(root);
+  const env = {self:{}, TextDecoder, DOMParser: class {
+    parseFromString() { return {documentElement:root,querySelector:()=>null}; }
+  }};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../web/engine-i18n.js'),'utf8'), env);
+  vm.runInNewContext(fs.readFileSync(require.resolve('../web/score.js'),'utf8'), env);
+  const notes = env.self.Score.readNotes(xml, 0, 1);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].dynamic, 'mf');
+  assert.deepEqual(Array.from(notes[0].articulations), ['staccato', 'accent']);
+  assert.equal(notes[0].fermata, true);
+  assert.equal(env.self.Score.describe(notes[0]), 'C 4，四分音符，力度 mf，顿音、重音，延长记号');
+  assert.equal(env.EngineI18n.describe(notes[0]), 'C 4, quarter note, dynamic mf, staccato, accent, fermata');
+  assert.equal(convert(xml).brf, '#C4\r\n>MF\'8.8"?<L<K');
+});
+
 test('readXML decodes UTF-16LE/BE BOM files and ignores commented rootfiles in MXL archives', async () => {
   const env = {self:{}, TextDecoder};
   vm.runInNewContext(fs.readFileSync(require.resolve('../web/score.js'),'utf8'), env);
