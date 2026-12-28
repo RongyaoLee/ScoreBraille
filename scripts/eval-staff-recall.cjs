@@ -69,6 +69,7 @@ function run(start,count,engine,baseline) {
         if(q)stats.correct++;
         else {
           stats.wrong++;
+          console.log('DIFF',k,row,g,n.step,n.octave,n.type,s.gap,s.lines[2]/scale-(row*14+7)*g,labels.find(near)?.step,labels.find(near)?.octave);
           const x=labels.find(near);
           if(!x)stats.position++;
           else if(x.step!==n.step||x.octave!==n.octave)stats.pitch++;

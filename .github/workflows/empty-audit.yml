@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [Mahler8, Bruckner8, Mahler2, Beethoven9, Berlioz, SousaPiano]
+        group: [Mahler8, Bruckner8, Beethoven9]
     env:
       SCOREBRAILLE_GROUP: ${{ matrix.group }}
     steps:

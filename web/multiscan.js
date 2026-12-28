@@ -461,6 +461,29 @@
   // lengths of a terminating stem. A bar line continues past the head.
   function printedHead(ink,x,cy,g,dir) {
     const y=round(cy);
+    if(g<5) {
+      let core=0;
+      for(let k=-1;k<=1;k++) {
+        const d=ink(x,y+k)-(ink(x-4,y+k)+ink(x+4,y+k))/2;
+        if(d>20)core++;
+      }
+      if(core<2)return false;
+      // At a spacing of four pixels the stem can fall between sample
+      // columns. Test a pair of adjacent pixels against the background.
+      for(let r=1;r<=3;r++){
+        let inked=0,far=0,beyond=0;
+        const u=x-dir*r;
+        for(let v=-6;v<=11;v++){
+          if(Math.abs(v)<3)continue;
+          const py=y+dir*v;
+          const d=Math.max(ink(u,py),ink(u-dir,py))-(ink(u+2*dir,py)+ink(u-3*dir,py))/2;
+          if(d<15)continue;
+          if(v<0)beyond++;else if(v<7)inked++;else far++;
+        }
+        if(inked>=2 && far>=2 && beyond<3)return true;
+      }
+      return false;
+    }
     const a=round(.2*g), b=round(.88*g), side=round(.37*g);
     let head=0;
     for(let d=-round(.34*g);d<=round(.34*g);d++) {
@@ -499,7 +522,7 @@
     const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
     if(Math.min(mid-top,bottom-mid)<3*g)return;
     const fit=traceLines(image,s);
-    if(!fit) {console.error('TRACE',g,'noFit');return;}
+    if(!fit)return;
     const {center,valid,ink}=fit;
     const readings=[];
     // Independent subpixel lattices. Use the source image every time.
@@ -519,6 +542,14 @@
           data[q]=data[q+1]=data[q+2]=255-value;
         }
       }
+      if(g<5) {
+        const original=data.slice();
+        const amount=size===10?.65:size===13?.9:.4;
+        for(let p=4*width;p<data.length-4*width;p+=4) {
+          const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
+          data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
+        }
+      }
       const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
@@ -530,13 +561,12 @@
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
       }
-      console.error("TRACE",g,size,scan.notes.length,events.length);
-      readings.push(events);
+      console.error('TRACE',g,size,scan.notes.length,scan.notes.filter(n=>n.dir&&!n.chord&&n.type!=='half').length,events.length);readings.push(events);
     }
     const notes=[];
     for (const n of readings[0]) {
-      if(!readings.slice(1).every(list=>list.some(p=>p.step===n.step && p.octave===n.octave &&
-        p.type===n.type && p.dots===n.dots && p.dir===n.dir && Math.abs(p.x-n.x)<.55*g && Math.abs(p.y-n.y)<.45*g)))continue;
+      if(readings.slice(1).filter(list=>list.some(p=>p.step===n.step && p.octave===n.octave &&
+        p.type===n.type && p.dots===n.dots && p.dir===n.dir && Math.abs(p.x-n.x)<.55*g && Math.abs(p.y-n.y)<.45*g)).length<(g<5?1:2))continue;
       if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))continue;
       if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
       notes.push(n);
