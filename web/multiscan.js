@@ -482,7 +482,7 @@
     }
     for(const k of [-2,2]) {
       const edge=longest(k);
-      if(g<5 && edge<2*g)console.error("SHORT",edge); if(edge<2*g || (edge<Math.min(.16*w,8*g) && longest(-1.5*k)>1.15*edge))return;
+      if(edge<2*g || (edge<Math.min(.16*w,8*g) && longest(-1.5*k)>1.15*edge))return;
     }
     return {center,valid,ink};
   }
@@ -554,13 +554,13 @@
     let previous=0;
     for(let d=round(1.9*g);d<=round(4.1*g);d++){
       const v=y+d*dir;
-      const bg=[-12,-9,-6,6,9,12].map(dx=>ink(stem+dx,v)).sort((a,b)=>a-b)[2];
+      const bg=[-12,-9,-6,6,9,12].map(dx=>ink(stem+dx,v)).sort((a,b)=>a-b)[3];
       let peak=0;
       for(const side of [-1,1]) {
         const at=j=>ink(stem+j*side,v);
         peak=Math.max(peak,at(2)+at(3)+at(4)-3*bg);
       }
-      if(peak>335 || (peak>104 && previous>104))return false;
+      if(peak>480 || (peak>222 && previous>222))return false;
       previous=peak;
     }
     return true;
@@ -576,7 +576,6 @@
     if(!fit)return;
     const {center,valid,ink}=fit;
     const readings=[];
-    const possible=[];
     // Independent subpixel lattices. Use the source image every time.
     for (const size of [10,13,11]) {
       const scale=size/g, width=round(w*scale), height=12*size;
@@ -610,7 +609,6 @@
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
           mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
-        if(g<5)possible.push({x,step:n.step,octave:n.octave,type:n.type,dir:n.dir,size,ok:n.type!=='quarter'||bareTip(ink,x,y,g,n.dir)});
         if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
         events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
           measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
@@ -624,10 +622,6 @@
       if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))continue;
       if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
       notes.push(n);
-    }
-    if(g<5) {
-      let same=possible.filter(a=>a.size===10&&possible.some(b=>b.size!==10&&a.step===b.step&&a.octave===b.octave&&a.type===b.type&&a.dir===b.dir&&Math.abs(a.x-b.x)<.55*g));
-      console.error('COUNTS',i+1,possible.length,same.length,same.filter(a=>a.ok).length,notes.length);
     }
     if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
     return notes;
