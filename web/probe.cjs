@@ -664,16 +664,18 @@
             if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<(n.type==='half' ? .80 : .88))continue;
             if(possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
             const sx=round((n.stemX+.5)/scale-.5);
-            let support=0;
+            let support=0, crossings=0;
             for(let v=3;v<=12;v++){
               const py=y+v*n.dir;
               const peak=Math.max(ink(sx,py),ink(sx+1,py),ink(sx-1,py));
               if(peak>24+Math.max(ink(sx-2,py),ink(sx+2,py)))support++;
+              else if(peak>200 && [-4,-3,-2,2,3,4].every(dx=>ink(sx+dx,py)>200))crossings++;
             }
             // Hollow heads need a long, distinct stem. A filled head
             // can also be a merged beam corner. Require all ten samples
-            // plus the bare tip checked above before calling it a quarter.
-            if(support<(n.type==='half' ? 8 : 10))continue;
+            // plus a bare tip. Allow up to three opaque staff crossings
+            // only when the ruling continues on both sides of the stem.
+            if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
           }
           if(g<3.75) {
             if(n.type==='quarter' && !n.dots &&

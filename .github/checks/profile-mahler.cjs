@@ -20,6 +20,7 @@ function agreement(notes,i,reference=target){
 const scan=require('../../web/probe.cjs');
 const rows=base.staves.map((staff,i)=>({staff,notes:base.notes.filter(n=>n.staff===i)}));
 const empty=rows.map((r,i)=>i).filter(i=>!base.notes.some(n=>n.staff===i));
+// Compare the page after all normal and protected retries.
 const test=scan.recognize(im,opts,'auto').result;
 const out={page,removed:0,remaining:0,newRows:0,notes:0,pos:0,either:0,both:0,first:0,second:0,examples:[]};
 for(const note of base.notes)if(!test.notes.some(n=>n.x===note.x&&n.y===note.y&&n.staff===note.staff&&n.type===note.type&&n.step===note.step&&n.octave===note.octave&&n.dots===note.dots))out.removed++;
