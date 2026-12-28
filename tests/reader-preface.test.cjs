@@ -72,9 +72,11 @@ for (const lang of ['zh-CN','en']) {
     const state=page([13]);
     state.staves[1].placeholder=true;
     state.staves[2].retried=true;
+    state.staves[2].partial=true;
     for (const id of ['readAll','readHere']) {
       const {speech,positions}=await play(state,id,lang);
       assert.match(speech[0],en?/No notes read on line 13.*Line 21 rescanned/:/第 13 行仅保留位置.*第 21 行经过局部重读/);
+      assert.match(speech[0],en?/Bars may be incomplete.*before practice or embossing/:/小节可能不完整.*练习或压印前/);
       assert.equal(speech[0].split('13').length,2);
       assert.deepEqual(positions,id==='readAll'?[0,1]:[1]);
       assert.equal(speech.length,positions.length+1);

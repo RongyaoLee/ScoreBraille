@@ -14,6 +14,7 @@ on:
       - scripts/eval-multiline.cjs
       - scripts/eval-eighth.cjs
       - scripts/eval-weak-stems.cjs
+      - scripts/eval-staff-recall.cjs
       - .github/workflows/quality.yml
   pull_request:
     paths:
@@ -27,6 +28,7 @@ on:
       - scripts/eval-multiline.cjs
       - scripts/eval-eighth.cjs
       - scripts/eval-weak-stems.cjs
+      - scripts/eval-staff-recall.cjs
       - .github/workflows/quality.yml
 
 permissions:
@@ -64,3 +66,23 @@ jobs:
           node-version: 22
       - name: Guard precision and recall on 2400 additional soft-focus pages
         run: node scripts/eval-weak-stems.cjs --check
+
+  partial-staves:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d96a8e5a3468dbb095cedc85cee54c7a52791c66
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare faint staves, rests and bar lines against reader update 1
+        run: node scripts/eval-staff-recall.cjs 5000 192 previous/web --check
+      - name: Check tiny staff gaps independently
+        run: node scripts/eval-staff-recall.cjs 15000 192 previous/web --tiny --check

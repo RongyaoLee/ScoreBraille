@@ -397,6 +397,236 @@
     }
   }
 
+  // A faint or locally bent staff can fail the page-wide peak test.
+  // Track the actual ridges in overlapping windows. At least four have
+  // to agree locally and each of the five must be visible somewhere.
+  function traceLines(image, staff) {
+    const {data,width:w,height:h}=image;
+    const g=staff.gap, mid=staff.lines[2], tilt=staff.slope||0;
+    const count=Math.min(36,Math.max(10,round(w/(8*g))));
+    const stride=w/count, radius=Math.ceil(4*g);
+    const ink=(x,y)=>{
+      if(x<0||x>=w||y<0||y>=h) return 0;
+      const p=(y*w+x)*4;
+      return (255-(data[p]+2*data[p+1]+data[p+2])*.25)*data[p+3]/255;
+    };
+    const points=[], windows=[], seen=[0,0,0,0,0];
+    for(let i=0;i<count;i++) {
+      const cx=(i+.5)*stride, hist=new Float64Array(2*radius+1);
+      const a=Math.max(0,round(cx-stride*.62)), b=Math.min(w,round(cx+stride*.62));
+      for(let x=a;x<b;x++){
+        const top=round(mid+(x-w/2)*tilt)-radius;
+        for(let p=0;p<hist.length;p++) hist[p]+=ink(x,top+p)/(b-a);
+      }
+      const fits=[];
+      for(let d=-Math.floor(1.3*g);d<=1.3*g;d++){
+        const weights=[];
+        let sum=0,offset=0;
+        for(let k=-2;k<=2;k++) {
+          const v=radius+d+k*g, y=round(v);
+          const bg=(hist[round(v-.48*g)]+hist[round(v+.48*g)])/2;
+          let mass=0, moment=0, peak=0;
+          for(let p=y-1;p<=y+1;p++){
+            const value=Math.max(0,hist[p]-bg);
+            mass+=value; moment+=value*(p-v); peak=Math.max(peak,value);
+          }
+          weights.push(peak);
+          if (peak>20) {sum+=peak;offset+=peak*moment/mass;}
+        }
+        const support=weights.filter(v=>v>20).length;
+        const score=sum-12*Math.abs(d)-34*(5-support)-32*Math.abs(offset/sum);
+        if (support>=4 && score>0) fits.push({x:cx,dy:d+offset/sum,weights,score});
+      }
+      windows.push(fits.sort((a,b)=>b.score-a.score));
+    }
+    // One faint outer line can displace a four-line fit by a whole
+    // space. Use the strongest shared five-line alignment for the row.
+    let best=0, shift=0;
+    for(let d=-Math.ceil(g);d<=g;d++) {
+      let score=0;
+      for(const fits of windows) {
+        const f=fits.find(v=>Math.abs(v.dy-d)<.45*g);
+        if(f)score+=f.score+2*Math.min(...f.weights)-8*Math.abs(f.dy-d);
+      }
+      if(score>best){best=score;shift=d;}
+    }
+    for (const fits of windows) {
+      const fit=fits.find(v=>Math.abs(v.dy-shift)<.45*g);
+      if (fit) {
+        for(let k=0;k<5;k++) if (fit.weights[k]>20) seen[k]++;
+        points.push(fit);
+      }
+    }
+    if(points.length<.44*count || Math.min(...seen)<2) return;
+    const center=new Float32Array(w), valid=new Uint8Array(w);
+    for(let x=0,i=0;x<w;x++) {
+      while(i+1<points.length && points[i+1].x<x) i++;
+      const a=points[i], b=points[i+1]||a;
+      const t=Math.max(0,Math.min(1,(x-a.x)/(b.x-a.x||1)));
+      center[x]=mid+(x-w/2)*tilt+a.dy+(b.dy-a.dy)*t;
+      if(Math.min(Math.abs(x-a.x),Math.abs(x-b.x))<1.3*stride) valid[x]=1;
+    }
+    // Check for a sixth ruling outside the fit. Long narrow strokes
+    // provide better evidence than fragments of ledgers or noteheads.
+    function longest(k) {
+      let best=0, run=0;
+      const r=round(.42*g);
+      for(let x=0;x<w;x++){
+        const y=round(center[x]+k*g);
+        const peak=Math.max(ink(x,y-1),ink(x,y),ink(x,y+1));
+        const bg=Math.max(ink(x,y-r),ink(x,y+r));
+        run=peak>bg+23?run+1:0;
+        best=Math.max(best,run);
+      }
+      return best;
+    }
+    for(const k of [-2,2]) {
+      const edge=longest(k);
+      if(edge<2*g || (edge<Math.min(.16*w,8*g) && longest(-1.5*k)>1.15*edge))return;
+    }
+    return {center,valid,ink};
+  }
+
+  // Check separate horizontal slices of the original oval and two
+  // lengths of a terminating stem. A bar line continues past the head.
+  function printedHead(ink,x,cy,g,dir) {
+    const y=round(cy);
+    if(g<5) {
+      let core=0,wide=0;
+      for(let k=-1;k<=1;k++) {
+        const d=ink(x,y+k)-(ink(x-4,y+k)+ink(x+4,y+k))/2;
+        if(d>20)core++;
+        if(Math.min(ink(x-1,y+k),ink(x+1,y+k))>
+          Math.max(ink(x-4,y+k),ink(x+4,y+k))+10)wide++;
+      }
+      if(core<2 || (wide<1 && core<3))return false;
+      // At a spacing of four pixels the stem can fall between sample
+      // columns. Test a pair of adjacent pixels against the background.
+      for(let r=1;r<=3;r++){
+        let inked=0,far=0,beyond=0;
+        const u=x-dir*r;
+        for(let v=-6;v<=11;v++){
+          if(Math.abs(v)<3)continue;
+          const py=y+dir*v;
+          const d=Math.max(ink(u,py),ink(u-dir,py))-(ink(u+2*dir,py)+ink(u-3*dir,py))/2;
+          if(d<15)continue;
+          if(v<0)beyond++;else if(v<7)inked++;else far++;
+        }
+        if(inked>=2 && far>=2 && beyond<3)return true;
+      }
+      return false;
+    }
+    const a=round(.2*g), b=round(.88*g), side=round(.37*g);
+    let head=0;
+    for(let d=-round(.34*g);d<=round(.34*g);d++) {
+      const inner=Math.min(ink(x-a,y+d),ink(x+a,y+d));
+      if(inner>Math.max(ink(x-b,y+d),ink(x+b,y+d))+20)head++;
+    }
+    if(head<.35*g)return false;
+    // Measure the oval again in source pixels. Reject a stem attached
+    // to a neighbouring pitch even when the three raster passes agree.
+    let mass=0,moment=0;
+    for(let v=y-round(.85*g);v<=y+round(.85*g);v++) {
+      const val=Math.max(0,(ink(x-a,v)+ink(x+a,v)+ink(x,v))/3-
+        (ink(x-b,v)+ink(x+b,v))/2);
+      mass+=val;
+      moment+=val*(v-cy);
+    }
+    if (!mass || Math.abs(moment)>.21*g*mass) return false;
+    for(let r=round(.4*g);r<=round(.7*g);r++){
+      const u=x-dir*r;
+      let near=0,far=0,beyond=0;
+      for(let d=-round(1.7*g);d<=round(2.55*g);d++){
+        if(Math.abs(d)<.62*g)continue;
+        const v=y+dir*d;
+        if(ink(u,v)<Math.max(ink(u-side,v),ink(u+side,v))+14)continue;
+        if(d<0)beyond++;else if(d<1.53*g)near++;else far++;
+      }
+      if(near>=.32*g && far>=.29*g && near+far>=.88*g && beyond<.45*g)return true;
+    }
+    return false;
+  }
+
+  // In a tiny scan an unresolved flag or beam often looks like a
+  // quarter. Veto lateral ink around the tip relative to the same row.
+  function bareTip(ink,x,y,g,dir) {
+    const stem=x-dir*round(.54*g);
+    let previous=0;
+    for(let d=round(1.9*g);d<=round(4.1*g);d++){
+      const v=y+d*dir;
+      const bg=[-12,-9,-6,6,9,12].map(dx=>ink(stem+dx,v)).sort((a,b)=>a-b)[2];
+      let peak=0;
+      for(const side of [-1,1]) {
+        const at=j=>ink(stem+j*side,v);
+        peak=Math.max(peak,at(2)+at(3)+at(4)-3*bg);
+      }
+      if(peak>335 || (peak>104 && previous>104))return false;
+      previous=peak;
+    }
+    return true;
+  }
+
+  function readVacant(image,rows,i,options) {
+    const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
+    if (g<3.75 || g>16 || w/g>500 || w<20*g) return;
+    const top=i?(rows[i-1].staff.lines[2]+mid)/2:0;
+    const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
+    if(Math.min(mid-top,bottom-mid)<3*g)return;
+    const fit=traceLines(image,s);
+    if(!fit)return;
+    const {center,valid,ink}=fit;
+    const readings=[];
+    // Independent subpixel lattices. Use the source image every time.
+    for (const size of [10,13,11]) {
+      const scale=size/g, width=round(w*scale), height=12*size;
+      const data=new Uint8ClampedArray(4*width*height).fill(255);
+      const phase=size===10 ? 0 : size===13 ? .28 : -.28;
+      for(let j=0;j<width;j++){
+        const x=(j+.5)/scale-.5, l=Math.floor(x), dx=x-l;
+        const base=center[Math.max(0,Math.min(w-1,round(x)))];
+        for(let k=0;k<height;k++){
+          const dy=(k-height/2+phase)/scale;
+          if(mid+dy<top||mid+dy>=bottom)continue;
+          const p=base+dy, y=Math.floor(p), v=p-y;
+          const value=(1-v)*((1-dx)*ink(l,y)+dx*ink(l+1,y))+v*((1-dx)*ink(l,y+1)+dx*ink(l+1,y+1));
+          const q=(k*width+j)*4;
+          data[q]=data[q+1]=data[q+2]=255-value;
+        }
+      }
+      if(g<5) {
+        const original=data.slice();
+        const amount=size===10 ? .65 : size===13 ? .9 : .4;
+        for(let p=4*width;p<data.length-4*width;p+=4) {
+          const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
+          data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
+        }
+      }
+      const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
+      const events=[];
+      for(const [j,n] of scan.notes.entries()){
+        if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
+        const x=round((n.x+.5)/scale-.5);
+        const off=(n.y-height/2)/scale, y=round(center[x]+off);
+        if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
+          mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
+        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+        events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+          measure:1+scan.bars.filter(b=>b<n.x).length,review:'rescan'});
+      }
+      readings.push(events);
+    }
+    const notes=[];
+    for (const n of readings[0]) {
+      if(readings.slice(1).filter(list=>list.some(p=>p.step===n.step && p.octave===n.octave &&
+        p.type===n.type && p.dots===n.dots && p.dir===n.dir && Math.abs(p.x-n.x)<.55*g && Math.abs(p.y-n.y)<.45*g)).length<(g<5?1:2))continue;
+      if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))continue;
+      if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
+      notes.push(n);
+    }
+    if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
+    return notes;
+  }
+
   function recognize(image, options = {}, mode = 'auto') {
     let full, failure;
     try { full = selector.recognize(image, options, mode); } catch (e) { failure = e; }
@@ -516,6 +746,18 @@
     }
     if (!improvements && !missing) return fallback();
     rows.sort((a, b) => a.staff.lines[2] - b.staff.lines[2]);
+    if(dense && options?.advanced && omr.readStrip) {
+      for (const [i,row] of rows.entries()) {
+        if (!row.staff.placeholder || row.notes.length || row.sustained?.length) continue;
+        const notes=readVacant(image,rows,i,options);
+        if (!notes) continue;
+        row.notes=notes;
+        delete row.staff.placeholder;
+        row.staff.retried=true;
+        row.staff.partial=true;
+        disagreement=true;
+      }
+    }
     return { ...merge(image, rows, options || {}, disagreement), initialRows };
   }
 

@@ -158,7 +158,9 @@
     return (blank.length ? tr('第 '+format(blank)+' 行仅保留位置，未读出音符。请单独拍摄或核对分谱。',
       'No notes read on '+(blank.length===1?'line ':'lines ')+format(blank)+'. Positions preserved. Check the part or photograph it separately. ') : '')+
       (retry.length ? tr('第 '+format(retry)+' 行经过局部重读，请核对声部和音符。',
-        (retry.length===1?'Line ':'Lines ')+format(retry)+' rescanned. Check the part and notes. ') : '');
+        (retry.length===1?'Line ':'Lines ')+format(retry)+' rescanned. Check the part and notes. ') : '')+
+      (group('partial').length ? tr('只补回了部分候选音，小节可能不完整。练习或压印前请核对分谱和小节号。',
+        'Only some candidate notes were recovered. Bars may be incomplete. Check the part and bar numbers before practice or embossing. ') : '');
   }
   function layoutWarning() {
     return lineNotice()+positionWarning();
@@ -311,7 +313,7 @@
     }[state.scan.quality];
     const method=state.scan.multi?tr('已分行处理','Scanned by line'):state.scan.used==='enhanced'?tr('已增强锐化','Enhanced'):tr('使用原图','Original');
     // Empty staff slots have no measured horizontal bounds.
-    const clipped=state.staves.some(s=>(!s.placeholder && (s.x1<s.gap*.5 || state.canvas.width-s.x2<s.gap*.5)) ||
+    const clipped=state.staves.some(s=>(!s.placeholder && !s.partial && (s.x1<s.gap*.5 || state.canvas.width-s.x2<s.gap*.5)) ||
       s.lines[0]<s.gap || state.canvas.height-s.lines[4]<s.gap);
     const edges=clipped?tr('谱线靠近边缘，可能裁掉了音符。请将手机稍移远再拍。','Staff near an edge. Notes may be cut off. Try moving the phone farther away.'):'';
     const eighths=state.notes.filter(n=>n.type==='eighth' && !n.rest && !n.dots).length;
