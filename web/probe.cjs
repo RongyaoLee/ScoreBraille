@@ -701,7 +701,7 @@
             mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
           if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
           let reading=n;
-          if(g>=3.75 && g<=4.25 && n.type==='quarter') {
+          if(!options.noOpening && g>=3.75 && g<=4.25 && n.type==='quarter') {
             const hole=opening(ink,x,y);
             if(hole) {
               if(deep || hole!==2 || n.clutter || n.score<.8 ||
@@ -738,10 +738,10 @@
             if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
           }
           if(g<=4.25 && !deep) {
-            if(n.type==='quarter' && !n.dots &&
+            if(!options.noSpot && n.type==='quarter' && !n.dots &&
                (g<3.75 || dotSpot(ink,x,center[x]+off,g,round(2*off/g)%2===0)) &&
                possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
-            if(n.type==='eighth' && n.beams?.length &&
+            if(!options.noBeam && n.type==='eighth' && n.beams?.length &&
                splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
           }
           events.push({x,y,step:n.step,octave:n.octave,type:reading.type,duration:reading.duration,dots:n.dots||0,dir:n.dir,
