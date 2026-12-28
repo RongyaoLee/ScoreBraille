@@ -1,7 +1,7 @@
 /* Recover multiple consecutive single-voice systems from a page. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./enhance.js'), require('./omr.js'), require('./engine-i18n.js'));
+    module.exports = factory(require('./enhance.js'), require('./probe-omr.cjs'), require('./engine-i18n.js'));
   } else root.ScoreMultiScan = factory(root.ScoreEnhance, root.StaffOMR, root.EngineI18n);
 })(typeof globalThis === 'undefined' ? this : globalThis, function (selector, omr, locale) {
   'use strict';
@@ -601,15 +601,16 @@
       }
       if(g<5) {
         const original=data.slice();
-        const amount=size===10 ? .65 : size===13 ? .9 : .4;
+        const amount=.22;
         for(let p=4*width;p<data.length-4*width;p+=4) {
           const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
           data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
         }
       }
-      const side={};stat.stage.push(side);for(const exp of [.45,.56,.67,.78,.87,.96]){
-      const scan=require('./probe-omr.cjs').readStrip({data,width,height},size,options.clef||'G',g,exp);
-      for(const k of ['noStem','hollow','solid','chord','ok','stems','short','sQuarter','pass','high','ink'])side[k+exp]=[];
+      const side={};stat.stage.push(side);
+      for(const exp of [.31,.43,.54,.64]){
+      for(const k of ['single','half','plain','raw','strong','other','chord','onset','overlap','both','ink','bare'])side[k+exp]=[];
+            const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,exp);
       referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
       for(const [j,n] of scan.notes.entries()){
@@ -617,25 +618,30 @@
         const x=round((n.x+.5)/scale-.5);
         const off=(n.y-height/2)/scale, y=round(center[x]+off);
         const a={x,y,dir:d,step:n.step,octave:n.octave,type:n.type,dots:n.dots||0};
-        if(!valid[x]||x<8*g ||x>=w-4*g||Math.abs(off)>3*g||mid+off<top+.6*g||mid+off>bottom-.6*g)continue;
-        const tag=!d?'noStem':(n.chord||scan.notes[j+1]?.chord)?'chord':n.type==='half'?'hollow':'solid';
-        side[tag+exp].push(a);
-        if(tag==='solid') {
-         if(n.score>.81)side['high'+exp].push(a);
-         const chk=printedHead(ink,x,center[x]+off,g,d);
-         if(chk) {
-          side['stems'+exp].push(a);
-          if(n.type!=='quarter')side['short'+exp].push(a);else side['sQuarter'+exp].push(a);
-          if(n.type!=='quarter'||bareTip(ink,x,y,g,d))side['pass'+exp].push(a);
-         }
-        }else if(tag==='hollow'&&printedHead(ink,x,center[x]+off,g,d))side['ink'+exp].push(a);
+        if(!valid[x]||x<8*g||x>w-4*g||Math.abs(off)>3*g||mid+off<top+.75*g||mid+off>bottom-.75*g)continue;
+        function hit(k){side[k+exp].push(a)}
+        if(!n.dir||!printedHead(ink,x,center[x]+off,g,n.dir))continue;
+        const plain=bareTip(ink,x,y,g,n.dir);
+        const cols=rows.filter((r,k)=>k!==i && r.notes.some(p=>Math.abs(p.x-x)<.55*g));
+        const votes=cols.length;
+        const strong=n.score>.89&&!n.clutter;
+        const chord=n.chord||scan.notes[j+1]?.chord;
+        hit('raw');
+        if(chord){hit('chord');continue}
+        hit('single');
+        if(n.type==='half'){hit('half');if(plain)hit('ink');continue}
+        if(n.type!=='quarter'){hit('other');continue}
+        if(!n.dots)hit('plain');
+        if(strong)hit('strong');
+        if(plain)hit('bare');
+        if(votes>=1)hit('onset');
+        if(votes>=2)hit('overlap');
+        if(votes>=1&&plain)hit('both');
       }
       }
-      const events=[];
-      readings.push(events);
       // A fourth sampling lattice only adjudicates a possible two-pass
       // agreement on a larger staff. It cannot propose a new position.
-      if (false && size===11 && g>=5 && readings.some(list=>list.some(n=>
+      if (size===11 && g>=5 && readings.some(list=>list.some(n=>
         n.type!=='quarter' && readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
         scales.push(12);
     }

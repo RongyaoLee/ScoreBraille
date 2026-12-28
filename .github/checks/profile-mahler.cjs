@@ -16,7 +16,7 @@ function agreement(notes,i){
   return [other.events.length,pos,hits];
 }
 const scan=require('../../web/probe.cjs');
-const rows=base.staves.map(staff=>({staff}));
+const rows=base.staves.map((staff,i)=>({staff,notes:base.notes.filter(n=>n.staff===i)}));
 const empty=rows.map((r,i)=>i).filter(i=>!base.notes.some(n=>n.staff===i));
 const out=[];
 for(const i of empty){
@@ -34,5 +34,4 @@ for(const i of empty){
  }
  out.push(data);
 }
-const totals={};for(const row of out) for(const k in row)if(Array.isArray(row[k]))totals[k]=row[k].map((v,i)=>v+(totals[k]?.[i]||0));
-console.log('PROFILE',page,JSON.stringify([totals]));
+const totals={};for(const k of Object.keys(out[0]))if(Array.isArray(out[0][k]))totals[k]=out[0][k].map((_,j)=>out.reduce((s,x)=>s+x[k][j],0));console.log('PROFILE',page,JSON.stringify([totals]));
