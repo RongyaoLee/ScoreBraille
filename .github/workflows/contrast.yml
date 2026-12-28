@@ -1,0 +1,23 @@
+name: Assess stem evidence without changing the mobile build
+on:
+  push:
+    branches: ["test/partial-stem-evidence"]
+    paths: [".github/workflows/contrast.yml", "compare-contrast.cjs"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [priority, beamOnly, penalty, strict, short, robust, vertical]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node compare-contrast.cjs ${{ matrix.mode }}
