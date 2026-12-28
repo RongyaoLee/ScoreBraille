@@ -84,3 +84,35 @@ jobs:
           name: windows
           path: outputs/ScoreBraille-win-x64.zip
           if-no-files-found: error
+  offline-signing-kit:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: android
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          path: sign-input/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-signing-library
+          path: sign-input/library
+      - name: Build the local signer and reject a modified input
+        id: kit
+        env:
+          PYTHONUTF8: "1"
+        run: python android/build-offline-kit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScoreBraille-offline-signing-${{ steps.kit.outputs.version }}
+          path: outputs/offline-signing/
+          if-no-files-found: error
+          retention-days: 14

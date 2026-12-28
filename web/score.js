@@ -124,10 +124,12 @@
     return notes;
   }
   function pitch(n) {
+    if(n.rest && typeof Locale!=='undefined' && Locale.extra?.())return Locale.rest();
     return n.rest ? (locale?.english() ? 'Rest' : '休') :
       (n.step + ({'-2':'♭♭','-1':'♭',1:'♯',2:'𝄪'}[n.alter] || '') + n.octave);
   }
   function describe(n) {
+    if (typeof Locale!=='undefined' && Locale.extra?.())return Locale.describe(n);
     if (locale?.english()) return locale.describe(n);
     const kind = n.rest ? '休止符' : '音符';
     const prefix = (n.chord ? '和弦同奏，' : '') + (n.grace ? '倚音，' : '') +
@@ -145,6 +147,7 @@
       (n.voice ? '，声部 ' + n.voice : '') + (n.grace || !n.type ? '，未转写到盲文' : '');
   }
   function dots(cell) {
+    if (typeof Locale!=='undefined' && Locale.extra?.())return Locale.dots(cell);
     if (locale?.english()) return locale.dots(cell);
     if (cell === '\n') return '换行';
     const bits = cell.charCodeAt(0) - 0x2800;
@@ -374,5 +377,5 @@
     return {data,width,height};
   }
   return {readNotes,readXML,sustainImage,example,linesExample,pairedExample,advancedExample,image,pitch,describe,dots,types,
-    get lengths() { return locale?.english() ? locale.lengths : lengths; }};
+    get lengths() { if(typeof Locale!=='undefined' && Locale.extra?.())return Locale.durations(); return locale?.english() ? locale.lengths : lengths; }};
 });

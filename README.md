@@ -1,16 +1,24 @@
 # 谱点 · ScoreBraille
 
-**[中文在线使用](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN) · [Try in English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) · [English guide](docs/guide.en.md)**
+**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.8) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.8) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.8) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.8) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.8) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.8)**
 
-为盲人音乐学习者设计，所有功能完全免费。把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。打开后第一个按钮就是**盲人模式**。
+[中文指南](docs/start.md) · [English guide](docs/guide.en.md) · [Два такта](docs/guide.ru.md) · [두 마디 읽기](docs/guide.ko.md) · [2小節を読む](docs/guide.ja.md) · [Lire deux mesures](docs/guide.fr.md)
+
+为盲人音乐学习者设计，所有功能完全免费。把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。页面顶部可开启**盲人模式**。
+
+**[v0.3.8 使用和测试说明](docs/reader-update-3.md)** 用页面顶部的语言菜单切换六种语言。朗读使用设备上的同语种离线语音。界面语言不会改变盲文编码。Switching the language preserves the current note, edits and braille. Install a matching offline voice for speech.
+
+**[Windows v0.3.8](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.8/ScoreBraille-win-x64.zip) · [Offline web v0.3.8](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.8/ScoreBraille-web.zip) · [Android v0.3.7](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk)**
+
+如果打开的是旧版本，请先导出正在校对的内容，再刷新一次。If an older version appears, export any edits before reloading the page. The six-language version is available on the web and Windows. Android v0.3.8 is awaiting the original signature.
 
 **[网页识谱修订 2 · Reader update 2](docs/reader-update-2.md)** 选择“自动选择”和“进阶识谱”，可对密集总谱中原先未读出音符的行局部补读。补回的音符均需核对，小节可能不完整。In Auto with Advanced scan, the reader retries empty positions on dense scores. Check each flagged note and verify the bar numbers before practice or embossing.
 
-**[网页识谱修订 1 · Reader update 1](docs/reader-update-1.md)** 在网页用 Alt + Shift + N 跳至待核对音符，Alt + Shift + P 打开打印排版。安装包仍为 v0.3.7。On the web, use Alt + Shift + N to check flagged notes or Alt + Shift + P for binding. The installers below are v0.3.7.
+**[网页识谱修订 1 · Reader update 1](docs/reader-update-1.md)** 在网页用 Alt + Shift + N 跳至待核对音符，Alt + Shift + P 打开打印排版。On the web, use Alt + Shift + N to check flagged notes or Alt + Shift + P for binding.
 
 **[打印与装订](docs/start.md#打印与装订)** 支持单独试压首页、分页 BRF、盲文页码和单双面装订边。普通打印机只能印平面 A4 校样，摸读需要盲文压印机。
 
-Free, open-source music braille for blind music learners. No account, paid features or score uploads required. Available in English and Chinese. Offline music braille for Android, Windows and the web. Read music by note, bar or braille cell. Export Unicode braille, BRF and MusicXML.
+Free, open-source music braille for blind music learners. No account, paid features or score uploads required. The interface and spoken prompts support Chinese, English, Russian, Korean, Japanese and French. Offline music braille for Android, Windows and the web. Read music by note, bar or braille cell. Export Unicode braille, BRF and MusicXML.
 
 [下载最新正式版](https://github.com/RongyaoLee/ScoreBraille/releases/latest) · [读屏使用指南](docs/start.md) · [反馈需求](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose) · [参与试用](docs/community.md)
 
@@ -32,9 +40,9 @@ In Auto mode, use **Next flagged note** to hear where readings differ, or **Next
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk) · 正式签名，支持从 v0.3.4 正式包覆盖升级。早期 debug 测试包签名不同，请先导出成果。建议更新系统 WebView 并安装离线中文语音。 |
-| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
-| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
+| Android | [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk) · v0.3.7 原签名正式版，支持从 v0.3.4 正式包覆盖升级。六语版 v0.3.8 待同一证书签名，现可用手机浏览器试用。早期 debug 测试包签名不同，请先导出成果。建议更新系统 WebView 并安装离线中文语音。 |
+| Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.8/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
+| 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.8/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
 
 ## 多行练习与无障碍

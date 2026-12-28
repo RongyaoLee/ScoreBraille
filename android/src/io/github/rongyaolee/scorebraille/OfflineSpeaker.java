@@ -19,7 +19,7 @@ final class OfflineSpeaker {
     private final Context context;
     private TextToSpeech engine;
     private boolean ready;
-    private boolean english;
+    private String language = "en";
     private boolean voiceSelected;
     private float speechRate = 1.0f;
     private String pending;
@@ -36,19 +36,19 @@ final class OfflineSpeaker {
         speechRate = Double.isNaN(requested) ? 1.0f : (float) Math.max(0.60, Math.min(1.60, requested));
     }
 
-    void speak(String text, boolean useEnglish) {
-        speak(text, useEnglish, null);
+    void speak(String text, String lang) {
+        speak(text, lang, null);
     }
 
-    void speak(String text, boolean useEnglish, Completion callback) {
+    void speak(String text, String lang, Completion callback) {
         stop();
         completion = callback;
         if (text == null || text.trim().isEmpty()) {
             resolve(false);
             return;
         }
-        if (english != useEnglish) voiceSelected = false;
-        english = useEnglish;
+        if (!language.equals(lang)) voiceSelected = false;
+        language = lang;
         pending = text;
         main.postDelayed(timeout, 30000L);
         try {
@@ -116,13 +116,13 @@ final class OfflineSpeaker {
     private boolean selectVoice() {
         Set<Voice> voices = engine.getVoices();
         if (voices == null) return false;
-        String language = english ? "en" : "zh";
-        String region = english ? "US" : "CN";
+        String region = "en".equals(language) ? "US" : "zh".equals(language) ? "CN" :
+                "ko".equals(language) ? "KR" : "ja".equals(language) ? "JP" : language.toUpperCase(java.util.Locale.ROOT);
         Voice chosen = null;
         for (Voice voice : voices) {
             if (voice == null || voice.getLocale() == null) continue;
             String code = voice.getLocale().getLanguage();
-            boolean matchesLanguage = language.equals(code) || (!english && "cmn".equals(code));
+            boolean matchesLanguage = language.equals(code) || ("zh".equals(language) && "cmn".equals(code));
             if (!matchesLanguage) continue;
             if (voice.isNetworkConnectionRequired()
                     || (voice.getFeatures() != null && voice.getFeatures().contains(
@@ -148,8 +148,8 @@ final class OfflineSpeaker {
         for (int start = 0; start < text.length();) {
             int end = Math.min(start + limit, text.length());
             if (end < text.length()) {
-                int punctuation = text.lastIndexOf(english ? '.' : '。', end - 1);
-                if (english && punctuation <= start) punctuation = text.lastIndexOf(' ', end - 1);
+                int punctuation = Math.max(text.lastIndexOf('.', end - 1), text.lastIndexOf('。', end - 1));
+                if (punctuation <= start) punctuation = text.lastIndexOf(' ', end - 1);
                 if (punctuation > start) end = punctuation + 1;
                 if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
             }
@@ -166,10 +166,16 @@ final class OfflineSpeaker {
 
     private void error() {
         close();
-        Toast.makeText(context, english
-                ? "Speech unavailable. Install or enable an offline English voice in Settings."
-                : "无法朗读，请在系统设置中安装或启用中文离线语音包",
-                Toast.LENGTH_LONG).show();
+        String notice;
+        switch(language) {
+            case "zh": notice="无法朗读，请在系统设置中安装或启用中文离线语音包"; break;
+            case "ru": notice="Установите или включите русский голос для работы без сети."; break;
+            case "ko": notice="기기 설정에서 한국어 오프라인 음성을 설치하거나 켜세요."; break;
+            case "ja": notice="設定で日本語のオフライン音声を有効にしてください。"; break;
+            case "fr": notice="Installez ou activez une voix française hors ligne dans les réglages."; break;
+            default: notice="Speech unavailable. Install or enable an offline English voice in Settings.";
+        }
+        Toast.makeText(context,notice,Toast.LENGTH_LONG).show();
     }
 
     void stop() {

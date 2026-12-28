@@ -27,7 +27,7 @@ test('Every visible Chinese UI string in web/index.html has an English entry in 
     .replace(/<style[\s\S]*?<\/style>/g, '')
     .replace(/<[^>]+>/g, '\n');
   const zhNodes = [...new Set(textOnly.split('\n').map(s => s.trim()).filter(s => /[\u4e00-\u9fff]/.test(s)))];
-  const missing = zhNodes.filter(k => k !== '谱点' && !/^\d+ 方$/.test(k) && !localeJs.includes("'" + k + "'") && !localeJs.includes('"' + k + '"'));
+  const missing = zhNodes.filter(k => !['谱点', '中文', '日本語'].includes(k) && !/^\d+ 方$/.test(k) && !localeJs.includes("'" + k + "'") && !localeJs.includes('"' + k + '"'));
   assert.deepEqual(missing, []);
 });
 

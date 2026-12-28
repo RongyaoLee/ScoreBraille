@@ -6,7 +6,7 @@ ScoreBraille runs on Android 6.0 or newer. Keep Android System WebView up to dat
 
 1. Select English and try the built-in sample. With TalkBack, swipe to move and double-tap to activate a control.
 2. Use the camera button for a new photo, or import an image, MusicXML or MXL. Keep the paper flat, avoid shadows, and hold the camera parallel to the page. Review the notes, durations and braille before exporting.
-3. To read notes aloud, install an offline English or Chinese voice in your Android text-to-speech settings. Switching languages stops the previous reading. A screen reader can still read the text and dot numbers without a matching app voice.
+3. To read notes aloud, install an offline voice for the selected language (Chinese, English, Russian, Korean, Japanese or French) in your Android text-to-speech settings. Switching languages stops the previous reading. A screen reader can still read the text and dot numbers without a matching app voice.
 4. Export to a location you choose before leaving. The app requests no internet, camera or storage permissions. Your chosen file provider may sync exported files to the cloud.
 
 The system camera writes a JPEG to one temporary file in the app cache. ScoreBraille deletes its copy after reading or cancellation. If the camera cannot supply a JPEG, take a photo separately and use the file picker. The camera app controls its own storage and backup settings.
@@ -21,10 +21,10 @@ For a test APK use JDK 17, Python 3.9+ and the Android SDK. Set `ANDROID_HOME`, 
 
 1. 首次启动后试用示例。点“盲人模式”，用 TalkBack 左右滑动，双击选择。可以跳到逐音听读、盲文或校对区域。
 2. 可以点拍照按钮调用系统相机，也可点“导入乐谱”选择谱图、MusicXML 或 MXL。拍摄时把纸张铺平，避开阴影，手机尽量平行于纸面，让谱线保持水平。
-3. 用“上一音”“下一音”检查音高与时值，再听本小节。切换界面语言会停止当前朗读。若听不到朗读，请在系统文字转语音设置里启用对应的中文或英文离线语音并检查媒体音量。未安装离线语音也可用读屏软件阅读文字与点号。
+3. 用“上一音”“下一音”检查音高与时值，再听本小节。切换界面语言会停止当前朗读。若听不到朗读，请在系统文字转语音设置里启用与所选语言匹配的离线语音并检查媒体音量。未安装离线语音也可用读屏软件阅读文字与点号。
 4. 导出盲文、BRF 或 MusicXML 时，选择保存位置并确认。用文件管理器核对文件名和后缀。应用退出后当前编辑可能丢失，建议先导出。
 
-应用未声明联网、相机或存储权限。系统文件选择器只向应用提供选定的文件。选择云盘可能触发相应文件服务同步。朗读会调用手机所选语音引擎中已安装、标为无需网络的中文或英文语音。点击 GitHub 链接可复制地址到其他浏览器。
+应用未声明联网、相机或存储权限。系统文件选择器只向应用提供选定的文件。选择云盘可能触发相应文件服务同步。朗读会调用手机所选语音引擎中已安装、标为无需网络且与界面语言匹配的语音。点击 GitHub 链接可复制地址到其他浏览器。
 
 拍照时，谱点仅将一个临时文件的读写权限授予系统相机。返回后收回授权，读入或取消后删除应用缓存中的副本。若应用意外中止，下次启动将清理该文件。系统相机自行管理相册和备份。若相机不支持返回 JPEG，可先拍照再从文件导入。
 
@@ -46,6 +46,8 @@ python3 android/build.py
 Release APKs from v0.3.2 use a persistent certificate. Export your work, check the saved files, then uninstall older debug builds before installing the release. Do not uninstall for routine updates with the same signing certificate.
 
 ### 维护者离线签名
+
+从 v0.3.8 起，原签名维护者可从成功的主分支构建中下载 ScoreBraille-offline-signing 对应版本的压缩包。确认来源和日志内的校验值，完整解压，在原 Windows 账户下运行 SignOffline.exe，使用原签名。不要发送密钥、密码、签名目录或 DPAPI 文件。签名完成后只提交 ScoreBraille-release.apk。以下手动签名流程仍然可用。
 
 1. 递增 Android 清单版本，更新 VERSION 和发布说明，等待主分支构建完成。下载并核对该次构建的 android-unsigned 和 offline-signing-library 产物及日志中的 SHA-256。仅使用来自 Google Maven 的已验证 apksig 库。
 2. 在原签名 Windows 用户下运行 `./android/sign-windows.ps1 -Apk PATH/ScoreBraille-unsigned.apk -ApkSig PATH/apksig.jar`。私钥和 DPAPI 文件只保存在本机。请提前规划加密的离线恢复备份，DPAPI 与 Windows 用户环境绑定。已有签名时不要重新初始化，切勿上传密钥、密码或整个构建目录。

@@ -1,7 +1,10 @@
 {
-  "tag": "v0.3.7",
-  "run": 52207108352,
-  "source": "176e43e719012219abe4cf844a74f8a50b9d1cc6",
-  "signed_apk_blob": "1213e56b2ed9b2eeb7e8bf3cd9107a34fe9a1e03",
-  "signed_apk_sha256": "06bd4f115b8d982f2168409823dbfb1e404b04208ae1b3078351c1a3346a9fe8"
+  "tag": "v0.3.8",
+  "run": 52221180153,
+  "source": "5f004f79d94bcf1a6e084b03687af6deb14326e8",
+  "platforms": [
+    "web",
+    "windows"
+  ],
+  "unsigned_apk_sha256": "064224062c3153354782e069a7f3e24c88b0fff06a0abe5492ff6902c9eeeb5a"
 }
