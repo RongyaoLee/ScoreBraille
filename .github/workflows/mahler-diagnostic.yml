@@ -6,6 +6,9 @@ permissions:
   contents: read
 jobs:
   check:
+    strategy:
+      matrix:
+        pages: ['208,211', '212,213,214']
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     steps:
@@ -21,4 +24,4 @@ jobs:
             sudo apt-get install -y --no-install-recommends poppler-utils
           fi
           cd .github/checks
-          python3 -u profile-mahler.py
+          python3 -u profile-mahler.py '${{ matrix.pages }}'

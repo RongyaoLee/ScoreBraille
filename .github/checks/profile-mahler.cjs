@@ -20,21 +20,21 @@ function agreement(notes,i,reference=target){
 const scan=require('../../web/probe.cjs');
 const rows=base.staves.map((staff,i)=>({staff,notes:base.notes.filter(n=>n.staff===i)}));
 const empty=rows.map((r,i)=>i).filter(i=>!base.notes.some(n=>n.staff===i));
-const test=scan.recognize(im,opts,'auto').result;
-if(base.staves.length!==test.staves.length||base.staves.some((s,i)=>s.lines[2]!==test.staves[i].lines[2]))throw Error('Staff geometry changed');
-const out={page,rows:base.staves.length,empty:empty.length,removed:0,remaining:0,newRows:0,notes:0,pos:0,either:0,both:0,first:0,second:0,examples:[]};
-for(const note of base.notes)if(!test.notes.some(n=>n.x===note.x&&n.y===note.y&&n.staff===note.staff&&n.type===note.type&&n.step===note.step&&n.octave===note.octave&&n.dots===note.dots))out.removed++;
-for(const i of empty){
- const notes=test.notes.filter(n=>n.staff===i);
- if(!notes.length){out.remaining++;continue}
- out.notes+=notes.length;out.newRows++;let pos=0,hits=0;
- for(const n of notes){
-   if(n.review!=='rescan'||!test.staves[i].partial)throw Error("Unflagged reread");
-   const a=agreement([n],i),b=agreement([n],i,alt);
-   out.pos+=Math.max(a[1],b[1]);pos+=Math.max(a[1],b[1]);out.first+=a[2];out.second+=b[2];
-   out.either+=Math.max(a[2],b[2]);hits+=Math.max(a[2],b[2]);out.both+=Math.min(a[2],b[2]);
+const hist={}, features=[];
+for(const i of [...empty,...rows.map((r,k)=>k).filter(k=>rows[k].staff.retried&&rows[k].notes.length)]){
+ const stat={},g=rows[i].staff.gap,flag=+!!rows[i].notes.length;
+ scan.readVacant(im,rows,i,opts,stat);
+ const key=[Math.round(g*4)/4,!!stat.passes,flag].join(':');
+ hist[key]=(hist[key]||0)+1;
+ if(!stat.passes||stat.passes.length!==3)continue;
+ const abc=stat.passes;
+ for(let t=0;t<2;t++)for(let n of abc[t]){
+  const near=abc.map(a=>a.find(p=>Math.abs(p.x-n.x)<.45*g && Math.abs(p.y-n.y)<.4*g && n.type===p.type && n.dir===p.dir && n.step===p.step&&n.octave===p.octave)).filter(Boolean);
+  if(near.length<2||t>0&&abc[0].some(p=>Math.abs(p.x-n.x)<g))continue;
+  const x=agreement([n],i),y=agreement([n],i,alt);
+  const dissent=abc.some(a=>a.some(p=>Math.abs(p.x-n.x)<1.16*g&&!near.includes(p)));
+  const f=n.metrics.map((v,i)=>(i===6?Math.max:Math.min)(...near.map(p=>p.metrics[i])));
+  features.push([flag,+(n.type==='half'),near.length,+dissent,...f,Math.max(x[1],y[1]),Math.max(x[2],y[2]),Math.min(x[2],y[2])]);
  }
- out.examples.push([i+1,notes.length,pos,hits]);
 }
-console.log('VERIFY',JSON.stringify(out));
-if(out.removed)throw Error('Existing note disappeared');
+console.log('PROFILE',page,JSON.stringify({hist,features}));

@@ -470,7 +470,7 @@
     // provide better evidence than fragments of ledgers or noteheads.
     function longest(k) {
       let best=0, run=0;
-      const r=round(.42*g);
+      const r=Math.max(2,round(.42*g));
       for(let x=0;x<w;x++){
         const y=round(center[x]+k*g);
         const peak=Math.max(ink(x,y-1),ink(x,y),ink(x,y+1));
@@ -566,103 +566,181 @@
     return true;
   }
 
+  // A low-resolution dot can be too small for the duration reader.
+  // Do not turn its residual ink into a confident undotted quarter.
+  function possibleDot(ink,x,y,g,onLine) {
+    const row=round(y-(onLine ? .5*g : 0));
+    for(let a=x+round(.9*g);a<=x+round(1.55*g);a++){
+      for(let b=row-1;b<=row+1;b++){
+        const bg=[-3,-2,2,3].map(t=>ink(a+t,b)).sort((p,q)=>p-q)[1];
+        if(ink(a,b)-bg>37)return true;
+      }
+    }
+    return false;
+  }
+
+  // Sample between two stems in original pixels. Two dark ridges
+  // separated by a valley can be a pair of merged sixteenth beams.
+  // Veto the eighth reading without inventing a new duration.
+  function splitBeam(notes,j,scale,height,center,ink,g) {
+    const p=notes[j], q=notes[j+(p.beams[0]==='begin'?1:-1)];
+    if(!q?.beams?.length || q.dir!==p.dir)return false;
+    const x0=(p.stemX+.5)/scale-.5, x1=(q.stemX+.5)/scale-.5;
+    const l=round(Math.min(x0,x1)), r=round(Math.max(x0,x1));
+    if(!(r-l>=1.7*g && r-l<=8*g))return false;
+    const band=[];
+    for(let d=round(1.7*g);d<=round(4.7*g);d++) {
+      let sum=0;
+      for(let x=l+1;x<r;x++) {
+        const y=round(center[x]+(p.y-height/2+(x-x0)*(q.y-p.y)/(x1-x0))/scale+d*p.dir);
+        sum+=ink(x,y)-(ink(l-4,y)+ink(r+4,y))*.5;
+      }
+      band.push(sum/(r-l-1));
+    }
+    return band.some((v,i)=>v>73 && band.some((u,j)=>j-i>=2 && j-i<=5 &&
+      u>73 && Math.min(...band.slice(i+1,j))<.5*Math.min(v,u)));
+  }
+
   function readVacant(image,rows,i,options) {
     const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
-    if (g<3.75 || g>16 || w/g>500 || w<20*g) return;
+    if (g<3.5 || g>16 || w/g>500 || w<20*g) return;
     const top=i?(rows[i-1].staff.lines[2]+mid)/2:0;
     const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
     if(Math.min(mid-top,bottom-mid)<3*g)return;
     const fit=traceLines(image,s);
     if(!fit)return;
     const {center,valid,ink}=fit;
-    const readings=[];
-    let referenceBars;
-    // Independent subpixel lattices. Use the source image every time.
-    const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
-      p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
-      Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
-    const scales=[10,13,11];
-    for (const size of scales) {
-      const scale=size/g, width=round(w*scale), height=12*size;
-      const data=new Uint8ClampedArray(4*width*height).fill(255);
-      const phase=size===10 ? 0 : size===13 ? .28 : size===12 ? .12 : -.28;
-      for(let j=0;j<width;j++){
-        const x=(j+.5)/scale-.5, l=Math.floor(x), dx=x-l;
-        const base=center[Math.max(0,Math.min(w-1,round(x)))];
-        for(let k=0;k<height;k++){
-          const dy=(k-height/2+phase)/scale;
-          if(mid+dy<top||mid+dy>=bottom)continue;
-          const p=base+dy, y=Math.floor(p), v=p-y;
-          const value=(1-v)*((1-dx)*ink(l,y)+dx*ink(l+1,y))+v*((1-dx)*ink(l,y+1)+dx*ink(l+1,y+1));
-          const q=(k*width+j)*4;
-          data[q]=data[q+1]=data[q+2]=255-value;
+    // Only empty rows in dense scores can reach the second profile.
+    // Keep both attempts on the same measured staff, without borrowing
+    // pitches or durations from neighbouring parts.
+    const normal=sample(false);
+    if(normal || g<3.75 || g>=5 || rows.length<7)return normal;
+    return sample(true);
+
+    function sample(deep) {
+      const readings=[];
+      let referenceBars;
+      // Independent subpixel lattices. Use the source image every time.
+      const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
+        p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
+        Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
+      const scales=[10,13,11];
+      for (const size of scales) {
+        const scale=size/g, width=round(w*scale), height=12*size;
+        const data=new Uint8ClampedArray(4*width*height).fill(255);
+        const phase=size===10 ? 0 : size===13 ? .28 : size===12 ? .12 : -.28;
+        for(let j=0;j<width;j++){
+          const x=(j+.5)/scale-.5, l=Math.floor(x), dx=x-l;
+          const base=center[Math.max(0,Math.min(w-1,round(x)))];
+          for(let k=0;k<height;k++){
+            const dy=(k-height/2+phase)/scale;
+            if(mid+dy<top||mid+dy>=bottom)continue;
+            const p=base+dy, y=Math.floor(p), v=p-y;
+            const value=(1-v)*((1-dx)*ink(l,y)+dx*ink(l+1,y))+v*((1-dx)*ink(l,y+1)+dx*ink(l+1,y+1));
+            const q=(k*width+j)*4;
+            data[q]=data[q+1]=data[q+2]=255-value;
+          }
         }
+        if(g<5) {
+          const original=data.slice();
+          const amount=deep ? .22 : size===10 ? .65 : size===13 ? .9 : .4;
+          for(let p=4*width;p<data.length-4*width;p+=4) {
+            const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
+            data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
+          }
+        }
+        const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,deep);
+        referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
+        const events=[];
+        for(const [j,n] of scan.notes.entries()){
+          if(!n.dir || n.chord || scan.notes[j+1]?.chord || (!deep && n.type==='half') || n.type==='whole') continue;
+          const x=round((n.x+.5)/scale-.5);
+          const off=(n.y-height/2)/scale, y=round(center[x]+off);
+          if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
+            mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
+          if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+          if(deep) {
+            if(n.type!=='quarter' && n.type!=='half')continue;
+            if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<(n.type==='half' ? .80 : .88))continue;
+            if(possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+            const sx=round((n.stemX+.5)/scale-.5);
+            let support=0, crossings=0;
+            for(let v=3;v<=12;v++){
+              const py=y+v*n.dir;
+              const peak=Math.max(ink(sx,py),ink(sx+1,py),ink(sx-1,py));
+              if(peak>24+Math.max(ink(sx-2,py),ink(sx+2,py)))support++;
+              else if(peak>200 && [-4,-3,-2,2,3,4].every(dx=>ink(sx+dx,py)>200))crossings++;
+            }
+            // Hollow heads need a long, distinct stem. A filled head
+            // can also be a merged beam corner. Require all ten samples
+            // plus a bare tip. Allow up to three opaque staff crossings
+            // only when the ruling continues on both sides of the stem.
+            if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
+          }
+          if(g<3.75) {
+            if(n.type==='quarter' && !n.dots &&
+               possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+            if(n.type==='eighth' && n.beams?.length &&
+               splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
+          }
+          events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+            measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
+        }
+        // Require unanimity on the darker profile. Stop as soon as
+        // the first two passes have no possible match.
+        if(deep && (!events.length || (readings.length===1 &&
+            !readings[0].some(n=>events.some(p=>same(p,n,.45,.4))))))return;
+        readings.push(events);
+        // A fourth sampling lattice only adjudicates a possible two-pass
+        // agreement on a larger staff. It cannot propose a new position.
+        if (size===11 && g>=5 && readings.some(list=>list.some(n=>
+          n.type!=='quarter' && readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
+          scales.push(12);
       }
+      const notes=[];
+      function accept(n) {
+        if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))return;
+        if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
+        notes.push(n);
+      }
+      if(deep) {
+        for(const n of readings[0]) {
+          if(readings.slice(1).every(list=>list.some(p=>same(p,n,.45,.4))))accept(n);
+        }
+        return notes.length ? notes : undefined;
+      }
+      for(const n of readings[0]) {
+        const votes=readings.slice(1,3).filter(list=>list.some(p=>same(p,n,.55,.45)));
+        if(votes.length>=(g<5?1:2))accept(n);
+      }
+      // At small gaps the middle scale can miss a head that both other
+      // passes found. A nearby dissenting read takes priority over recovery.
       if(g<5) {
-        const original=data.slice();
-        const amount=size===10 ? .65 : size===13 ? .9 : .4;
-        for(let p=4*width;p<data.length-4*width;p+=4) {
-          const d=4*original[p]-original[p-4]-original[p+4]-original[p-4*width]-original[p+4*width];
-          data[p]=data[p+1]=data[p+2]=original[p]+amount*d;
+        for(const n of readings[1]){
+          if(readings[0].some(p=>Math.abs(p.x-n.x)<1.16*g))continue;
+          if(readings[2].some(p=>same(p,n,.4,.4)))accept(n);
         }
+        notes.sort((a,b)=>a.x-b.x);
       }
-      const scan=omr.readStrip({data,width,height},size,options.clef||'G',g);
-      referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
-      const events=[];
-      for(const [j,n] of scan.notes.entries()){
-        if(!n.dir || n.chord || scan.notes[j+1]?.chord || n.type==='half' || n.type==='whole') continue;
-        const x=round((n.x+.5)/scale-.5);
-        const off=(n.y-height/2)/scale, y=round(center[x]+off);
-        if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
-          mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
-        if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
-        events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
-          measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
+      if (readings[3]) {
+        // An isolated quarter may actually be a short note with an
+        // unresolved beam. It must not unlock a row on the extra pass.
+        if (notes.length && notes.at(-1).x-notes[0].x<3*g) {
+          for(let j=notes.length-1;j>=0;j--)if(notes[j].type==='quarter')notes.splice(j,1);
+        }
+        for(const n of readings[3]){
+          // Missing flags and merged beams can mimic a quarter. Keep the
+          // stricter original rule for a quarter, including dotted ones.
+          if (n.type==='quarter') continue;
+          const close=readings.slice(0,3).map(list=>list.filter(p=>Math.abs(p.x-n.x)<1.16*g));
+          if(close.filter(list=>list.length).length===2 &&
+              close.every(list=>!list.length || (list.length===1 && same(list[0],n,.35,.35))))accept(n);
+        }
+        notes.sort((a,b)=>a.x-b.x);
       }
-      readings.push(events);
-      // A fourth sampling lattice only adjudicates a possible two-pass
-      // agreement on a larger staff. It cannot propose a new position.
-      if (size===11 && g>=5 && readings.some(list=>list.some(n=>
-        n.type!=='quarter' && readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
-        scales.push(12);
+      if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
+      return notes;
     }
-    const notes=[];
-    function accept(n) {
-      if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))return;
-      if(options.fifths)n.alter=omr.keyAlter(n.step,options.fifths);
-      notes.push(n);
-    }
-    for(const n of readings[0]) {
-      const votes=readings.slice(1,3).filter(list=>list.some(p=>same(p,n,.55,.45)));
-      if(votes.length>=(g<5?1:2))accept(n);
-    }
-    // At small gaps the middle scale can miss a head that both other
-    // passes found. A nearby dissenting read takes priority over recovery.
-    if(g<5) {
-      for(const n of readings[1]){
-        if(readings[0].some(p=>Math.abs(p.x-n.x)<1.16*g))continue;
-        if(readings[2].some(p=>same(p,n,.4,.4)))accept(n);
-      }
-      notes.sort((a,b)=>a.x-b.x);
-    }
-    if (readings[3]) {
-      // An isolated quarter may actually be a short note with an
-      // unresolved beam. It must not unlock a row on the extra pass.
-      if (notes.length && notes.at(-1).x-notes[0].x<3*g) {
-        for(let j=notes.length-1;j>=0;j--)if(notes[j].type==='quarter')notes.splice(j,1);
-      }
-      for(const n of readings[3]){
-        // Missing flags and merged beams can mimic a quarter. Keep the
-        // stricter original rule for a quarter, including dotted ones.
-        if (n.type==='quarter') continue;
-        const close=readings.slice(0,3).map(list=>list.filter(p=>Math.abs(p.x-n.x)<1.16*g));
-        if(close.filter(list=>list.length).length===2 &&
-            close.every(list=>!list.length || (list.length===1 && same(list[0],n,.35,.35))))accept(n);
-      }
-      notes.sort((a,b)=>a.x-b.x);
-    }
-    if(notes.length<2 || notes.at(-1).x-notes[0].x<3*g)return;
-    return notes;
   }
 
   function recognize(image, options = {}, mode = 'auto') {
@@ -1008,5 +1086,5 @@
     return conflict;
   }
 
-  return { recognize, bands, layoutRisk };
+  return { recognize, bands, layoutRisk, readVacant };
 });

@@ -601,9 +601,9 @@
       u>73 && Math.min(...band.slice(i+1,j))<.5*Math.min(v,u)));
   }
 
-  function readVacant(image,rows,i,options) {
+  function readVacant(image,rows,i,options,stats) {
     const s=rows[i].staff, g=s.gap, mid=s.lines[2], w=image.width;
-    if (g<3.5 || g>16 || w/g>500 || w<20*g) return;
+    if (g<3.25 || g>16 || w/g>500 || w<20*g) return;
     const top=i?(rows[i-1].staff.lines[2]+mid)/2:0;
     const bottom=i+1<rows.length?(rows[i+1].staff.lines[2]+mid)/2:image.height;
     if(Math.min(mid-top,bottom-mid)<3*g)return;
@@ -613,6 +613,8 @@
     // Only empty rows in dense scores can reach the second profile.
     // Keep both attempts on the same measured staff, without borrowing
     // pitches or durations from neighbouring parts.
+    stats.passes=[];
+    if(g>=3.25&&g<5.5)return sample(true);
     const normal=sample(false);
     if(normal || g<3.75 || g>=5 || rows.length<7)return normal;
     return sample(true);
@@ -651,18 +653,17 @@
         }
         const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,deep);
         referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
-        const events=[];
+        const events=[];stats.passes.push(events);
         for(const [j,n] of scan.notes.entries()){
           if(!n.dir || n.chord || scan.notes[j+1]?.chord || (!deep && n.type==='half') || n.type==='whole') continue;
           const x=round((n.x+.5)/scale-.5);
           const off=(n.y-height/2)/scale, y=round(center[x]+off);
           if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
             mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
-          if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
+          let metrics=[];
           if(deep) {
             if(n.type!=='quarter' && n.type!=='half')continue;
-            if(x<Math.max(.12*w,10*g) || x>w-5*g || n.dots || n.clutter || n.score<(n.type==='half' ? .80 : .88))continue;
-            if(possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
+            if(x<Math.max(.10*w,10*g) || x>w-5*g || n.dots)continue;
             const sx=round((n.stemX+.5)/scale-.5);
             let support=0, crossings=0;
             for(let v=3;v<=12;v++){
@@ -675,21 +676,21 @@
             // can also be a merged beam corner. Require all ten samples
             // plus a bare tip. Allow up to three opaque staff crossings
             // only when the ruling continues on both sides of the stem.
-            if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
+            let mass=0,delta=0;
+            for(let d=-3;d<=3;d++){let v=Math.max(0,ink(x,y+d)-.5*(ink(x+4,y+d)+ink(x-4,y+d)));mass+=v;delta+=v*(y+d-center[x]-off)}
+            metrics=[support,crossings,round(n.score*100),+!n.clutter,+!possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0),+bareTip(ink,x,y,g,n.dir),round(100*Math.abs(delta)/(mass+1)),round(mass),+(x>=.12*w)];
           }
-          if(g<3.75) {
+          if(!deep && g<3.75) {
             if(n.type==='quarter' && !n.dots &&
                possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
             if(n.type==='eighth' && n.beams?.length &&
                splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
           }
-          events.push({x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+          events.push({metrics,x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
             measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
         }
         // Require unanimity on the darker profile. Stop as soon as
         // the first two passes have no possible match.
-        if(deep && (!events.length || (readings.length===1 &&
-            !readings[0].some(n=>events.some(p=>same(p,n,.45,.4))))))return;
         readings.push(events);
         // A fourth sampling lattice only adjudicates a possible two-pass
         // agreement on a larger staff. It cannot propose a new position.

@@ -1,9 +1,10 @@
+import sys
 from symphony import *
 with TemporaryDirectory() as folder:
     root=Path(folder)
     file=source('Mahler8',root)
     assert file
-    for page in (207,208,211,215,216):
+    for page in map(int,sys.argv[1].split(',')):
         paths=[]
         for size in (1536,2700):
             target=root/str(size)
