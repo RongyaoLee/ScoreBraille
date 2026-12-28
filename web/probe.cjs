@@ -608,8 +608,8 @@
         }
       }
       const side={};stat.stage.push(side);
-      for(const exp of [.31,.43,.54,.64]){
-      for(const k of ['single','half','plain','raw','strong','other','chord','onset','overlap','both','ink','bare'])side[k+exp]=[];
+      for(const exp of [.34,.46,.55]){
+      for(const k of ['single','half','plain','raw','strong','other','chord','onset','overlap','both','ink','bare','clean','aligned','stable','strict','long','nice','hfull','hsingle'])side[k+exp]=[];
             const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,exp);
       referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
       const events=[];
@@ -629,7 +629,14 @@
         hit('raw');
         if(chord){hit('chord');continue}
         hit('single');
-        if(n.type==='half'){hit('half');if(plain)hit('ink');continue}
+        const sx=round((n.stemX+.5)/scale-.5);
+        let m=0;
+        for(let h=3;h<=12;h++) {
+          let py=y+h*n.dir;
+          let val=Math.max(ink(sx,py),ink(sx+1,py),ink(sx-1,py))-Math.max(ink(sx-2,py),ink(sx+2,py));
+          if(val>24)m++;
+        }
+        if(n.type==='half'){hit('half');if(plain)hit('ink');if(votes&&m>=4)hit('hfull');if(votes&&plain)hit('hsingle');continue}
         if(n.type!=='quarter'){hit('other');continue}
         if(!n.dots)hit('plain');
         if(strong)hit('strong');
@@ -637,8 +644,15 @@
         if(votes>=1)hit('onset');
         if(votes>=2)hit('overlap');
         if(votes>=1&&plain)hit('both');
+        if(m>=5)hit('long');
+        if(m>=5&&plain)hit('clean');
+        if(m>=5&&votes)hit('aligned');
+        if(m>=5&&votes&&plain)hit('strict');
+        if(votes&&n.score>=.9)hit('stable');
+        if(plain&&strong)hit('nice');
       }
       }
+      readings.push([]);
       // A fourth sampling lattice only adjudicates a possible two-pass
       // agreement on a larger staff. It cannot propose a new position.
       if (size===11 && g>=5 && readings.some(list=>list.some(n=>
