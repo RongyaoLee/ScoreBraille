@@ -105,7 +105,8 @@
     conflict:["记号与音高数值冲突，读出的是音高数值","sign conflicts with pitch, using pitch value","знак противоречит высоте, читается высота","기호와 음높이가 달라 음높이 값을 읽음","記号と音高が不一致、音高の値を使用","signe et hauteur en conflit, valeur de hauteur utilisée"],
     special:["特殊记号或调号，请查原谱","unusual sign or key, check the score","особый знак или тональность, сверьте","특수 기호나 조표 확인","特殊な記号・調号、原譜を確認","signe ou armure particulière à vérifier"],
     edited:["手动变音","manual alteration","ручное изменение","수동 변경","手動の変化","altération manuelle"],
-    keyOrEdit:["按设置或手动修改","from settings or edits","по настройке или правке","설정 또는 수정값","設定または編集による","selon réglage ou correction"]
+    keyOrEdit:["按设置或手动修改","from settings or edits","по настройке или правке","설정 또는 수정값","設定または編集による","selon réglage ou correction"],
+    shortcut:["按 Alt + Shift + M 打开逐小节校对。","Press Alt + Shift + M to check bars against your teaching copy. ","Alt + Shift + M открывает сверку по тактам. ","Alt + Shift + M으로 마디별 대조를 여세요. ","Alt + Shift + M で小節ごとの照合を開きます。","Alt + Maj + M ouvre la vérification par mesure. "]
   };
 
   function format(lang,key,...args) {
@@ -168,7 +169,10 @@
     function reset() {
       panel.hidden=$('goCheck').hidden=!!state.longVoice;
       shown=selected=null;
-      if(state.longVoice) return;
+      if(state.longVoice) {
+        $('checkShortcut').textContent='';
+        return;
+      }
       if(source!==state.notes) {
         source=state.notes;
         data=session(source,state.canvas?{}:state.result);

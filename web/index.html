@@ -55,7 +55,7 @@
 <p id="formats" class="sr">支持 PNG、JPG、WebP 图片，MusicXML、XML 和 MXL 乐谱。</p>
 <section id="guide" hidden aria-labelledby="guideTitle"><h2 id="guideTitle">盲人模式已开启</h2>
 <p>先选“导入乐谱”，或使用当前示例。可直接听读，按小节或逐音检查，再导出盲文。所有功能都能用键盘或读屏手势操作。</p>
-<div class="row"><a href="#readerTitle">跳至听读</a><button id="goCheck" data-bar-word="jump" aria-controls="barCheck" aria-keyshortcuts="Alt+Shift+M">跳至逐小节校对</button><button id="goReview" aria-controls="reviewPanel" hidden>跳至待核对音符</button><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><button id="goPrint" aria-controls="binding" aria-keyshortcuts="Alt+Shift+P">跳至打印与装订</button><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div><p id="keyHelp">按 Alt + Shift + N 跳至下一处待核对的音，按 Alt + Shift + P 打开打印与装订。按 Esc 停止朗读。</p></section>
+<div class="row"><a href="#readerTitle">跳至听读</a><button id="goCheck" data-bar-word="jump" aria-controls="barCheck" aria-keyshortcuts="Alt+Shift+M">跳至逐小节校对</button><button id="goReview" aria-controls="reviewPanel" hidden>跳至待核对音符</button><a id="goLayout" href="#layout">跳至谱表选择</a><a href="#outputTitle">跳至盲文</a><button id="goPrint" aria-controls="binding" aria-keyshortcuts="Alt+Shift+P">跳至打印与装订</button><a href="#proofTitle">跳至校对</a><a href="#review">跳至转写提示</a><a href="#voiceHelp">跳至语音设置</a><button id="instructions" data-icon="audio">朗读操作说明</button></div><p id="keyHelp"><span id="checkShortcut" data-bar-word="shortcut"></span>按 Alt + Shift + N 跳至下一处待核对的音，按 Alt + Shift + P 打开打印与装订。按 Esc 停止朗读。</p></section>
 <div id="live" role="status" aria-live="polite" aria-atomic="true" class="sr"></div>
 <p id="updateReady" role="status" hidden>新版已就绪。先导出要保留的修改，再刷新页面。</p>
 <div id="problem" role="alert" tabindex="-1" hidden></div>
@@ -71,13 +71,13 @@
 <label>每组读第几行<select id="partRow" aria-describedby="partHelp"></select></label></div>
 <label>谱号<select id="clef"><option value="G">高音谱号</option><option value="F">低音谱号</option></select></label>
 <label>拍号<select id="meter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>3/8</option><option>2/2</option><option>5/4</option><option>9/8</option><option>12/8</option></select></label>
-<label>调号（手动）<select id="fifths" aria-describedby="keyHelp"></select></label>
+<label>调号（手动）<select id="fifths" aria-describedby="signatureHelp"></select></label>
 <label>图像处理<select id="enhancement"><option value="auto">自动选择</option><option value="original">保留原图</option><option value="enhanced">增强锐化</option></select></label>
 <button class="plain" id="scan" data-icon="scan">重新识别</button></div>
 <label class="option"><input id="advanced" type="checkbox">进阶识谱 · 符尾、符梁、附点与和弦（实验）</label>
 <p id="partHelp" hidden>只适用于每组行数、乐器顺序和谱号固定的总谱。按检测行分组，漏行或省略休止小节会错位。核对谱号后重新识别。</p>
 <p id="pairHelp">钢琴谱可按相邻两行分组。切换后核对谱号，点“重新识别”。只听读和导出所选行，请先保存已有修改。</p>
-<p id="keyHelp">谱号、拍号和调号适用于整张图片。更改后点“重新识别”，再逐音校对临时升降和还原记号。</p>
+<p id="signatureHelp">谱号、拍号和调号适用于整张图片。更改后点“重新识别”，再逐音校对临时升降和还原记号。</p>
 <p id="scanInfo"></p>
 <button id="tryHints" class="soft" hidden></button>
 </div>
