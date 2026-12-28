@@ -75,7 +75,13 @@ test('A borderline head displacement does not turn into both a gap and a missing
 });
 
 test('A blurred synthetic image keeps the chosen MusicXML, scores and unmodified manual modes', () => {
-  const { image } = exercise(92000003, true);
+  // A recovered weak stem resolved the former seed's disagreement.
+  // Keep that case as a positive check, then exercise a real remaining split.
+  const confirmed=enhance.recognize(exercise(92000003, true).image,{advanced:true});
+  assert.equal(confirmed.result.notes.length,8);
+  assert.equal(confirmed.disagreement,false);
+  assert.ok(confirmed.result.notes.every(n=>!n.review));
+  const { image } = exercise(92000003 + 919*160, true);
   const scan = enhance.recognize(image, { advanced: true });
   assert.ok(scan.disagreement && scan.result.notes.some(n => n.review));
   for (const mode of ['original', 'enhanced']) {
