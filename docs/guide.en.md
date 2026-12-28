@@ -4,7 +4,7 @@
 
 Use Language to select a language and install a matching offline voice. The built-in sample has two bars. Choose Next bar to check the second one. Switching languages keeps the score and your place. Review partial readings before practicing or embossing. Language selection does not change the braille code.
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.7). No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.8). The six-language update is available on the web and Windows. The [Android download](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk) is still v0.3.7. No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Your first two bars
 

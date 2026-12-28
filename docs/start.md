@@ -4,7 +4,7 @@
 
 在顶部“语言”菜单选择中文、英语、俄语、韩语、日语或法语。按“下一小节”试听示例的第二小节。自动朗读需安装所选语言的本机离线语音。读屏用户也可以关闭自动播报，用系统读屏阅读音名和时值。更换界面语言不会自动变更谱号、调号或音乐盲文规范。
 
-[中文在线使用](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN) · [English guide](guide.en.md)
+[中文在线使用](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN) · [English guide](guide.en.md) · [Два такта](guide.ru.md) · [두 마디 읽기](guide.ko.md) · [2小節を読む](guide.ja.md) · [Lire deux mesures](guide.fr.md)
 
 全部功能免费。第一次打开时会自动识别一份原创的两小节练习。可以先用它熟悉操作，无需上传作品。
 
