@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 9
     strategy:
       matrix:
-        index: [15000, 875033]
+        index: [15000, 362731, 875033]
     steps:
       - uses: actions/checkout@v4
         with:

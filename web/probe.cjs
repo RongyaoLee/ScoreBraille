@@ -652,6 +652,10 @@
     // Only empty rows in dense scores can reach the second profile.
     // Keep both attempts on the same measured staff, without borrowing
     // pitches or durations from neighbouring parts.
+    const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
+      p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
+      Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
+    const backup=g>=3.75 && g<=4.25 && rows.length>=12 && w>=100*g ? [] : null;
     const normal=sample(false);
     if(normal || g<3.75 || g>=5 || rows.length<7)return normal;
     const dark=sample(true);
@@ -662,15 +666,12 @@
     // can touch the dot or beam window. Keep the previous multi-event
     // consensus for review if all stricter readings are empty. This pass
     // cannot return a singleton or extend a surviving reading.
-    if(w>=100*g)return sample(false,true);
+    if(backup)return consensus(backup,false);
 
-    function sample(deep,prior=false) {
+    function sample(deep) {
       const readings=[];
       let referenceBars;
       // Independent subpixel lattices. Use the source image every time.
-      const same=(p,n,dx,dy)=>p.step===n.step && p.octave===n.octave &&
-        p.type===n.type && p.dots===n.dots && p.dir===n.dir &&
-        Math.abs(p.x-n.x)<dx*g && Math.abs(p.y-n.y)<dy*g;
       const scales=[10,13,11];
       for (const size of scales) {
         const scale=size/g, width=round(w*scale), height=12*size;
@@ -698,7 +699,8 @@
         }
         const scan=omr.readStrip({data,width,height},size,options.clef||'G',g,deep);
         referenceBars??=scan.bars.map(b=>(b+.5)/scale-.5);
-        const events=[];
+        const events=[], keep=!deep && backup ? [] : null;
+        if(keep)backup.push(keep);
         for(const [j,n] of scan.notes.entries()){
           if(!n.dir || n.chord || scan.notes[j+1]?.chord || (!deep && n.type==='half') || n.type==='whole') continue;
           const x=round((n.x+.5)/scale-.5);
@@ -706,14 +708,18 @@
           if(!valid[x] || x<4*g || x>=w-1.3*g || Math.abs(off)>3*g ||
             mid+off<top+.75*g || mid+off>bottom-.75*g || !printedHead(ink,x,center[x]+off,g,n.dir)) continue;
           if(g<5 && n.type==='quarter' && !bareTip(ink,x,y,g,n.dir))continue;
-          let reading=n;
-          if(!prior && g>=3.75 && g<=4.25 && n.type==='quarter') {
+          const event={x,y,step:n.step,octave:n.octave,type:n.type,duration:n.duration,dots:n.dots||0,dir:n.dir,
+            measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'};
+          // Retain only coordinates and votes. Do not rasterize the strip again.
+          if(keep)keep.push(event);
+          let reading=event;
+          if(g>=3.75 && g<=4.25 && n.type==='quarter') {
             const hole=opening(ink,x,y);
             if(hole) {
               if(deep || hole!==2 || n.clutter || n.score<.8 ||
                  x<Math.max(.12*w,8*g) || x>w-3*g)continue;
               if(!!n.dots!==dotSpot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
-              reading={...n,type:'half'};
+              reading={...event,type:'half'};
               reading.duration=omr.durationOf(reading);
             }
           }
@@ -743,17 +749,16 @@
             // only when the ruling continues on both sides of the stem.
             if(n.type==='half' ? support<8 : support<7 || support+crossings<10)continue;
           }
-          if(!prior && g<=4.25 && !deep) {
+          if(g<=4.25 && !deep) {
             if(n.type==='quarter' && !n.dots &&
                (g<3.75 || dotSpot(ink,x,center[x]+off,g,round(2*off/g)%2===0)) &&
                possibleDot(ink,x,center[x]+off,g,round(2*off/g)%2===0))continue;
             if(n.type==='eighth' && n.beams?.length &&
                splitBeam(scan.notes,j,scale,height,center,ink,g))continue;
           }
-          events.push({x,y,step:n.step,octave:n.octave,type:reading.type,duration:reading.duration,dots:n.dots||0,dir:n.dir,
-            measure:1+referenceBars.filter(b=>b<(n.x+.5)/scale-.5).length,review:'rescan'});
+          events.push(reading);
         }
-        // Require unanimity on the darker profile. Stop as soon as
+        // Require unanimity on either secondary profile. Stop as soon as
         // the first two passes have no possible match.
         if(deep && (!events.length || (readings.length===1 &&
             !readings[0].some(n=>events.some(p=>same(p,n,.45,.4))))))return;
@@ -764,6 +769,10 @@
           n.type!=='quarter' && readings.filter(other=>other.some(p=>same(p,n,.35,.35))).length===2)))
           scales.push(12);
       }
+      return consensus(readings,deep);
+    }
+
+    function consensus(readings,deep) {
       const notes=[];
       function accept(n) {
         if(notes.some(t=>Math.abs(n.x-t.x)<1.16*g))return;
