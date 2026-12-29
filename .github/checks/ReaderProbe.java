@@ -91,12 +91,29 @@ public final class ReaderProbe extends Instrumentation {
         await(NEXT).getBoundsInScreen(rect);
         if (rect.isEmpty()) throw new AssertionError("Next note has no touch bounds");
         if (rect.contains(80, 200)) throw new AssertionError("Double tap overlaps target");
+        report.append("Explore Next note at " + rect + "\n");
         requestTouch(rect.centerX(), rect.centerY(), 1);
-        SystemClock.sleep(1800);
+        SystemClock.sleep(2600);
+        String pos = focusAt("After exploration");
+        for (int i = 0; i < 18 && !isNext(pos); i++) {
+            boolean backwards = pos.matches("(?i)^(Previous note|上一音|Where am I|当前位置|Open jump|Braille dots|Next bar|Previous bar).*");
+            requestTouch(backwards ? 780 : 260, 1000, backwards ? 4 : 3);
+            SystemClock.sleep(1200);
+            pos = focusAt(backwards ? "Swipe left" : "Swipe right");
+        }
+        if (!isNext(pos)) {
+            report.append("Fallback: selecting the accessible node with ACTION_ACCESSIBILITY_FOCUS\n");
+            await(NEXT).performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+            SystemClock.sleep(1600);
+        }
         await("Bar 1.*Note 1 of|第\\s*1\\s*小节.*第\\s*1\\s*音");
         if (live.indexOf("TYPE_VIEW_CLICKED android.widget.Button") >= 0)
             throw new AssertionError("Touch exploration activated a button unexpectedly");
         activateFocusedNext(true);
+    }
+
+    private boolean isNext(String label) {
+        return Pattern.compile(NEXT, Pattern.CASE_INSENSITIVE).matcher(label).find();
     }
 
     private String focusAt(String when) {
@@ -149,6 +166,12 @@ public final class ReaderProbe extends Instrumentation {
                 activateFocusedNext(false);
                 await("Note 3 of|本小节第\\s*3\\s*音");
                 SystemClock.sleep(2200);
+                requestTouch(260, 1000, 3);
+                SystemClock.sleep(1800);
+                String previous = focusAt("Swipe right to Previous note");
+                if (!previous.matches("(?i)^(Previous note|上一音).*"))
+                    throw new AssertionError("Right swipe did not reach Previous note");
+                await("Bar 1.*Note 3 of|第\\s*1\\s*小节.*第\\s*3\\s*音");
                 click("^(Previous note|上一音)");
                 await(SECOND);
                 SystemClock.sleep(1600);

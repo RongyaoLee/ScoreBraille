@@ -1,4 +1,4 @@
-"""Fresh CI emulator only. Test a debug build, never ship the test tools."""
+"""Test signed Android APKs on a disposable emulator. Never bundle these tools."""
 import os
 from pathlib import Path
 import re
@@ -48,6 +48,22 @@ def natural(n):
 def run_probe(mode):
     # Use the emulator touchscreen. Framework input injection and adb input
     # can reach the WebView directly without passing through touch exploration.
+    emu = None
+    protos = list((Path(os.environ["ANDROID_HOME"]) / "emulator").rglob("emulator_controller.proto"))
+    if protos:
+        proto = protos[0].read_text()
+        print("Emulator touch configuration", re.findall(r"message Touch(?:Event)?\s*\{[^}]+}", proto)[:2])
+        if 'message TouchEvent' in proto and 'message Touch ' in proto:
+            from grpc_tools import protoc
+            import grpc_tools
+            proto_path = str(protos[0].parent)
+            rc = protoc.main(["grpc_tools.protoc", "-I" + proto_path, "-I" + str(Path(grpc_tools.__file__).parent / "_proto"), "--python_out=.build", str(protos[0])])
+            if rc == 0:
+                sys.path.insert(0, str(Path(".build").resolve()))
+                try:
+                    import emulator_controller_pb2 as emu
+                except ImportError:
+                    pass
     with grpc.insecure_channel("127.0.0.1:8554") as channel:
         send = channel.unary_unary("/android.emulation.control.EmulatorController/sendTouch")
         proc = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-r", "-e", "mode", mode,
@@ -56,17 +72,40 @@ def run_probe(mode):
         for line in proc.stdout:
             print(line.rstrip())
             transcript.append(line)
-            match = re.search(r"INSTRUMENTATION_STATUS: touch=(\d+) (\d+) ([12])", line)
+            match = re.search(r"INSTRUMENTATION_STATUS: touch=(\d+) (\d+) ([1234])", line)
             if not match:
                 continue
             x, y, count = map(int, match.groups())
-            for _ in range(count):
-                for pressure in [520, 0]:
-                    # emulator/lib/emulator_controller.proto: TouchEvent.touches,
-                    # Touch.x / y / identifier / pressure.
-                    touch = b"\x08" + natural(x) + b"\x10" + natural(y) + b"\x18\x01\x20" + natural(pressure)
-                    send(b"\x0a" + natural(len(touch)) + touch, timeout=4)
+            def finger(px, py, pressure):
+                if emu:
+                    event = emu.TouchEvent()
+                    field = next(f.name for f in event.DESCRIPTOR.fields if f.message_type and f.message_type.name=="Touch")
+                    getattr(event,field).add(x=px,y=py,identifier=1,pressure=pressure)
+                    send(event.SerializeToString(), timeout=4)
+                    return
+                touch = b"\x08" + natural(px) + b"\x10" + natural(py) + b"\x18\x01\x20" + natural(pressure)
+                send(b"\x0a" + natural(len(touch)) + touch, timeout=4)
+            if count == 1:
+                finger(x,y,400)
+                time.sleep(.3)
+                finger(x+3, y+3, 420)
+                time.sleep(.25)
+                print("Emulator touch", "\n".join(z for z in adb('shell','dumpsys','input').splitlines()
+                        if 'MotionEvent(' in z and 'action=' in z)[-650:])
+                time.sleep(.15)
+                finger(x+3, y+3, 0)
+            elif count == 2:
+                for _ in range(count):
+                    finger(x,y,400)
                     time.sleep(.065)
+                    finger(x,y,0)
+                    time.sleep(.080)
+            else:
+                dx = 40 if count == 3 else -40
+                for step in range(14):
+                    finger(x+step*dx,y,400)
+                    time.sleep(.012)
+                finger(x+13*dx,y,0)
         proc.wait(timeout=10)
         return "".join(transcript)
 
@@ -112,7 +151,7 @@ def main():
             service=line.strip()
     print("TalkBack component", service)
     print(adb("shell","dumpsys package com.android.talkback | grep -iE 'TalkBackService|PreferencesActivity|stopped=' | head -30"))
-    prefs = '<map><boolean name="first_time_user" value="false"/><boolean name="has_training_exit" value="true"/></map>'
+    prefs = '<map><boolean name="first_time_user" value="false"/><boolean name="has_training_exit" value="true"/><boolean name="pref_update_welcome_16_2_shown_key" value="true"/><boolean name="has_onboarding_exit" value="true"/><boolean name="pref_update_multi_finger_gestures_shown_key" value="true"/></map>'
     for parent in ["/data/user_de/0/", "/data/user/0/"]:
         folder = parent + pkg + "/shared_prefs"
         adb("shell", "run-as", pkg, "mkdir", "-p", folder)
