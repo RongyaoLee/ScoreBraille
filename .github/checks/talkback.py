@@ -105,9 +105,19 @@ def activate(control, ordinal, width, height):
     before = tree()
     if not re.search(control, focus(before), re.I) or re.search(pattern, before, re.I):
         raise RuntimeError("Unexpected starting position or lost TalkBack focus")
-    tap(width // 2, height // 3, 2)
-    time.sleep(1.6)
-    after = tree()
+    # Cold-start WebViews may momentarily focus the document while the
+    # first button acquires input focus. Wait for TalkBack, never refocus it.
+    tap(80, 200, 2)
+    deadline = time.monotonic() + 5
+    time.sleep(.55)
+    while True:
+        after = tree()
+        if re.search(pattern, after, re.I) and re.search(control, focus(after), re.I):
+            break
+        print("Waiting for", ordinal, "TalkBack currently on", focus(after)[:80])
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(.35)
     entry = next((line for line in after.splitlines() if re.search(pattern, line, re.I)), None)
     if not entry:
         raise RuntimeError("Could not verify double tap for note " + str(ordinal))
@@ -180,6 +190,7 @@ def main():
         seek(NEXT, width, height)
         for number in (2, 3):
             activate(NEXT, number, width, height)
+            time.sleep(1.75)
             if not re.search(NEXT, focus(tree()), re.I):
                 raise RuntimeError("Next note lost TalkBack focus")
         print("TalkBack focus and two successive note activations verified. Audio not tested.")
