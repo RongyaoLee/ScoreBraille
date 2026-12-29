@@ -203,7 +203,7 @@ def talkback_probe():
 def check():
     previous = Path("previous/ScoreBraille-release.apk")
     if previous.is_file():
-        print("Installing signed v0.3.4 before the upgrade", adb("install", str(previous), timeout=60))
+        print("Installing signed v0.3.7 before the upgrade", adb("install", str(previous), timeout=60))
     print(adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
     version = Path("VERSION").read_text(encoding="utf-8").strip().removeprefix("v").split("-")[0]
     package = adb("shell", "dumpsys", "package", PACKAGE)
@@ -221,6 +221,7 @@ def check():
         print("Boot broadcasts are still active, waiting for accessible labels.")
     print(adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=45))
     find(BLIND, screen, timeout=90, tap=True)
+    print("TalkBack packages in this image:", adb("shell", "pm", "list", "packages", "talkback") or "none")
     pid = adb("shell", "pidof", PACKAGE)
     find(CAMERA, screen, scrolls=2)  # Check presence only. Never launch a camera.
     # Selecting a demo now moves focus *past* the guide, to the reader.
