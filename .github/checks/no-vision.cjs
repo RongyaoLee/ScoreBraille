@@ -100,11 +100,16 @@ async function checkSimple(browser, width) {
   const read=id=>page.locator('#'+id).innerText();
   const focus=async id=>page.locator('#'+id+':focus').waitFor({timeout:4000});
   const pick=async(name,xml)=>{
-    const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:4000}),press('Enter')]);
+    // Install the file chooser interceptor before sending the key. A raw
+    // keydown can race Playwright's asynchronous interception on Chromium.
+    const opened=page.waitForEvent('filechooser',{timeout:8000});
+    const button=page.locator('button:focus');
+    assert.match(await button.getAttribute('id',{timeout:2000}),/^(import|retryImport)$/);
+    await button.press('Enter',{timeout:2500});
+    const chooser=await opened;
     await chooser.setFiles({name,mimeType:'application/xml',buffer:Buffer.from(xml)});
   };
   const chooseImport=async()=>{
-    await press('Control+Home');
     // Start from the score heading and navigate backwards to the import button.
     await press('Alt+Shift+L');
     await focus('simplePosition');
@@ -112,6 +117,7 @@ async function checkSimple(browser, width) {
     assert.fail('Import unreachable');
   };
   await page.goto(url+'?lang=zh-CN&reader=1&demo=lines');
+  await page.bringToFront();
   assert.equal(await page.getByRole('heading').count(),1);
   assert.equal(await page.getByRole('button',{name:'朗读本音'}).count(),0);
   assert.equal(await press('Tab'),'startHere');

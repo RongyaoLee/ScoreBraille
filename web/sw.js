@@ -19,6 +19,10 @@ self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   url.searchParams.delete('lang');
   url.searchParams.delete('v');
+  // The URL still selects a reader and demo in app.js. Both views use
+  // the same static HTML, including when a bookmarked demo opens offline.
+  url.searchParams.delete('reader');
+  url.searchParams.delete('demo');
   if (event.request.method!=='GET' || !paths.has(url.href)) return;
   event.respondWith(caches.open(name).then(async cache=>await cache.match(url.href)||fetch(event.request)));
 });
