@@ -9,6 +9,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME});
   try {
+    await checkReaderUpgrade(browser);
     await checkTouch(browser);
     for(const width of [320,390])await checkSimple(browser,width);
     for(const blind of [false,true]){
@@ -218,4 +219,73 @@ async function checkTouch(browser) {
   assert.deepEqual(errors,[]);
   console.log('Verified touch by role, end of score and round trip at note 20');
   await page.close();
+}
+
+// Reproduce the first visit with a stale offline shell, then go offline.
+// Only the static files under web/ are served on an ephemeral loopback port.
+async function checkReaderUpgrade(browser) {
+  const http=require('node:http');
+  const assets=new Set(await fs.readdir('web'));
+  const types={js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png',svg:'image/svg+xml'};
+  const server=http.createServer(async(req,res)=>{
+    const path=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+    if(path==='setup'){
+      res.writeHead(200,{'Content-Type':'text/html'});
+      return res.end('<title>Existing reader</title>');
+    }
+    if(path==='old.js'){
+      res.writeHead(200,{'Content-Type':'text/javascript'});
+      return res.end("self.addEventListener('activate',e=>e.waitUntil(clients.claim()));"+
+        "self.addEventListener('fetch',e=>{const u=new URL(e.request.url);u.searchParams.delete('v');"+
+        "if(!u.search && ['/app.js','/locale.js','/bar-check.js','/app.css'].includes(u.pathname))"+
+        "e.respondWith(Promise.resolve(new Response('',{status:410})));});");
+    }
+    if(!assets.has(path)) {res.writeHead(404);return res.end();}
+    try {
+      const bytes=await fs.readFile('web/'+path);
+      res.writeHead(200,{'Content-Type':types[path.split('.').pop()]||'application/octet-stream'});
+      res.end(bytes);
+    } catch {res.writeHead(404);res.end();}
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base='http://127.0.0.1:'+server.address().port+'/';
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  try {
+    await page.goto(base+'setup');
+    const install=async name=>{
+      await page.evaluate(file=>navigator.serviceWorker.register(file).then(()=>true),name);
+      await page.evaluate(file=>new Promise((resolve,reject)=>{
+        const sw=navigator.serviceWorker;
+        const timer=setTimeout(()=>reject(Error('Worker did not activate: '+file)),8000);
+        function ready(){
+          if(!sw.controller?.scriptURL.endsWith('/'+file)) return;
+          sw.removeEventListener('controllerchange',ready);
+          clearTimeout(timer);
+          resolve(true);
+        }
+        sw.addEventListener('controllerchange',ready);
+        ready();
+      }),name);
+    };
+    await install('old.js');
+    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.9-r4';
+    const start=page.getByRole('heading',{name:/第 1 行.*第 1 小节/,level:1});
+    await page.goto(demo);
+    await start.waitFor({timeout:5000});
+    assert.equal(await page.getByRole('heading').count(),1);
+    await install('sw.js');
+    await page.context().setOffline(true);
+    await page.reload();
+    await start.waitFor({timeout:5000});
+    await page.getByRole('button',{name:'下一小节',exact:true}).press('Enter',{timeout:3000});
+    assert.match(await page.locator('#simplePosition:focus').innerText(),/第 2 小节/);
+    assert.deepEqual(errors,[]);
+    console.log('Verified first visit with the old worker and offline reader after cache upgrade');
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
 }
