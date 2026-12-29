@@ -55,7 +55,8 @@ jobs:
       - run: CHROME="$(command -v google-chrome)" node .github/checks/mobile-reader.cjs ${{ matrix.engine }}
   safari:
     name: iPhone simulator Safari accessibility tree
-    runs-on: macos-latest
+    # Keep Safari and VoiceOver on separate hosted Mac runner pools.
+    runs-on: macos-26-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
