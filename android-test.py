@@ -84,9 +84,14 @@ def main():
         adb("shell", "run-as", pkg, "mkdir", "-p", folder)
         subprocess.run(["adb", "shell", "-T", "run-as", pkg, "tee", folder + "/" + pkg + "_preferences.xml"],
                        input=prefs, text=True, check=True)
+    # This throwaway AVD must send only synthetic demo text to the local sink.
+    # Some images prefer the system TTS after installing a new engine.
+    subprocess.run(["adb", "shell", "pm", "disable-user", "--user", "0", "com.google.android.tts"], timeout=20)
+    print(adb("shell", "cmd", "package", "query-services", "--components", "-a",
+              "android.intent.action.TTS_SERVICE"))
     adb("shell", "settings", "put", "secure", "tts_default_synth", "org.example.speechtest")
     print(adb("shell", "am", "start", "-W", "-n", "org.example.speechtest/.Prime", timeout=45))
-    time.sleep(3)
+    time.sleep(6)
     print("Voice self-test", adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')[-300:])
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     # A newly installed service can still be stopped. Launch its own settings first.
@@ -109,6 +114,7 @@ def main():
         print("\n".join(x for x in lines.splitlines() if re.search("accessibility|talkback|exception", x, re.I))[-4600:])
         exercise("tree")
         raise SystemExit("Tree check passed, TalkBack touch exploration not enabled.")
+    print("Before app", adb("logcat", "-d", "-v", "brief", "TextToSpeech:V", "ReaderUtterance:I", "*:S")[-1800:])
     adb("logcat", "-c")
     exercise("talkback")
     print("TalkBack focus and double tap verified. Speech audio and physical gestures not tested.")

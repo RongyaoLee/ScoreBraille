@@ -11,7 +11,7 @@ cat > AndroidManifest.xml <<'XML'
 <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
 <application android:label="Test voice">
 <activity android:name=".Prime" android:exported="true"/>
-<service android:name=".Sink" android:exported="true" android:label="Test voice">
+<service android:name=".Sink" android:exported="true" android:directBootAware="true" android:label="Test voice">
 <intent-filter><action android:name="android.intent.action.TTS_SERVICE"/></intent-filter>
 </service></application></manifest>
 XML
@@ -41,6 +41,10 @@ package org.example.speechtest;
 import android.speech.tts.*;
 import android.media.AudioFormat;
 public class Sink extends TextToSpeechService {
+    public void onCreate() {
+        super.onCreate();
+        android.util.Log.i("ReaderUtterance", "Sink started");
+    }
     protected int onIsLanguageAvailable(String l, String c, String v){
         if (c == null || c.isEmpty()) return TextToSpeech.LANG_AVAILABLE;
         return (v == null || v.isEmpty()) ? TextToSpeech.LANG_COUNTRY_AVAILABLE :

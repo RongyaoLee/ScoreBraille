@@ -1694,6 +1694,7 @@ const Locale = (() => {
   }
 };
   const readingTerms=[
+    ["轻扫浏览音符，双击任一音从这里练习。浏览时不会改变书签位置。","Swipe through the notes. Double-tap a note to practise from it. Swiping keeps your bookmark.","Balayez pour parcourir les notes. Touchez deux fois une note pour commencer à cet endroit. Le balayage conserve le repère.","スワイプして音符を確認します。ダブルタップでその音から練習します。スワイプしても、しおりは変わりません。","Смахивайте для просмотра. Дважды коснитесь ноты, чтобы начать с неё. При просмотре закладка не меняется.","쓸어넘겨 음표를 살펴보고 두 번 탭하여 해당 음부터 연습하세요. 살펴볼 때 책갈피는 바뀌지 않습니다."],
     ["打开跳转和书签","Open jump and bookmark","Ouvrir les repères","移動としおりを開く","Открыть переход и закладку","이동 및 책갈피 열기"],
     ["从当前音练习","Practice from this note","Étudier à partir de cette note","この音から練習","Начать с этой ноты","현재 음부터 연습"],
     ["本小节盲文点位","Braille dots in this bar","Points braille de cette mesure","この小節の点字","Точки Брайля в этом такте","이 마디의 점자"],

@@ -536,7 +536,9 @@
   function stay(id,fn) {
     action(id,event=>{
       const key=event.currentTarget;
-      if(document.activeElement!==key) key.focus({preventScroll:true});
+      // Android touch exploration owns accessibility focus inside WebView.
+      // Moving DOM focus here can send the TalkBack cursor to the document.
+      if(!bridge && document.activeElement!==key) key.focus({preventScroll:true});
       fn();
     });
   }
@@ -674,12 +676,19 @@
       return;
     }
     const warning=crossing(from.staff,dest.staff)+missingBars(from,dest);
-    select(to,true);
-    pageNotes(warning);
-    // Keep the same key or touch target available for the next activation.
-    // The heading always contains the full location. Keep speech brief in a
-    // bar, but preserve context if a second tap supersedes a pending update.
     const changed=from.measure!==dest.measure || from.staff!==dest.staff;
+    // Leave the controls and their accessible names in place between taps.
+    // The hidden editor catches up when we return to the full view.
+    state.index=to;
+    $('simplePosition').textContent=warning+here(dest)+' · '+noteAt(dest);
+    $('simpleReadback').hidden=true;
+    if (changed) {
+      syncDots(dest);
+      $('jumpNumber').value=String(dest.measure);
+    }
+    hideJumpError();
+    markText();
+    // Keep speech brief inside a bar. Preserve context after a rapid double tap.
     announce(changed || warning || announce.timer ? $('simplePosition').textContent : noteAt(dest));
   }
   stay('stepNext',()=>stepNote(1));
@@ -693,6 +702,7 @@
     text.textContent=here(now())+' · '+state.barText.get(now()).notes.map(ScoreReader.describe).join(' · ');
     $('simpleNotes').hidden=true;
     $('skipNotes').hidden=true;
+    $('touchBarHint').hidden=true;
     text.hidden=false;
     text.focus();
   }
@@ -756,7 +766,8 @@
     $('rowForward').hidden=$('rowBack').hidden=$('linesNav').hidden;
     $('barForward').textContent=$('nextBar').textContent;
     $('barBack').textContent=$('prevBar').textContent;
-    $('simpleHint').hidden=state.longVoice || noteMode;
+    $('simpleHint').hidden=touchDevice || state.longVoice || noteMode;
+    $('touchBarHint').hidden=!touchDevice || noteMode;
   }
   function showPage(prefix='') {
     stop();
@@ -777,6 +788,7 @@
     practiceEntry();
     $('simplePage').hidden=!on || document.querySelector('.workspace').inert;
     if(!state.result || ($('simplePage').hidden && on)) return;
+    if(!on && !document.querySelector('.workspace').inert) select(state.index,true);
     if(initial) { if(on) pageNotes(); return; }
     if(readyForNavigation()) locate();
   }
@@ -786,6 +798,7 @@
     if (!readyForNavigation()) return;
     // Change views without an intermediate announcement of the full reader.
     setSimple(false,true);
+    document.querySelector('.panel.output').append($('returnSimple'));
     $('returnSimple').hidden=false;
     $('outputTitle').focus();
   });
@@ -1073,6 +1086,7 @@
   action('inspectDots',()=>{
     if (!state.cells.length || !readyForNavigation()) return;
     $('dotReader').open=true;
+    if (!$('returnSimple').hidden) $('dotReader').after($('returnSimple'));
     $('currentDot').focus();
   });
   action('before',()=>cell(state.cell-1));

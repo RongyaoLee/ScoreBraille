@@ -99,17 +99,23 @@ public final class ReaderProbe extends Instrumentation {
         if (rect.isEmpty()) throw new AssertionError("Next note has no touch bounds");
         tap(rect.centerX(), rect.centerY());
         SystemClock.sleep(1300);
-        activateFocusedNext();
+        activateFocusedNext(true);
     }
 
-    private void activateFocusedNext() {
+    private String focusAt(String when) {
         AccessibilityNodeInfo focus = ui.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-        if (focus == null || !Pattern.compile(NEXT, Pattern.CASE_INSENSITIVE).matcher(label(focus)).find())
-            throw new AssertionError("Touch exploration focused " + (focus == null ? "nothing" : label(focus)));
-        report.append("TalkBack explored ").append(label(focus)).append("\n");
+        report.append(SystemClock.uptimeMillis()+" "+when+" "+(focus == null ? "nothing" : focus.getClassName()+" "+label(focus))+"\n");
+        return focus == null ? "" : label(focus);
+    }
+    private void activateFocusedNext(boolean first) {
+        String label = focusAt(first ? "Before first" : "Before second");
+        if (first && !Pattern.compile(NEXT, Pattern.CASE_INSENSITIVE).matcher(label).find())
+            throw new AssertionError("Touch exploration did not reach Next note");
         // Activate away from the target. Only the screen reader should route this to Next note.
         tap(80, 200);
         tap(80, 200);
+        SystemClock.sleep(500);
+        focusAt(first ? "After first" : "After second");
     }
 
     @Override public void onStart() {
@@ -118,23 +124,33 @@ public final class ReaderProbe extends Instrumentation {
             ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
             ui.setOnAccessibilityEventListener(e -> {
                 if (!"io.github.rongyaolee.scorebraille".equals(String.valueOf(e.getPackageName()))) return;
-                if (e.getEventType() == AccessibilityEvent.TYPE_ANNOUNCEMENT ||
+                if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED ||
+                        e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED ||
+                        e.getEventType() == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                        e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                        e.getEventType() == AccessibilityEvent.TYPE_ANNOUNCEMENT ||
                         e.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                    if (live.length() < 2400 && !e.getText().isEmpty())
-                        live.append(AccessibilityEvent.eventTypeToString(e.getEventType()) + " " +
-                                e.getText().toString() + "\n");
+                    if (live.length() < 6000 && (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                            !e.getText().isEmpty())) {
+                        AccessibilityNodeInfo source = e.getSource();
+                        live.append(e.getEventTime()+" "+AccessibilityEvent.eventTypeToString(e.getEventType()) + " " +
+                                e.getClassName()+" "+e.getText()+" "+(source==null?"":label(source))+"\n");
+                    }
                 }
             });
-            if (!"talkback".equals(mode)) click("^(Start note by note|直接逐音读谱)");
+            if (!"talkback".equals(mode)) click("^(Practice from this note|从当前音练习|Start note by note|直接逐音读谱)");
             await("Bar 1\\b|第\\s*1\\s*小节");
             await("Note 1 of|本小节第\\s*1\\s*音");
+            // Allow TalkBack's initial window announcement and WebView's page-load
+            // focus to settle before starting touch exploration.
+            SystemClock.sleep(6500);
             if ("talkback".equals(mode)) doubleTapNext();
             else click(NEXT);
             await(SECOND);
             if ("talkback".equals(mode)) {
                 // Double-tap again without touching the button to refocus it.
                 SystemClock.sleep(2200);
-                activateFocusedNext();
+                activateFocusedNext(false);
                 await("Note 3 of|本小节第\\s*3\\s*音");
                 SystemClock.sleep(2200);
                 click("^(Previous note|上一音)");
