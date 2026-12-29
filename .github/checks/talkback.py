@@ -38,7 +38,7 @@ def seek(pattern, width, height):
     previous = focus(tree())
     stalled = 0
     changed = 0
-    for _ in range(20):
+    for _ in range(26):
         if re.search(pattern, previous, re.I):
             print("Reached", previous[:110], "using", changed, "verified focus moves")
             return
@@ -50,7 +50,7 @@ def seek(pattern, width, height):
             modifier = "ALT_LEFT" if stalled == 2 else "META_LEFT"
             action = modifier + " + Right"
             shell("input", "keycombination", "KEYCODE_" + modifier, "KEYCODE_DPAD_RIGHT")
-        time.sleep(0.75)
+        time.sleep(1)
         current = focus(tree())
         print(action, "TalkBack accessibility focus:", current[:110] or "(no label)", flush=True)
         if previous != current and current:
@@ -105,7 +105,8 @@ def main():
     # migrates default preferences into device-protected storage at startup.
     prefs = "shared_prefs/" + TB + "_preferences.xml"
     de = "/data/user_de/0/" + TB + "/" + prefs
-    xml = ('<map><boolean name="first_time_user" value="false"/>'
+    # Google 16.2 only exposes node_hierarchy at Android Log.VERBOSE.
+    xml = ('<map><string name="pref_log_level">2</string><boolean name="first_time_user" value="false"/>'
            '<boolean name="pref_update_welcome_16_2_shown_key" value="true"/>'
            '<boolean name="pref_update_multi_finger_gestures_shown_key" value="true"/>'
            '<int name="pref_notify_new_keymap_key" value="1"/>'
@@ -113,7 +114,7 @@ def main():
            '<boolean name="has_onboarding_exit" value="true"/></map>')
     shell("run-as", TB, "sh", "-c",
           f"test ! -e {prefs} && test ! -e {de} && mkdir -p shared_prefs && "
-          f"echo {shlex.quote(xml)} > {prefs}")
+          f"mkdir -p {de.rsplit('/', 1)[0]} && echo {shlex.quote(xml)} > {prefs} && cp {prefs} {de}")
     try:
         # A package installed through adb starts stopped until first launch.
         print(shell("am","start","-W","-n",TB+"/.TalkBackPreferencesActivity",timeout=45))
@@ -133,6 +134,7 @@ def main():
             print(status[:2800])
             raise RuntimeError("TalkBack touch exploration not confirmed")
         print("TalkBack touch exploration enabled. Starting WebView test.")
+        print(shell("dumpsys", "activity", "service", "TalkBackService", "basic_info")[:900])
         time.sleep(3)
         shell("am", "start", "-W", "-n", APP + "/.MainActivity", timeout=45)
         time.sleep(5)
