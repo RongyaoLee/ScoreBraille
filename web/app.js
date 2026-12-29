@@ -555,7 +555,7 @@
     $('simpleToggle').textContent=on?tr('返回完整版','Back to full view'):tr('读屏简版','Simple reader');
     $('startHere').setAttribute('aria-describedby',on?'simpleStartHint':'startHint');
     $('simplePage').hidden=!on || document.querySelector('.workspace').inert;
-    if(!state.result || $('simplePage').hidden && on) return;
+    if(!state.result || ($('simplePage').hidden && on)) return;
     if(initial) { if(on) pageNotes(); return; }
     if(readyForNavigation()) locate();
   }
@@ -1394,7 +1394,7 @@
     stop();
     const lang=$('language').value;
     Locale.set(lang);
-    if(simple()) $('simpleToggle').textContent=tr('返回完整版','Back to full view');
+    $('simpleToggle').textContent=simple()?tr('返回完整版','Back to full view'):tr('读屏简版','Simple reader');
     try {
       localStorage.setItem('scorebraille.lang',lang);
       const url=new URL(location.href);

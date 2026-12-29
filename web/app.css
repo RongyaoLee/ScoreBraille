@@ -258,7 +258,7 @@ html:not([lang|=zh]) select{max-width:100%}
 }
 
 /* In the single-bar view the hidden editor also leaves the accessibility tree. */
-body.singleBar :is(.intro,#guide,.workspace,#review,#blind,#help){display:none!important}
+body.singleBar :is(.intro,#guide,.workspace,#review,#blind,#help,#startHint){display:none!important}
 body.singleBar .wrap{max-width:46rem}
 body.singleBar #startHere{grid-column:auto}
 body.singleBar .quickStart{display:flex;flex-wrap:wrap}
