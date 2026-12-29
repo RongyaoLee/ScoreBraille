@@ -1,0 +1,60 @@
+const {webkit}=require('playwright');const assert=require('node:assert/strict');
+const url=require('node:url').pathToFileURL(require('node:path').resolve('web/index.html')).href;
+(async()=>{const b=await webkit.launch();try{await phoneReading(b)}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});
+
+async function phoneReading(browser) {
+  for(const width of [320,390,430]) {
+    const page=await browser.newPage({viewport:{width,height:770},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    page.setDefaultTimeout(5500);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>Object.defineProperty(window,'speechSynthesis',{value:undefined}));
+    const id=x=>page.locator('#'+x);
+    const tap=x=>id(x).tap();
+    await page.goto(url+'?lang=zh-CN&demo=lines');
+    await id('quickNotes').waitFor();
+    assert.deepEqual(await page.getByRole('button').evaluateAll(elements=>elements.slice(0,3).map(b=>b.id)),['startHere','quickNotes','import']);
+    await tap('quickNotes');
+    const live=async pattern=>id('live').filter({hasText:pattern}).waitFor({state:'attached'});
+    const pos=()=>id('simplePosition').innerText();
+    assert.match(await pos(),/第 1 行.*第 1 小节.*第 1 音/);
+    assert.equal(await page.getByRole('heading').count(),1);
+    assert.ok(await id('touchIntro').isVisible());
+    assert.ok(await id('stepHint').isHidden());
+    assert.ok(await id('quickNotes').isHidden());
+    for(const lang of ['en','ru','ja','ko','fr','zh-CN']) {
+      await id('language').selectOption(lang);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+lang+' '+width);
+      assert.equal(await id('touchIntro').isVisible(),true);
+      if(!['ja','zh-CN'].includes(lang)) assert.doesNotMatch(await id('simplePage').innerText(),/[\u4e00-\u9fff]/);
+      for(const key of ['stepNext','stepPrev','stepRepeat','practiceTitle']){
+        const box=await id(key).boundingBox();
+        assert.ok(box.width>=44 && box.height>=44,lang+' '+key+' '+JSON.stringify(box));
+      }
+    }
+    await tap('stepNext');await live(/第 1 小节.*第 2 音.*四分音符/);
+    const target=await id('stepNext').boundingBox();
+    for (const i of [3,4]) {
+      await tap('stepNext');
+      await live(new RegExp('第 1 小节.*本小节第 '+i+' 音'));
+      assert.deepEqual(await id('stepNext').boundingBox(),target);
+    }
+    await tap('stepNext');await live(/第 2 小节.*第 1 音/);
+    await tap('stepPrev');await live(/第 1 小节.*第 4 音/);
+    await tap('stepRepeat');assert.match(await pos(),/第 1 小节.*第 4 音/);
+    await tap('practiceTitle');await tap('savePlace');await live(/已记住.*第 4 音/);
+    await id('jumpNumber').fill('6');await tap('jumpNow');
+    assert.match(await pos(),/第 3 行.*第 6 小节.*第 1 音/);
+    await tap('restorePlace');assert.match(await pos(),/已返回标记.*第 1 行.*第 1 小节.*第 4 音/);
+    await tap('backFull');assert.match(await id('now').innerText(),/第 4 音/);
+    await page.goto(url+'?lang=en&reader=notes&demo=lines');
+    await id('stepNext').waitFor();
+    assert.match(await pos(),/Bar 1.*Note 1/i);
+    await tap('stepNext');await live(/Bar 1.*Note 2/i);
+    await tap('stepMode');assert.equal(await page.getByRole('listitem').count(),4);
+    await tap('quickNotes');assert.match(await pos(),/Bar 1.*Note 2/i);
+    assert.deepEqual(errors,[]);
+    console.log('Verified touch entry, six locales, focus targets, repeat, bar crossing, jump and exact bookmark at',width);
+    await page.close();
+  }
+}

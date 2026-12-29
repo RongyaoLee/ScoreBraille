@@ -1,0 +1,71 @@
+name: Keyboard and screen reader trials
+on:
+  push:
+    branches: [test/mobile-readers-0310]
+    paths: ['web/**','*.spec.js','*.config.js','.github/checks/no-vision.cjs','.github/workflows/try-screen-reader.yml']
+permissions:
+  contents: read
+jobs:
+  nvda:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx -y @guidepup/setup@0.30.0 setup --ci
+      - run: npm install --no-save --no-audit --no-fund @guidepup/guidepup@0.41.1 @guidepup/playwright@0.22.0 @playwright/test@1.62.1
+      - run: npx playwright install chromium
+      - run: npx -y @guidepup/setup@0.30.0 install
+      - run: npx playwright test --config=nvda.config.js --headed --workers=1 --reporter=list access.spec.js
+  keyboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
+      - run: CHROME="$(command -v google-chrome)" node .github/checks/no-vision.cjs
+      - if: always()
+        run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
+      - if: always()
+        run: node --test tests/*.test.cjs
+      - if: always()
+        run: python3 scripts/pack.py
+
+  voiceover:
+    runs-on: macos-15
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx -y @guidepup/setup@0.30.0 setup --ci
+      - run: npm install --no-save --no-audit --no-fund @guidepup/guidepup@0.41.1 @guidepup/playwright@0.22.0 @playwright/test@1.62.1
+      - run: npx playwright install webkit
+      - run: npx -y @guidepup/setup@0.30.0 install
+      - run: npx playwright test --config=vo.config.js --headed --workers=1 --reporter=list vo.spec.js
+
+  mobile-webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund playwright@1.62.1
+      - run: npx playwright install --with-deps webkit
+      - run: node touch.spec.js

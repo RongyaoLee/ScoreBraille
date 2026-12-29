@@ -523,6 +523,18 @@
   // Browsing an item with a screen reader does not move the app cursor.
   // These commands explicitly set it and share it with the full reader.
   let noteMode=false;
+  const touchDevice=!!bridge || !!window.matchMedia?.('(any-pointer: coarse)').matches || navigator.maxTouchPoints>0;
+  function practiceEntry() {
+    const inNotes=simple() && noteMode;
+    $('quickNotes').hidden=!touchDevice || inNotes;
+    $('startHere').setAttribute('aria-describedby',!simple()?'startHint':
+      inNotes?(touchDevice?'touchIntro':'stepHint'):'simpleStartHint');
+  }
+  action('quickNotes',()=>{
+    if (!readyForNavigation()) return;
+    noteMode=true;
+    setSimple(true);
+  });
   function noteAt(n) {
     const items=state.barText.get(n).notes;
     const at=items.indexOf(n)+1;
@@ -542,7 +554,7 @@
     $('jumpNumber').removeAttribute('aria-invalid');
   }
   function setupJump() {
-    const lo=state.notes[0].measure, hi=state.notes.at(-1).measure;
+    const lo=state.notes[0].measure, hi=state.notes[state.notes.length-1].measure;
     $('sequenceLabel').textContent=state.longVoice ? $('jumpUnit').textContent : tr('小节序号','Bar sequence number');
     $('jumpNow').textContent=$('jumpBar').textContent;
     $('jumpNumber').value=String(now().measure);
@@ -556,7 +568,7 @@
     if(!readyForNavigation()) return;
     const raw=$('jumpNumber').value.trim();
     const value=/^[0-9]+$/.test(raw)?Number(raw):NaN;
-    const valid=Number.isSafeInteger(value) && value>=state.notes[0].measure && value<=state.notes.at(-1).measure;
+    const valid=Number.isSafeInteger(value) && value>=state.notes[0].measure && value<=state.notes[state.notes.length-1].measure;
     const index=valid?state.notes.findIndex(note=>note.measure===value):-1;
     if(index<0) {
       const why=!valid?$('simpleRange').textContent : state.longVoice ? tr('没有这个起音组。','No such onset group.')
@@ -638,7 +650,11 @@
     $('simpleReadback').hidden=true;
     $('simpleReadback').textContent='';
     $('simpleNotes').hidden=noteMode;
-    $('stepKeys').hidden=$('stepHint').hidden=!noteMode;
+    practiceEntry();
+    $('stepKeys').hidden=!noteMode;
+    $('touchIntro').hidden=!noteMode || !touchDevice;
+    $('stepHint').hidden=!noteMode || touchDevice;
+    $('simplePage').classList.toggle('notesOnly',noteMode);
     $('stepMode').textContent=!noteMode?tr('逐音练习','Practice one note at a time'):
       state.longVoice?tr('返回整组','Back to whole group'):tr('返回整小节','Back to whole bar');
     if (noteMode) {
@@ -683,7 +699,7 @@
     $('autoVoice').checked=false;
     document.body.classList.toggle('singleBar',on);
     $('simpleToggle').textContent=on?tr('返回完整版','Back to full view'):tr('读屏简版','Simple reader');
-    $('startHere').setAttribute('aria-describedby',on?'simpleStartHint':'startHint');
+    practiceEntry();
     $('simplePage').hidden=!on || document.querySelector('.workspace').inert;
     if(!state.result || ($('simplePage').hidden && on)) return;
     if(initial) { if(on) pageNotes(); return; }
@@ -1033,7 +1049,8 @@
     $('voiceNotice').textContent='';
     if (reset) {
       reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null);
-      noteMode=false;
+      // Keep the chosen reading mode on touch devices when a new score opens.
+      if (!simple() || !touchDevice) noteMode=false;
       $('practice').open=false;
     }
     else {
@@ -1551,7 +1568,10 @@
   };
   const params=new URLSearchParams(location.search);
   demo(false,params.get('demo')==='lines');
-  if(params.get('reader')==='1') setSimple(true,true);
+  const entry=params.get('reader');
+  noteMode=entry==='notes';
+  if(entry==='1' || noteMode) setSimple(true,true);
+  else practiceEntry();
   if (!bridge && 'serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='app.scorebraille.local') {
     if (navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('controllerchange',()=>{

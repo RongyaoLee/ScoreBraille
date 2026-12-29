@@ -17,9 +17,9 @@ test('offline reader links use only the cached shell, with no new score cache ke
   }
   const page=fs.readFileSync(require.resolve('../web/index.html'),'utf8');
   const refs=Array.from(page.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]+)?)"/g),m=>m[1]);
-  assert.ok(refs.includes('app.js?build=r5') && refs.includes('app.css?build=r5'));
+  assert.ok(refs.includes('app.js?build=0310') && refs.includes('app.css?build=0310'));
   for(const ref of refs) assert.equal(await route(ref),scope+ref);
-  assert.equal(await route('?reader=1&demo=lines&lang=zh-CN&v=0.3.9-r5'),scope);
+  assert.equal(await route('?reader=1&demo=lines&lang=zh-CN&v=0.3.10'),scope);
   assert.equal(await route('index.html?lang=ko&reader=1'),scope+'index.html');
   for(const path of ['private.musicxml','?score=private&reader=1','https://other.example/?reader=1']){
     assert.equal(route(path),undefined);

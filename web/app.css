@@ -282,3 +282,18 @@ body.singleBar .quickStart{display:flex;flex-wrap:wrap}
 #jumpError,#simpleReadback,#savedPlace:not(:empty){padding:.65rem .8rem;background:var(--light);color:var(--ink);border-inline-start:4px solid var(--accent);margin-block:.7rem}
 #simpleReadback,#simplePosition,#jumpError{scroll-margin-block:1rem}
 #stepHint{margin-top:.8rem}
+
+/* Keep the same touch target under the finger as the spoken label changes. */
+@media (any-pointer:coarse) {
+  .quickStart button,#practice summary,#practice input,#simplePage button{min-height:48px}
+  #practice summary{padding-block:.65rem}
+  #practice input{font-size:max(16px,1rem)}
+  #simplePage.notesOnly #simplePosition{line-height:1.45;min-block-size:4.35em}
+  #stepKeys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #stepKeys button{overflow-wrap:anywhere}
+  #stepRepeat{grid-column:1/-1}
+  #touchIntro{margin:.8rem 0}
+  body.singleBar .quickStart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .quickStart #startHere{grid-column:auto}
+  body.singleBar{padding-bottom:env(safe-area-inset-bottom,0px)}
+}

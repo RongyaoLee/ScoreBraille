@@ -1,0 +1,2 @@
+const {withGuidepup}=require('@guidepup/playwright');
+module.exports=withGuidepup({timeout:190000,retries:0,webServer:{command:'python3 -m http.server 8765 --bind 127.0.0.1',port:8765},projects:[{name:'webkit',use:{browserName:'webkit',viewport:{width:390,height:844}}}]});
