@@ -1,0 +1,41 @@
+name: Compile TalkBack for isolated emulator testing
+on:
+  push:
+    branches: [test/mobile-readers-0310]
+    paths: ['.github/workflows/talkback-test.yml']
+permissions:
+  contents: read
+jobs:
+  talkback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: google/talkback
+          ref: 229212fdf5842191d0a93fc95d9ca1423b346866
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Build the open-source phone app
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;21.4.7075529"
+          gradle :assemblePhoneDebug --no-daemon --max-workers=2
+          grep -r 'name="pref_log_level_key"\|name="pref_log_level_default"\|name="skip_tutorial_in_launching"' talkback/src | head -20 || true
+          cp build/outputs/apk/phone/debug/*.apk talkback-test.apk
+          cp LICENSE* /tmp/ || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-source-talkback-test
+          path: |
+            talkback-test.apk
+            LICENSE*
+            NOTICE*
+          retention-days: 1
+          if-no-files-found: error
