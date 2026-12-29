@@ -36,12 +36,14 @@ jobs:
       - if: always()
         run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
       - if: always()
+        run: CHROME="$(command -v google-chrome)" node .github/checks/mobile-reader.cjs chromium
+      - if: always()
         run: node --test tests/*.test.cjs
       - if: always()
         run: python3 scripts/pack.py
 
   voiceover:
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
@@ -68,4 +70,4 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-audit --no-fund playwright@1.62.1
       - run: npx playwright install --with-deps webkit
-      - run: node touch.spec.js
+      - run: node .github/checks/mobile-reader.cjs webkit

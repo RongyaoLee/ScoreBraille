@@ -9,9 +9,9 @@
 <title>谱点 · 五线谱转音乐盲文</title>
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?build=0310">
+<link rel="stylesheet" href="app.css?build=0311">
 <script defer src="engine-i18n.js"></script>
-<script defer src="locale.js?build=0310"></script>
+<script defer src="locale.js?build=0311"></script>
 <script defer src="braille.js"></script>
 <script defer src="omr.js"></script>
 <script defer src="model.js"></script>
@@ -20,21 +20,21 @@
 <script defer src="hands.js"></script>
 <script defer src="score.js"></script>
 <script defer src="reader.js"></script>
-<script defer src="bar-check.js?build=0310"></script>
-<script defer src="app.js?build=0310"></script>
+<script defer src="bar-check.js?build=0311"></script>
+<script defer src="app.js?build=0311"></script>
 </head>
 <body>
 <header><div class="wrap headerbar">
 <div class="brand"><img src="icon.svg" width="40" height="40" alt=""><b>谱点</b><span lang="en">ScoreBraille</span></div>
 <div class="row quickStart">
 <button class="soft" id="startHere" aria-keyshortcuts="Alt+Shift+L" aria-describedby="startHint">直接读谱</button>
-<button class="soft" id="quickNotes" aria-controls="simplePage" hidden>直接逐音读谱</button>
 <button class="primary" id="import" aria-describedby="formats" data-icon="upload">导入乐谱</button>
 <button id="linesDemo">三行示例</button>
 </div>
 <nav aria-label="无障碍设置">
 <button id="blind" aria-pressed="false" aria-keyshortcuts="Alt+Shift+B" data-icon="audio">盲人模式</button>
 <button id="simpleToggle" class="soft" aria-controls="simplePage">读屏简版</button>
+<button id="quickPractice" class="soft" aria-controls="simplePage">从当前音练习</button>
 <select id="language" aria-label="语言" dir="auto">
 <option lang="zh-CN" value="zh-CN">中文</option><option lang="en" value="en">English</option>
 <option lang="ru" value="ru">Русский</option><option lang="ko" value="ko">한국어</option>
@@ -78,7 +78,17 @@
 <div class="row controls" id="stepKeys" hidden>
 <button id="stepNext" class="primary">下一音</button><button id="stepPrev">上一音</button>
 <button id="stepRepeat">当前位置</button>
+<button id="stepJump" aria-controls="practice">打开跳转和书签</button>
 </div>
+<details id="simpleDots" hidden>
+<summary id="simpleDotsTitle">本小节盲文点位</summary>
+<p id="simpleDotInfo"></p>
+<p id="simpleCell" tabindex="-1"></p>
+<div id="simpleCellKeys" class="row controls">
+<button id="dotNext" class="primary">下一方</button><button id="dotPrev">上一方</button>
+<button id="dotRepeat">重读这一方</button><button id="dotReturn">返回当前音</button>
+</div>
+</details>
 <div class="row controls">
 <button id="barForward" class="primary">下一小节</button><button id="barBack">上一小节</button>
 <button id="rowForward">下一行</button><button id="rowBack">上一行</button>
@@ -258,7 +268,7 @@
 </section>
 </div>
 <aside id="review" tabindex="-1"><h2><i data-icon="info"></i>转写提示</h2><ul id="warnings"></ul></aside>
-<footer><span>谱点 0.3.10 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
+<footer><span>谱点 0.3.11 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
 </main>
 <dialog id="manual" aria-labelledby="manualTitle"><div class="panelhead"><h2 id="manualTitle">使用帮助</h2><button id="close">关闭</button></div>
 <div id="how"><h3>导入和识别</h3><p>把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。</p>
