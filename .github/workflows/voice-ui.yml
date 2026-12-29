@@ -2,7 +2,7 @@ name: Check desktop and mobile screen reader navigation
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/checks/no-vision.cjs", ".github/checks/mobile-reader.cjs", ".github/checks/ios_simulator.sh", ".github/workflows/voice-ui.yml"]
+    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/checks/no-vision.cjs", ".github/checks/mobile-reader.cjs", ".github/checks/ios_simulator.sh", ".github/checks/voiceover.*.js", ".github/workflows/voice-ui.yml"]
 permissions:
   contents: read
 jobs:
@@ -55,10 +55,27 @@ jobs:
       - run: CHROME="$(command -v google-chrome)" node .github/checks/mobile-reader.cjs ${{ matrix.engine }}
   safari:
     name: iPhone simulator Safari accessibility tree
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: bash .github/checks/ios_simulator.sh
+
+  voiceover:
+    name: macOS VoiceOver with WebKit at 390px
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx -y @guidepup/setup@0.30.0 setup --ci
+      - run: npm install --no-save --no-fund --no-audit @guidepup/guidepup@0.41.1 @guidepup/playwright@0.22.0 @playwright/test@1.62.1
+      - run: npx playwright install webkit
+      - run: npx -y @guidepup/setup@0.30.0 install
+      - run: npx playwright test --config=.github/checks/voiceover.config.js --headed --workers=1 --reporter=list voiceover.spec.js
