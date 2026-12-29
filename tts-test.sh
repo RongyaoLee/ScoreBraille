@@ -12,7 +12,7 @@ cat > AndroidManifest.xml <<'XML'
 <application android:label="Test voice">
 <activity android:name=".Prime" android:exported="true"/>
 <service android:name=".Sink" android:exported="true" android:directBootAware="true" android:label="Test voice">
-<intent-filter><action android:name="android.intent.action.TTS_SERVICE"/></intent-filter>
+<intent-filter><action android:name="android.intent.action.TTS_SERVICE"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
 </service></application></manifest>
 XML
 cat > Prime.java <<'JAVA'

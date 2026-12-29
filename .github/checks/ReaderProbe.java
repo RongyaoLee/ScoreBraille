@@ -7,8 +7,6 @@ import android.content.Context;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.view.InputDevice;
-import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -72,15 +70,10 @@ public final class ReaderProbe extends Instrumentation {
             throw new AssertionError("No accessible click for " + regex);
     }
 
-    private void tap(float x, float y) {
-        long down = SystemClock.uptimeMillis();
-        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
-            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-            if (!ui.injectInputEvent(event, true)) throw new AssertionError("Touch injection failed");
-            event.recycle();
-            SystemClock.sleep(55);
-        }
+    private void requestTouch(int x, int y, int count) {
+        Bundle b = new Bundle();
+        b.putString("touch", x + " " + y + " " + count);
+        sendStatus(1, b);
     }
 
     private void doubleTapNext() {
@@ -97,8 +90,12 @@ public final class ReaderProbe extends Instrumentation {
         Rect rect = new Rect();
         await(NEXT).getBoundsInScreen(rect);
         if (rect.isEmpty()) throw new AssertionError("Next note has no touch bounds");
-        tap(rect.centerX(), rect.centerY());
-        SystemClock.sleep(1300);
+        if (rect.contains(80, 200)) throw new AssertionError("Double tap overlaps target");
+        requestTouch(rect.centerX(), rect.centerY(), 1);
+        SystemClock.sleep(1800);
+        await("Bar 1.*Note 1 of|第\\s*1\\s*小节.*第\\s*1\\s*音");
+        if (live.indexOf("TYPE_VIEW_CLICKED android.widget.Button") >= 0)
+            throw new AssertionError("Touch exploration activated a button unexpectedly");
         activateFocusedNext(true);
     }
 
@@ -112,9 +109,8 @@ public final class ReaderProbe extends Instrumentation {
         if (first && !Pattern.compile(NEXT, Pattern.CASE_INSENSITIVE).matcher(label).find())
             throw new AssertionError("Touch exploration did not reach Next note");
         // Activate away from the target. Only the screen reader should route this to Next note.
-        tap(80, 200);
-        tap(80, 200);
-        SystemClock.sleep(500);
+        requestTouch(80, 200, 2);
+        SystemClock.sleep(1000);
         focusAt(first ? "After first" : "After second");
     }
 

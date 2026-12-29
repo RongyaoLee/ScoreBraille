@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import grpc
 from zipfile import ZipFile
 
 import sys
@@ -39,11 +40,40 @@ def build_probe():
                            "--ks-pass", "pass:android", "--out", APK, OUT / "aligned.apk"])
 
 
+def natural(n):
+    assert 0 <= n < 16384
+    return bytes([n]) if n < 128 else bytes([128 | (n & 127), n >> 7])
+
+
+def run_probe(mode):
+    # Use the emulator touchscreen. Framework input injection and adb input
+    # can reach the WebView directly without passing through touch exploration.
+    with grpc.insecure_channel("127.0.0.1:8554") as channel:
+        send = channel.unary_unary("/android.emulation.control.EmulatorController/sendTouch")
+        proc = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-r", "-e", "mode", mode,
+                                 PROBE + "/.ReaderProbe"], text=True, stdout=subprocess.PIPE)
+        transcript = []
+        for line in proc.stdout:
+            print(line.rstrip())
+            transcript.append(line)
+            match = re.search(r"INSTRUMENTATION_STATUS: touch=(\d+) (\d+) ([12])", line)
+            if not match:
+                continue
+            x, y, count = map(int, match.groups())
+            for _ in range(count):
+                for pressure in [520, 0]:
+                    # emulator/lib/emulator_controller.proto: TouchEvent.touches,
+                    # Touch.x / y / identifier / pressure.
+                    touch = b"\x08" + natural(x) + b"\x10" + natural(y) + b"\x18\x01\x20" + natural(pressure)
+                    send(b"\x0a" + natural(len(touch)) + touch, timeout=4)
+                    time.sleep(.065)
+        proc.wait(timeout=10)
+        return "".join(transcript)
+
+
 def exercise(mode):
     print(adb("shell", "am", "start", "-S", "-W", "-n", ACTIVITY, timeout=45))
-    result = adb("shell", "am", "instrument", "-w", "-e", "mode", mode,
-                 PROBE + "/.ReaderProbe", timeout=150)
-    print(result)
+    result = run_probe(mode)
     if mode == 'talkback':
         time.sleep(1)
         lines = adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')
@@ -60,7 +90,11 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or adb("shell", "getprop", "ro.kernel.qemu") != "1":
         raise SystemExit("Requires the disposable GitHub Actions emulator")
     build_probe()
-    print(adb("install", ".build/android/ScoreBraille-debug.apk", timeout=60))
+    print('Install 0.3.10', adb("install", "old/ScoreBraille-release.apk", timeout=60))
+    print('Upgrade to 0.3.11', adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
+    version=adb('shell','dumpsys','package','io.github.rongyaolee.scorebraille')
+    assert 'versionName=0.3.11' in version
+    print('Verified Android in-place update to 0.3.11')
     print(adb("install", str(APK), timeout=60))
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
