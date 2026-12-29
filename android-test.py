@@ -48,6 +48,9 @@ def exercise(mode):
         time.sleep(1)
         lines = adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')
         print('TalkBack to test TTS', lines[-4000:])
+        if not lines:
+            print(adb("shell", "settings", "get", "secure", "tts_default_synth"))
+            print(adb("logcat", "-d", "-v", "brief", "TextToSpeech:V", "FailoverTextToSpeech:V", "*:S")[-2500:])
     if "READER_PASS_" + mode not in result:
         print(adb("logcat", "-b", "crash", "-d", "-t", "40"))
         raise SystemExit(mode + " did not complete.")
@@ -82,6 +85,10 @@ def main():
         subprocess.run(["adb", "shell", "-T", "run-as", pkg, "tee", folder + "/" + pkg + "_preferences.xml"],
                        input=prefs, text=True, check=True)
     adb("shell", "settings", "put", "secure", "tts_default_synth", "org.example.speechtest")
+    print(adb("shell", "am", "start", "-W", "-n", "org.example.speechtest/.Prime", timeout=45))
+    time.sleep(3)
+    print("Voice self-test", adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')[-300:])
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     # A newly installed service can still be stopped. Launch its own settings first.
     subprocess.run(['adb','shell','am','start','-W','-n',pkg+'/.TalkBackPreferencesActivity'],timeout=45)
     print(adb('shell','dumpsys package com.android.talkback | grep stopped='))
@@ -89,7 +96,7 @@ def main():
     for attempt in range(3):
         adb("shell", "settings", "put", "secure", "enabled_accessibility_services", service)
         adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
-        time.sleep(7)
+        time.sleep(13)
         status = adb("shell", "dumpsys", "accessibility")
         print("Enabled", adb("shell", "settings", "get", "secure", "enabled_accessibility_services"))
         print(status[:2600])

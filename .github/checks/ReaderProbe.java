@@ -10,6 +10,7 @@ import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.regex.Pattern;
 
@@ -18,6 +19,7 @@ public final class ReaderProbe extends Instrumentation {
     private UiAutomation ui;
     private String mode;
     private final StringBuilder report = new StringBuilder();
+    private final StringBuffer live = new StringBuffer();
     private static final String NEXT = "^(Next note|下一音)";
     private static final String SECOND = "Note 2 of|本小节第\\s*2\\s*音";
 
@@ -97,6 +99,10 @@ public final class ReaderProbe extends Instrumentation {
         if (rect.isEmpty()) throw new AssertionError("Next note has no touch bounds");
         tap(rect.centerX(), rect.centerY());
         SystemClock.sleep(1300);
+        activateFocusedNext();
+    }
+
+    private void activateFocusedNext() {
         AccessibilityNodeInfo focus = ui.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
         if (focus == null || !Pattern.compile(NEXT, Pattern.CASE_INSENSITIVE).matcher(label(focus)).find())
             throw new AssertionError("Touch exploration focused " + (focus == null ? "nothing" : label(focus)));
@@ -110,20 +116,41 @@ public final class ReaderProbe extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+            ui.setOnAccessibilityEventListener(e -> {
+                if (!"io.github.rongyaolee.scorebraille".equals(String.valueOf(e.getPackageName()))) return;
+                if (e.getEventType() == AccessibilityEvent.TYPE_ANNOUNCEMENT ||
+                        e.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                    if (live.length() < 2400 && !e.getText().isEmpty())
+                        live.append(AccessibilityEvent.eventTypeToString(e.getEventType()) + " " +
+                                e.getText().toString() + "\n");
+                }
+            });
             if (!"talkback".equals(mode)) click("^(Start note by note|直接逐音读谱)");
             await("Bar 1\\b|第\\s*1\\s*小节");
             await("Note 1 of|本小节第\\s*1\\s*音");
             if ("talkback".equals(mode)) doubleTapNext();
             else click(NEXT);
             await(SECOND);
+            if ("talkback".equals(mode)) {
+                // Double-tap again without touching the button to refocus it.
+                SystemClock.sleep(2200);
+                activateFocusedNext();
+                await("Note 3 of|本小节第\\s*3\\s*音");
+                SystemClock.sleep(2200);
+                click("^(Previous note|上一音)");
+                await(SECOND);
+                SystemClock.sleep(1600);
+            }
             click("^(Previous note|上一音)");
             await("Note 1 of|本小节第\\s*1\\s*音");
+            SystemClock.sleep(1300);
             click("^(Next bar|下一小节)");
             await("Bar 2\\b|第\\s*2\\s*小节");
-            result.putString("result", report + "READER_PASS_" + mode);
+            SystemClock.sleep(1300);
+            result.putString("result", report.toString() + live + "READER_PASS_" + mode);
             finish(-1, result);
         } catch (Throwable t) {
-            result.putString("error", report + t.toString());
+            result.putString("error", report.toString() + live + t.toString());
             finish(0, result);
         }
     }
