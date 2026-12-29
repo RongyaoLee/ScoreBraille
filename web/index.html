@@ -121,7 +121,8 @@
 <p id="layoutWarning" hidden></p>
 <div id="voiceChoice" hidden><p id="voiceHint"></p>
 <button id="switchReading" aria-describedby="voiceHint">切换到附点长音</button></div>
-<h3 id="spot" tabindex="-1" aria-describedby="now photoAdvice layoutWarning"></h3>
+<h3 id="spot" tabindex="-1" aria-describedby="spotNote photoAdvice layoutWarning"></h3>
+<span hidden id="spotNote"></span>
 <p id="now" tabindex="-1"></p>
 <p id="photoAdvice" hidden></p>
 <div id="linesNav" class="row controls" hidden>
@@ -130,7 +131,7 @@
 <div class="row controls">
 <button id="next" data-icon="next">下一音</button><button id="nextBar">下一小节</button>
 <button id="prevBar">上一小节</button><button id="prev" data-icon="prev">上一音</button>
-<button id="locate" aria-describedby="spot now" aria-keyshortcuts="Alt+Shift+L">当前位置</button>
+<button id="locate" aria-describedby="spot spotNote" aria-keyshortcuts="Alt+Shift+L">当前位置</button>
 <button id="textScore" aria-controls="transcript">打开文字谱</button>
 </div>
 <section id="reviewPanel" hidden aria-labelledby="reviewTitle">

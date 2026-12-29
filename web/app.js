@@ -294,7 +294,8 @@
     setOptions('partRow',Array.from({length:size},(_,i)=>[i+1,i+1]),Math.min(size,+$('partRow').value||1));
   }
   layoutMenu();
-  const speakLabel = (n,i) => (state.canvas?rowName(n.staff)+tr('，',', '):'')+barTitle(n.measure)+tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ',"，第 {1} 音，",(i+1))+ScoreReader.describe(n);
+  const noteDetail=(n,i)=>tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ',"，第 {1} 音，",(i+1))+ScoreReader.describe(n);
+  const speakLabel=(n,i)=>(state.canvas?rowName(n.staff)+tr('，',', '):'')+barTitle(n.measure)+noteDetail(n,i);
   const xmlOptions = () => ({part:+$('part').value,staff:+$('staff').value||1,width:+$('width').value});
   const scanOptions = () => {
     const [beats,beatType]=$('meter').value.split('/').map(Number);
@@ -419,7 +420,7 @@
     const same=document.activeElement===target;
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'center',behavior:'instant'});
-    if ($('autoVoice').checked || same) feedback(target.textContent);
+    if (id!=='spot' && ($('autoVoice').checked || same)) feedback(target.textContent);
   }
   let reviewOrigin=null;
   function showReview(n) {
@@ -494,9 +495,10 @@
   function locate() {
     if(!readyForNavigation()) return;
     const same=document.activeElement===$('spot');
+    $('live').textContent='';
     focusReading('spot');
     if (same || $('autoVoice').checked) {
-      feedback(withLayoutWarning([$('spot').textContent,$('now').textContent,$('photoAdvice').textContent]
+      feedback(withLayoutWarning([$('spot').textContent,$('spotNote').textContent,$('photoAdvice').textContent]
         .filter(Boolean).join(endMark())));
     }
   }
@@ -506,6 +508,7 @@
     if (!entry) return;
     clearTimeout(announce.timer);
     $('transcript').open=true;
+    $('live').textContent='';
     const {heading,p}=entry;
     heading.setAttribute('aria-describedby',[unavailableVoice?'voiceNotice':'',p.id,'textTip'].filter(Boolean).join(' '));
     heading.focus();
@@ -518,6 +521,12 @@
     for(let i=now().staff+direction;state.rows[i];i+=direction) {
       if (state.rows[i].count) return select(state.rows[i].first);
     }
+    stop();
+    feedback(lineEdge(direction)+' '+$('spot').textContent);
+  }
+  function lineEdge(direction) {
+    return direction>0 ? tr('已到最后一个可读谱行。','Last readable line.') :
+      tr('已到第一个可读谱行。','First readable line.');
   }
   action('prevLine',()=>jumpLine(-1));
   action('nextLine',()=>jumpLine(1));
@@ -543,11 +552,14 @@
       if (state.canvas) headings(staff);
       const heading=document.createElement(state.canvas?'h4':'h3');
       heading.tabIndex=-1;
+      heading.id='bar-heading-'+lines.length;
+      heading.dataset.measureTitle='true';
       heading.textContent=(state.canvas?rowName(staff)+tr('，',', '):'')+barTitle(number);
       const p=document.createElement('p');
       p.id='notes-'+lines.length;
       p.textContent=notes.map(ScoreReader.describe).join(endMark())+endMark();
       p.dataset.bar=number;
+      heading.setAttribute('aria-describedby',p.id);
       lines.push(heading,p);
       for(const note of notes) state.barText.set(note,{heading,p});
     }
@@ -569,8 +581,8 @@
     const n=now(), count=notes.length;
     if(state.canvas) {
       $('line').value=n.staff;
-      unavailable('prevLine',n.staff===notes[0].staff);
-      unavailable('nextLine',n.staff===notes[count-1].staff);
+      // The two controls also report the boundary if activated again.
+      // Disabling a focused button here makes NVDA speak "unavailable" first.
     }
     const list=$('allNotes');
     list.querySelector('[aria-current]')?.removeAttribute('aria-current');
@@ -585,6 +597,9 @@
     $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count,"第 {1} / {2} 音",(i+1),count);
     $('now').textContent=speakLabel(n,i);
     $('spot').textContent=place(n);
+    const differentBar=state.canvas && notes[state.rows[n.staff].first]?.measure!==n.measure;
+    const detail=(differentBar?barTitle(n.measure):'')+noteDetail(n,i);
+    $('spotNote').textContent=detail.replace(/^[，,、 ]+/,'');
     showReview(n);
     barCheck.update();
     unavailable('prev',i===0); unavailable('next',i===count-1);
@@ -631,9 +646,9 @@
     if (!quiet) {
       let message=notice+$('now').textContent;
       if(changedLine) {
-        message+=endMark()+lineContext(n.staff)+endMark();
-        if(n.staff===notes.at(-1).staff) message+=tr('已到最后一个可读谱行。','Last readable line.');
-        else if(n.staff===notes[0].staff) message+=tr('已到第一个可读谱行。','First readable line.');
+        message=notice+lineContext(n.staff)+(differentBar?tr('，',', '):'')+detail;
+        if(n.staff===notes[count-1].staff) message+=' · '+lineEdge(1);
+        else if(n.staff===notes[0].staff) message+=' · '+lineEdge(-1);
       }
       feedback(message);
     }
@@ -702,7 +717,10 @@
       gain.gain.linearRampToValueAtTime(.115,t+.025);
       gain.gain.exponentialRampToValueAtTime(.0001,t+.84);
       tone.connect(gain).connect(audioContext.destination); tone.start(t); tone.stop(t+.85);
-    } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
+    } catch {
+      $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.');
+      announce($('voiceNotice').textContent);
+    }
   });
   function cell(index,quiet=false) {
     const n=state.cells.length;
@@ -1234,8 +1252,9 @@
   action('saveNotes',()=>{
     const lines=[];
     for(const el of $('allNotes').children) {
-      if(el.hasAttribute('data-bar')) lines.push(barTitle(+el.dataset.bar)+tr('，',', ')+el.textContent);
-      else if(el.tagName==='H3' && state.canvas) lines.push(el.textContent);
+      if (el.dataset?.measureTitle) continue;
+      const prefix=el.dataset?.bar ? barTitle(+el.dataset.bar)+tr('，',', ') : '';
+      lines.push(prefix+el.textContent);
     }
     if (state.longVoice) lines.unshift($('voiceHint').textContent);
     const warning=layoutWarning().trim();
@@ -1277,7 +1296,6 @@
     if (failed) {lockOutput(true);$('resume').hidden=false;showFailure();}
   };
   demo();
-  starting=false;
   if (!bridge && 'serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='app.scorebraille.local') {
     if (navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
@@ -1287,4 +1305,5 @@
     }
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
   }
+  starting=false;
 })();

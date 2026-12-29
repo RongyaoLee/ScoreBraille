@@ -3,6 +3,8 @@ const {expect}=require('@playwright/test');
 const {pathToFileURL}=require('node:url');
 test.use({nvdaStartOptions:{capture:true}});
 test('read by keyboard with NVDA',async({page,nvda})=>{
+  // Keep Windows NVDA running while the web app has no speech engine.
+  await page.addInitScript(()=>Object.defineProperty(window,'speechSynthesis',{value:undefined}));
   await page.goto(pathToFileURL(require('path').resolve('web/index.html')).href+'?lang=zh-CN');
   await page.bringToFront();
   await nvda.press('Control+Home');
@@ -27,8 +29,14 @@ test('read by keyboard with NVDA',async({page,nvda})=>{
   await reach('textScore',9);
   const text=await key('Enter');
   await nvda.perform(nvda.keyboardCommands.moveToNextHeading);
-  console.log('NVDA HEADING',await nvda.lastSpokenPhrase());
+  const six=await nvda.lastSpokenPhrase();
+  console.log('NVDA HEADING',six);
   const goBack=await key('Tab');await key('Enter');
+  await reach('readHere',18);
+  const silent=await key('Enter');
+  expect(six).toMatch(/第\s*6\s*小节/);
+  expect(silent.out).toMatch(/第\s*5\s*小节.*四分音符/);
+  expect(third.out).not.toMatch(/unavailable/i);
   expect(first.id).toBe('spot');
   expect(second.out).toMatch(/第\s*2\s*行.*第\s*3\s*小节/);
   expect(third.out).toMatch(/第\s*3\s*行.*第\s*5\s*小节/);
