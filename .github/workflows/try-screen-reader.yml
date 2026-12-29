@@ -32,3 +32,9 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
       - run: CHROME="$(command -v google-chrome)" node .github/checks/no-vision.cjs
+      - if: always()
+        run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
+      - if: always()
+        run: node --test tests/*.test.cjs
+      - if: always()
+        run: python3 scripts/pack.py

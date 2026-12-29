@@ -18,8 +18,21 @@ test('read by keyboard with NVDA',async({page,nvda})=>{
     for(let i=1;i<=max;i++) if((await key('Tab')).id===id)return;
     throw Error('Tab did not reach '+id);
   }
-  await reach('linesDemo',15);await key('Enter');
-  await reach('nextLine',48);
-  await key('Enter');await key('Enter');
-  console.log('END',await page.locator('#now').innerText());
+  await reach('linesDemo',3);
+  const first=await key('Enter');
+  await reach('nextLine',1);
+  const second=await key('Enter'), third=await key('Enter');
+  await reach('locate',8);
+  const where=await key('Enter');
+  await reach('textScore',9);
+  const text=await key('Enter');
+  await nvda.perform(nvda.keyboardCommands.moveToNextHeading);
+  console.log('NVDA HEADING',await nvda.lastSpokenPhrase());
+  const goBack=await key('Tab');await key('Enter');
+  expect(first.id).toBe('spot');
+  expect(second.out).toMatch(/第\s*2\s*行.*第\s*3\s*小节/);
+  expect(third.out).toMatch(/第\s*3\s*行.*第\s*5\s*小节/);
+  expect(where.out).toMatch(/第\s*3\s*行.*第\s*5\s*小节/);
+  expect(text.out).toContain('四分音符');
+  expect(goBack.id).toBe('returnReader');
 });

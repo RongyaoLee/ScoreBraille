@@ -11,7 +11,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
  await page.goto(url+'?lang=zh-CN');
  const key=async k=>{await page.keyboard.press(k);return page.evaluate(()=>document.activeElement.id)};
  const route=async goal=>{let ids=[];for(let i=1;i<=90;i++){const id=await key('Tab');ids.push(id);if(id===goal)break}console.log('TAB',goal,ids.length,ids.join('>'));assert.equal(ids.at(-1),goal)};
- if(blind){await route('blind');await key('Enter')}
+ if(blind){await route('blind');await key('Enter');await key('Shift+Tab'); await key('Shift+Tab')}
  await route('linesDemo');console.log('DEMO FOCUS',await key('Enter'));
  await route('nextLine');
  for(let i=2;i<=3;i++){console.log('NEXT LINE FOCUS',await key('Enter'));await page.waitForTimeout(150);console.log('FEEDBACK',await page.locator('#live').textContent())}

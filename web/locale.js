@@ -72,7 +72,7 @@ const Locale = (() => {
     '下一小节':'Next bar','朗读本小节':'Read bar','试听音高':'Hear pitch','停止朗读':'Stop',
     '逐方读点':'Explore braille cells','上一方':'Previous cell','朗读点位':'Read dots','下一方':'Next cell',
     '查看全部音名与时值':'All notes and durations','导出中文音名':'Save note names','转写提示':'Review notes',
-    '谱点 0.3.9-r2 · 全功能免费':'ScoreBraille 0.3.9-r2 · All features free','反馈需求':'Feedback','使用帮助':'Help','关闭':'Close',
+    '谱点 0.3.9-r3 · 全功能免费':'ScoreBraille 0.3.9-r3 · All features free','反馈需求':'Feedback','使用帮助':'Help','关闭':'Close',
     '导入和识别':'Open and scan',
     '把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。':'Photograph a single melody on a flat surface. Keep all five staff lines and crop excess margins. Open or drop a JPG, PNG, WebP or MusicXML file, including MXL. Images default to treble clef and 4/4. Rescan applies new settings and clears manual edits.',
     '第一个按钮切换模式，快捷键为 Alt + Shift + B。用 Tab 或读屏手势在控件间移动。选择“上一音”“下一音”即可逐音检查。按 Esc 停止朗读。设备须有可用的中文语音，未安装也可直接使用系统读屏。':'The first button toggles blind mode. Keyboard shortcut Alt + Shift + B. Use Tab or screen reader gestures, then Previous note and Next note. Press Escape to stop speech. Install an offline English voice for spoken prompts or use your system screen reader.',
@@ -479,7 +479,7 @@ const Locale = (() => {
     "导出 BRF": "Exporter en BRF",
     "六点盲文点位": "Numéros des points du braille à six points",
     "BRF 盲文编码": "Codage braille BRF",
-    "谱点 0.3.9-r2 · 全功能免费": "ScoreBraille 0.3.9-r2 · Toutes les fonctions sont gratuites",
+    "谱点 0.3.9-r3 · 全功能免费": "ScoreBraille 0.3.9-r3 · Toutes les fonctions sont gratuites",
     "请核对本小节是否完整。": "Vérifiez que cette mesure est complète.",
     "每组行数应为 2 至 48，所选行不能超出组内范围。": "Choisissez de 2 à 48 portées par système, puis une portée de ce système.",
     "检测到的行数无法按指定组数分配。请核对每组行数或分组拍照。": "Vérifiez le nombre de portées ou photographiez les systèmes séparément.",
@@ -880,7 +880,7 @@ const Locale = (() => {
     "导出 BRF": "BRF で出力",
     "六点盲文点位": "6点点字の点番号",
     "BRF 盲文编码": "BRF 点字コード",
-    "谱点 0.3.9-r2 · 全功能免费": "ScoreBraille 0.3.9-r2・全機能無料",
+    "谱点 0.3.9-r3 · 全功能免费": "ScoreBraille 0.3.9-r3・全機能無料",
     "请核对本小节是否完整。": "この小節に抜けがないか確認してください。",
     "每组行数应为 2 至 48，所选行不能超出组内范围。": "一段を2〜48段の五線に設定し、その範囲から選んでください。",
     "检测到的行数无法按指定组数分配。请核对每组行数或分组拍照。": "五線の数を確認するか、一段ずつ撮影してください。",
@@ -1281,7 +1281,7 @@ const Locale = (() => {
     "导出 BRF": "Экспортировать BRF",
     "六点盲文点位": "Номера точек шеститочечного брайля",
     "BRF 盲文编码": "Кодировка Брайля BRF",
-    "谱点 0.3.9-r2 · 全功能免费": "ScoreBraille 0.3.9-r2 · Все функции бесплатны",
+    "谱点 0.3.9-r3 · 全功能免费": "ScoreBraille 0.3.9-r3 · Все функции бесплатны",
     "请核对本小节是否完整。": "Проверьте, все ли ноты и паузы на месте в этом такте.",
     "每组行数应为 2 至 48，所选行不能超出组内范围。": "Выберите от 2 до 48 строк в системе и строку в этом диапазоне.",
     "检测到的行数无法按指定组数分配。请核对每组行数或分组拍照。": "Проверьте число строк в системе или снимите каждую систему отдельно.",
@@ -1682,7 +1682,7 @@ const Locale = (() => {
     "导出 BRF": "BRF 내보내기",
     "六点盲文点位": "6점 점자의 점 번호",
     "BRF 盲文编码": "BRF 점자 코드",
-    "谱点 0.3.9-r2 · 全功能免费": "ScoreBraille 0.3.9-r2 · 모든 기능 무료",
+    "谱点 0.3.9-r3 · 全功能免费": "ScoreBraille 0.3.9-r3 · 모든 기능 무료",
     "请核对本小节是否完整。": "이 마디에 빠진 음표나 쉼표가 없는지 확인하세요.",
     "每组行数应为 2 至 48，所选行不能超出组内范围。": "한 단에 2~48개의 보표를 지정하고 그 안에서 선택하세요.",
     "检测到的行数无法按指定组数分配。请核对每组行数或分组拍照。": "보표 수를 확인하거나 한 단씩 촬영하세요.",
@@ -1693,6 +1693,23 @@ const Locale = (() => {
     "第 {1} 组上下两行均未读到音符，请重新拍照或分组裁剪。": "{1}번째 쌍에서 음표를 찾지 못했습니다. 따로 촬영하세요."
   }
 };
+  const readingTerms=[
+    ["直接读谱","Read score","Lire la partition","楽譜を読む","Читать ноты","악보 읽기"],
+    ["当前位置","Where am I?","Où suis-je ?","現在位置","Где я?","현재 위치"],
+    ["打开文字谱","Open text score","Ouvrir la partition en texte","テキスト楽譜を開く","Открыть ноты в виде текста","텍스트 악보 열기"],
+    ["返回读谱","Back to reader","Retour à la lecture","楽譜の読み上げに戻る","Вернуться к чтению","악보 읽기로 돌아가기"],
+    ["{1}，共 {2} 行，行首为{3}","{1} of {2}. Starts at {3}","{1} sur {2}. Début à {3}","{1}、全 {2} 行。行頭は{3}","{1} из {2}. Начало строки — {3}","{1}, 총 {2}줄. 시작 위치는 {3}"],
+    ["已到最后一个可读谱行。","Last readable line.","Dernière ligne lisible.","読み取れた最後の行です。","Последняя доступная строка.","읽을 수 있는 마지막 줄입니다."],
+    ["已到第一个可读谱行。","First readable line.","Première ligne lisible.","読み取れた最初の行です。","Первая доступная строка.","읽을 수 있는 첫 번째 줄입니다."],
+    ["从示例或当前乐谱开始。用 Tab 或向右轻扫移动，按回车或双击选择。无需开启自动播报。","Start with the demo or current score. Tab or swipe right to move. Press Enter or double-tap to choose. Automatic speech is optional.","Commencez par l’exemple ou la partition en cours. Utilisez Tab ou balayez à droite, puis appuyez sur Entrée ou touchez deux fois. La voix automatique est facultative.","サンプルまたは現在の楽譜から始めます。Tab または右スワイプで移動し、Enter またはダブルタップで選択します。自動読み上げは不要です。","Начните с примера или текущей партитуры. Для перехода используйте Tab или смахните вправо. Для выбора нажмите Enter или дважды коснитесь экрана. Автоматическая речь не обязательна.","예제나 현재 악보로 시작합니다. Tab 또는 오른쪽 쓸기로 이동하고 Enter 또는 두 번 탭으로 선택하세요. 자동 음성은 선택 사항입니다."],
+    ["按标题逐小节阅读。按 Tab 找到返回读谱按钮，或按 Alt + Shift + L 回到当前位置。","Navigate by bar headings. Tab to Back to reader, or press Alt + Shift + L to return to your position.","Naviguez par titres de mesure. Tab mène au bouton de retour. Alt + Maj + L vous ramène à votre position.","見出しで小節を移動できます。Tab で戻るボタンへ、Alt + Shift + L で現在位置に戻ります。","Переходите по заголовкам тактов. Tab ведёт к кнопке возврата, Alt + Shift + L возвращает к текущей позиции.","제목 단위로 마디를 이동하세요. Tab으로 돌아가기 버튼을 찾거나 Alt + Shift + L로 현재 위치로 돌아갑니다."],
+    ["首个按钮可直接读谱。按 Alt + Shift + L 返回当前位置。按 Alt + Shift + B 切换盲人模式，按 Esc 停止朗读。文字谱支持按标题浏览。","The first button opens the reader. Alt + Shift + L returns to your position. Alt + Shift + B toggles blind mode. Escape stops speech. Navigate the text score by heading.","Le premier bouton lance la lecture. Alt + Maj + L revient à la position actuelle. Alt + Maj + B change de mode. Échap arrête la voix. Les titres permettent de parcourir la partition en texte.","最初のボタンから楽譜を読めます。Alt + Shift + L で現在位置に戻り、Alt + Shift + B で全盲者向けモードを切り替えます。Esc で読み上げを停止し、テキスト楽譜は見出しで移動できます。","Первая кнопка открывает чтение. Alt + Shift + L возвращает к текущей позиции. Alt + Shift + B меняет режим. Esc останавливает речь. Заголовки позволяют перемещаться по тактам.","첫 버튼으로 악보를 읽습니다. Alt + Shift + L로 현재 위치에 돌아가고, Alt + Shift + B로 시각장애인 모드를 전환합니다. Esc로 음성을 멈춥니다. 텍스트 악보는 제목별로 이동할 수 있습니다."],
+    ["本机语音不可用。可用系统读屏阅读文字谱。","Offline speech is unavailable. Read the text score with your screen reader.","Voix locale indisponible. Utilisez votre lecteur d’écran pour lire la partition en texte.","端末の音声が使えません。スクリーンリーダーでテキスト楽譜を読めます。","Локальный голос недоступен. Используйте экранный диктор для чтения текста.","기기 음성을 사용할 수 없습니다. 화면 읽기 프로그램으로 텍스트 악보를 읽으세요."]
+  ];
+  for(const [zh,en,fr,ja,ru,ko] of readingTerms) {
+    words[zh]=en;
+    for(const [lang,label] of Object.entries({fr,ja,ru,ko})) packs[lang][zh]=label;
+  }
   const speech={"fr":[["Ronde","Blanche","Noire","Croche","Double croche","Triple croche","Quadruple croche","Quintuple croche"],["double bémol","bémol","","dièse","double dièse","bécarre","microtonal"],["do","ré","mi","fa","sol","la","si"],["accord","appoggiature","triolet","groupe de","pointée","doublement pointée","points","pause de mesure","silence","durée inconnue","liée à la note précédente","liée à la note suivante","début de liaison","fin de liaison","voix","non transcrit en braille","nouvelle ligne","case vide","points","à vérifier","ligne relue, vérifier la partie et la note","hauteur incertaine","durée incertaine","note en trop possible","note voisine peut-être manquante","résultats divergents","Partie","Mesures {1}, durée incompatible avec la mesure. Vérifiez les barres et les notes manquantes.","Langue","Essayer une autre voix hors ligne."]],"ja":[["全音符","二分音符","四分音符","八分音符","十六分音符","三十二分音符","六十四分音符","百二十八分音符"],["ダブルフラット","フラット","","シャープ","ダブルシャープ","ナチュラル","微分音"],["ド","レ","ミ","ファ","ソ","ラ","シ"],["和音","前打音","三連符","連符の数","付点","複付点","付点の数","一小節休み","休符","長さ不明","前の音からタイ","次の音へタイ","スラー開始","スラー終了","声部","点訳対象外","改行","空白マス","点","要確認","再読しました。パートと音を確認してください","音高が一致しません","長さが一致しません","余分な音の可能性があります","近くに読み落とした音がある可能性があります","認識結果に違いがあります","パート","第 {1} 小節の音の長さが拍子と一致しません。小節線と音の抜けを確認してください。","言語","別のオフライン音声をお試しください。"]],"ko":[["온음표","2분음표","4분음표","8분음표","16분음표","32분음표","64분음표","128분음표"],["겹내림표","내림표","","올림표","겹올림표","제자리표","미분음"],["도","레","미","파","솔","라","시"],["화음","꾸밈음","셋잇단음표","잇단음표 수","점","겹점","점 개수","한 마디 쉼","쉼표","길이 미상","앞 음에서 붙임줄","다음 음으로 붙임줄","이음줄 시작","이음줄 끝","성부","점역에서 제외됨","줄 바꿈","빈칸","점","확인 필요","다시 읽은 줄입니다. 파트와 음을 확인하세요","음높이 불일치","음 길이 불일치","음이 추가되었을 수 있습니다","근처 음이 누락되었을 수 있습니다","인식 결과 불일치","파트","{1} 마디의 음 길이가 박자와 맞지 않습니다. 마디선과 누락된 음을 확인하세요.","언어","다른 오프라인 음성을 사용해 보세요."]],"ru":[["Целая","Половинная","Четвертная","Восьмая","Шестнадцатая","Тридцать вторая","Шестьдесят четвёртая","Сто двадцать восьмая"],["дубль-бемоль","бемоль","","диез","дубль-диез","бекар","микротон"],["до","ре","ми","фа","соль","ля","си"],["аккорд","форшлаг","триоль","группа из","с точкой","с двумя точками","точек","пауза на весь такт","пауза","длительность неизвестна","связана с предыдущей","связана со следующей","начало лиги","конец лиги","голос","нет в брайлевской записи","новая строка","пустая клетка","точки","проверьте","повторное распознавание, проверьте партию и ноту","высота различается","длительность различается","возможна лишняя нота","возможно, рядом пропущена нота","результаты различаются","Партия","Такты {1}. Длительности не соответствуют размеру. Проверьте тактовые черты и пропуски нот.","Язык","Выберите другой голос для работы без сети."]]};
   const current=()=>document.documentElement.lang;
   const extra=()=>Object.hasOwn(packs,current());
