@@ -533,6 +533,7 @@
   }
   function markText() {
     const note=state.mark==null?null:state.notes[state.mark];
+    $('markTarget').textContent=tr('当前位置','Where am I?')+' · '+here(now())+' · '+noteAt(now());
     $('restorePlace').hidden=!note;
     $('savedPlace').textContent=note ? tr('已记住','Bookmarked')+' · '+here(note)+' · '+noteAt(note) : '';
   }
@@ -545,6 +546,7 @@
     $('sequenceLabel').textContent=state.longVoice ? $('jumpUnit').textContent : tr('小节序号','Bar sequence number');
     $('jumpNow').textContent=$('jumpBar').textContent;
     $('jumpNumber').value=String(now().measure);
+    $('repeatBar').textContent=state.longVoice ? tr('重读本组','Review this group') : tr('重读本小节','Review this bar');
     $('simpleRange').textContent=tr('输入 '+lo+' 到 '+hi+' 的整数。','Enter a whole number from '+lo+' to '+hi+'.',
       '输入 {1} 到 {2} 的整数。',lo,hi)+(state.canvas?'':' '+tr('按导入顺序计数，原谱编号另行提示。','Use the order in the file. Printed labels are announced separately.'));
     hideJumpError();
@@ -664,7 +666,6 @@
     $('rowForward').hidden=$('rowBack').hidden=$('linesNav').hidden;
     $('barForward').textContent=$('nextBar').textContent;
     $('barBack').textContent=$('prevBar').textContent;
-    $('repeatBar').textContent=state.longVoice ? tr('重读本组','Review this group') : tr('重读本小节','Review this bar');
     $('simpleHint').hidden=state.longVoice || noteMode;
   }
   function showPage(prefix='') {
