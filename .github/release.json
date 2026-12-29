@@ -1,7 +1,7 @@
 {
   "tag": "v0.3.10",
-  "run": 52533090978,
   "source": "d368b42d52d28facfebdd4675656ac94df249df8",
+  "run": 52533090978,
   "signed_apk_blob": "c9bbe767406b3b17d7fbdd25891ef3758ae90ae5",
   "signed_apk_sha256": "7ad555d0e8cf2d3528a520fb5a1a278074ab2615214ca5f8d7e452fdba014463"
 }

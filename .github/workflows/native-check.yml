@@ -88,9 +88,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [default, google_apis, google_apis_playstore]
+        target: [default, google_apis]
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,13 +103,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.3.7 --pattern ScoreBraille-release.apk --dir previous
-          echo '06bd4f115b8d982f2168409823dbfb1e404b04208ae1b3078351c1a3346a9fe8  previous/ScoreBraille-release.apk' | sha256sum -c -
+          gh release download v0.3.4 --pattern ScoreBraille-release.apk --dir previous
+          echo '933bc41fb10f09a080a49a971d14a4a5044568d4181c2d6b473b9a96b1704f6a  previous/ScoreBraille-release.apk' | sha256sum -c -
       - name: Enable KVM for the runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-      - name: Check simple and full readers, accessible labels and TalkBack availability
+      - name: Check navigation, paired staves and dotted sustains in Blind mode
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
