@@ -1694,6 +1694,9 @@ const Locale = (() => {
   }
 };
   const readingTerms=[
+    ["跳过音符列表，前往翻页按钮","Skip notes and go to page controls","Passer les notes et accéder à la navigation","音符一覧を飛ばしてページ操作へ","Пропустить ноты и перейти к навигации","음표 목록을 건너뛰고 페이지 이동 버튼으로"],
+    ["查看或导出盲文","Read or export braille","Lire ou exporter le braille","点字を読む・書き出す","Читать или экспортировать Брайль","점자 읽기 또는 내보내기"],
+    ["返回读屏简版","Return to simple reader","Revenir à la lecture simplifiée","簡易読み上げに戻る","Вернуться к упрощённому чтению","간편 읽기로 돌아가기"],
     ["直接逐音读谱","Start note by note","Lire directement note par note","一音ずつ読み始める","Сразу читать по нотам","바로 한 음씩 읽기"],
     ["读屏时向右轻扫到“下一音”，双击前进。再双击可继续。漏听时选“当前位置”。","With a screen reader, swipe right to Next note. Double-tap to advance. Double-tap again to continue. Choose Where am I? to repeat.","Balayez vers la droite jusqu’à « Note suivante ». Touchez deux fois pour avancer. Répétez le geste pour continuer. Pour réécouter, choisissez « Où suis-je ? ».","右にスワイプして「次の音符」を選び、ダブルタップで進みます。続けてダブルタップすると次に進みます。「現在位置」で聞き直せます。","Смахните вправо до кнопки «Следующая нота». Дважды коснитесь экрана, чтобы перейти вперёд. Повторите жест для следующей ноты. Чтобы прослушать ноту ещё раз, выберите «Где я?».","오른쪽으로 쓸어 ‘다음 음표’를 찾으세요. 두 번 탭하면 한 음씩 이동합니다. 계속하려면 다시 두 번 탭하세요. 다시 들으려면 ‘현재 위치’를 선택하세요."],
     ["逐音练习","Practice one note at a time","Étudier note par note","一音ずつ練習","По одной ноте","한 음씩 연습"],

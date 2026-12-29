@@ -297,3 +297,9 @@ body.singleBar .quickStart{display:flex;flex-wrap:wrap}
   .quickStart #startHere{grid-column:auto}
   body.singleBar{padding-bottom:env(safe-area-inset-bottom,0px)}
 }
+
+#simpleNotes li:has(button){padding:.3rem 0}
+#simpleNotes button{display:block;width:100%;text-align:start;line-height:1.55;padding:.5rem .65rem}
+#simpleNotes [aria-current=true] button{border-inline-start:4px solid var(--accent);background:var(--light);color:var(--ink)}
+#skipNotes,#openOutput,#backFull,#returnSimple,#inspectDots{max-width:100%;white-space:normal;overflow-wrap:anywhere;margin:.35rem 0;min-height:48px}
+#dotKeys #currentDot:first-child{flex:1 0 100%;scroll-margin-block:1rem}

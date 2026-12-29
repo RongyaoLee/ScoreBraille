@@ -72,6 +72,7 @@
 <p id="simpleSource"></p>
 <h1 id="simplePosition" tabindex="-1" aria-describedby="simplePreview"></h1>
 <span id="simplePreview" hidden></span>
+<button id="skipNotes" class="soft" aria-controls="barForward" hidden>跳过音符列表，前往翻页按钮</button>
 <ol id="simpleNotes"></ol>
 <p id="simpleReadback" tabindex="-1" hidden></p>
 <div class="row controls" id="stepKeys" hidden>
@@ -103,6 +104,7 @@
 <p id="stepHint" hidden>用“下一音”和“上一音”逐音移动。选择“当前位置”重听。用“跳转和书签”记住这个音。</p>
 <p id="simpleHint">向下读或向右轻扫，逐音查看。按 Tab 到“下一小节”。换页后从标题继续读。</p>
 <p id="simpleWarning"></p>
+<button id="openOutput" class="soft" aria-controls="outputTitle" hidden>查看或导出盲文</button>
 <button id="backFull" class="soft">返回完整版</button>
 </section>
 <div class="workspace">
@@ -151,11 +153,13 @@
 <section class="panel output" aria-labelledby="outputTitle">
 <div class="panelhead"><h2 id="outputTitle" tabindex="-1"><i data-icon="dots"></i>音乐盲文</h2><label>行宽<select id="width"><option value="20">20 方</option><option value="28">28 方</option><option value="32" selected>32 方</option><option value="40">40 方</option><option value="64">64 方</option></select></label></div>
 <div class="switch" role="group" aria-label="结果格式"><button id="unicode" aria-pressed="true">盲文</button><button id="brf" aria-pressed="false">BRF</button><button id="dots" aria-pressed="false">点位</button></div>
+<button id="inspectDots" class="soft" aria-controls="dotReader" hidden>逐方读点</button>
 <div class="result"><div id="cells" aria-hidden="true"></div>
 <textarea id="out" readonly spellcheck="false" aria-label="Unicode 音乐盲文"></textarea>
 <div id="count"></div></div>
 <div class="row save"><button id="copy" data-icon="copy">复制</button><button id="download" class="primary" data-icon="download">导出盲文</button></div>
 <div class="row export"><button class="plain" id="saveBrf">下载 BRF</button><button class="plain" id="saveXml">导出 MusicXML</button></div>
+<button id="returnSimple" aria-controls="simplePage" hidden>返回读屏简版</button>
 </section>
 <section class="panel reader" aria-labelledby="readerTitle">
 <div class="panelhead"><h2 id="readerTitle" tabindex="-1" aria-describedby="spot now layoutWarning voiceHint"><i data-icon="audio"></i>乐谱听读</h2><span id="position"></span></div>
@@ -232,7 +236,7 @@
 </div>
 </details>
 <details><summary>定位和练习</summary><div class="row ranges"><label><span id="jumpUnit">小节编号</span><input type="number" inputmode="numeric" id="gotoBar" min="1" step="1"></label><button id="jumpBar">跳至小节</button><button id="setMark">记住此音</button><button id="goMark" aria-disabled="true">返回标记</button><span id="markInfo"></span></div><p>标记仅在当前乐谱中有效，重新识别、修改或切换谱表后清除。</p></details>
-<details><summary>逐方读点</summary><div class="row"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot"></span></div></details>
+<details id="dotReader"><summary>逐方读点</summary><div class="row" id="dotKeys"><button id="before">上一方</button><button id="speakDot">朗读点位</button><button id="after">下一方</button><span id="currentDot" tabindex="-1"></span></div></details>
 <details id="binding">
 <summary id="bindTitle">打印与装订</summary>
 <p id="bindingHelp">触读请用盲文压印机。普通打印机只能打印平面校样。请按设备可用的方数和行数设置，压印时保留原始分页，关闭二次翻译和自动重排。</p>

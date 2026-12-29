@@ -1,61 +1,111 @@
-"""Run only on the throwaway Android emulator with synthetic demo data."""
-import subprocess as sp, re, time
-def adb(*args):
-    return sp.check_output(['adb',*args],timeout=55,text=True,errors='replace').strip()
-def sh(*args):return adb('shell',*args)
-def recent(t=.95):
-    time.sleep(t)
-    log=adb('logcat','-d','-v','raw','ReaderUtterance:I','*:S')
-    adb('logcat','-c')
-    out=' '.join(log.split())
-    print('TalkBack → TTS:',out[:440])
-    return out
-assert sh('getprop','ro.kernel.qemu')=='1'
-print('ABIs', sh('getprop','ro.product.cpu.abilist'))
-app='io.github.rongyaolee.scorebraille'
-pkg='com.android.talkback'
-for path in ['tts/sink.apk','.build/android/ScoreBraille-debug.apk','download/talkback-test.apk']:
-    print('Install',path,adb('install','-r',path))
-service=pkg+'/com.google.android.marvin.talkback.TalkBackService'
-# Avoid first-use training taking focus from the demo on this test AVD.
-prefs='<map><boolean name="first_time_user" value="false"/><boolean name="has_training_exit" value="true"/></map>'
-for parent in ['/data/user_de/0/','/data/user/0/']:
-    folder=parent+pkg+'/shared_prefs'
-    print(sh('run-as',pkg,'mkdir','-p',folder))
-    sp.run(['adb','shell','-T','run-as',pkg,'tee',folder+'/'+pkg+'_preferences.xml'],input=prefs,text=True,check=True)
-sh('settings','put','secure','tts_default_synth','org.example.speechtest')
-sh('settings','put','secure','enabled_accessibility_services',service)
-sh('settings','put','secure','accessibility_enabled','1')
-time.sleep(9)
-def diagnostics():
-    print('Window',sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"')[:430])
-    print('A11y',sh('dumpsys accessibility | grep -Ei "TouchExploration|TalkBackService|enabledServices"')[:720])
-    print('Crashes',adb('logcat','-d','-b','crash','-t','20')[-650:])
-diagnostics()
-print('Start',sh('am','start','-W','-n',app+'/.MainActivity'))
-recent(5)
-diagnostics()
-def swipe():
-    sh('input touchscreen swipe 240 730 820 730 110')
-    return recent()
-def activate():
-    sh('input tap 530 810; input tap 530 810')
-    return recent(1.65)
-def shortcut(code):
-    sh('input keycombination 57 '+str(code))
-    return recent(1.5)
-def move(label,limit):
-    for i in range(limit):
-        out=swipe() if i<5 or gestures[0] else shortcut(22)
-        if i<5 and out:gestures[0]=True
-        if re.search(label,out,re.I):return out
-    diagnostics()
-    raise AssertionError('TalkBack could not find '+label)
-gestures=[False]
-move(r'Next note',38)
-for n in [2,3]:
-    out=activate() if gestures[0] else shortcut(66)
-    if not re.search('note '+str(n),out,re.I) and not out:
-        out=shortcut(66)
-    assert re.search('note '+str(n),out,re.I),out
-print('Verified successive TalkBack note announcements', 'swipes' if gestures[0] else 'external keyboard')
+"""Fresh CI emulator only. Test a debug build, never ship the test tools."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+from zipfile import ZipFile
+
+import sys
+sys.path.insert(0, str(Path('.github/checks').resolve()))
+from android_ui import ACTIVITY, adb
+
+OUT = Path(".build/reader")
+PROBE = "org.scorebraille.probe"
+APK = OUT / "probe.apk"
+
+
+def build_probe():
+    sdk = Path(os.environ["ANDROID_HOME"])
+    platform = sdk / "platforms/android-35/android.jar"
+    tools = sdk / "build-tools/35.0.0"
+    OUT.mkdir(parents=True, exist_ok=True)
+    manifest = OUT / "AndroidManifest.xml"
+    manifest.write_text(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        package="{PROBE}"><uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
+        <queries><package android:name="com.android.talkback"/><package android:name="io.github.rongyaolee.scorebraille"/></queries>
+        <application android:label="Reader check"/>
+        <instrumentation android:name=".ReaderProbe" android:targetPackage="{PROBE}"/>
+        </manifest>''')
+    subprocess.check_call([tools / "aapt2", "link", "--manifest", manifest, "-I", platform, "-o", APK])
+    subprocess.check_call(["javac", "--release", "8", "-classpath", platform, "-d", OUT,
+                           Path('.github/checks/ReaderProbe.java')])
+    subprocess.check_call([tools / "d8", "--lib", platform, "--min-api", "30", "--output", OUT,
+                           *OUT.glob("org/scorebraille/probe/*.class")])
+    with ZipFile(APK, "a") as z:
+        z.write(OUT / "classes.dex", "classes.dex")
+    subprocess.check_call([tools / "zipalign", "-f", "4", APK, OUT / "aligned.apk"])
+    subprocess.check_call([tools / "apksigner", "sign", "--ks", ".build/android/debug.p12",
+                           "--ks-pass", "pass:android", "--out", APK, OUT / "aligned.apk"])
+
+
+def exercise(mode):
+    print(adb("shell", "am", "start", "-S", "-W", "-n", ACTIVITY, timeout=45))
+    result = adb("shell", "am", "instrument", "-w", "-e", "mode", mode,
+                 PROBE + "/.ReaderProbe", timeout=150)
+    print(result)
+    if mode == 'talkback':
+        time.sleep(1)
+        lines = adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')
+        print('TalkBack to test TTS', lines[-4000:])
+    if "READER_PASS_" + mode not in result:
+        print(adb("logcat", "-b", "crash", "-d", "-t", "40"))
+        raise SystemExit(mode + " did not complete.")
+
+
+def main():
+    if os.environ.get("GITHUB_ACTIONS") != "true" or adb("shell", "getprop", "ro.kernel.qemu") != "1":
+        raise SystemExit("Requires the disposable GitHub Actions emulator")
+    build_probe()
+    print(adb("install", ".build/android/ScoreBraille-debug.apk", timeout=60))
+    print(adb("install", str(APK), timeout=60))
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    time.sleep(5)
+    print(adb("install", "tts/sink.apk", timeout=60))
+    print(adb("install", "download/talkback-test.apk", timeout=90))
+    pkg = "com.android.talkback"
+    service = pkg + "/com.google.android.marvin.talkback.TalkBackService"
+    print(adb("shell", "pm", "list", "packages", "-s", "talkback") or "No preinstalled TalkBack")
+    services=adb("shell", "cmd", "package", "query-services", "--components", "-a",
+              "android.accessibilityservice.AccessibilityService", "-p", pkg)
+    print(services)
+    for line in services.splitlines():
+        if line.strip().startswith(pkg+"/") and line.strip().endswith("TalkBackService"):
+            service=line.strip()
+    print("TalkBack component", service)
+    print(adb("shell","dumpsys package com.android.talkback | grep -iE 'TalkBackService|PreferencesActivity|stopped=' | head -30"))
+    prefs = '<map><boolean name="first_time_user" value="false"/><boolean name="has_training_exit" value="true"/></map>'
+    for parent in ["/data/user_de/0/", "/data/user/0/"]:
+        folder = parent + pkg + "/shared_prefs"
+        adb("shell", "run-as", pkg, "mkdir", "-p", folder)
+        subprocess.run(["adb", "shell", "-T", "run-as", pkg, "tee", folder + "/" + pkg + "_preferences.xml"],
+                       input=prefs, text=True, check=True)
+    adb("shell", "settings", "put", "secure", "tts_default_synth", "org.example.speechtest")
+    # A newly installed service can still be stopped. Launch its own settings first.
+    subprocess.run(['adb','shell','am','start','-W','-n',pkg+'/.TalkBackPreferencesActivity'],timeout=45)
+    print(adb('shell','dumpsys package com.android.talkback | grep stopped='))
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    for attempt in range(3):
+        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", service)
+        adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+        time.sleep(7)
+        status = adb("shell", "dumpsys", "accessibility")
+        print("Enabled", adb("shell", "settings", "get", "secure", "enabled_accessibility_services"))
+        print(status[:2600])
+        if "touchExplorationEnabled=true" in status:
+            break
+        adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
+        time.sleep(2)
+    else:
+        lines = adb("logcat", "-d", "-t", "2000")
+        print("\n".join(x for x in lines.splitlines() if re.search("accessibility|talkback|exception", x, re.I))[-4600:])
+        exercise("tree")
+        raise SystemExit("Tree check passed, TalkBack touch exploration not enabled.")
+    adb("logcat", "-c")
+    exercise("talkback")
+    print("TalkBack focus and double tap verified. Speech audio and physical gestures not tested.")
+
+
+if __name__ == "__main__":
+    main()

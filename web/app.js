@@ -535,9 +535,9 @@
     noteMode=true;
     setSimple(true);
   });
-  function noteAt(n) {
+  function noteAt(n, offset) {
     const items=state.barText.get(n).notes;
-    const at=items.indexOf(n)+1;
+    const at=(offset ?? items.indexOf(n))+1;
     const place=state.longVoice
       ? tr('第 '+at+' 音，共 '+items.length+' 音','Note '+at+' of '+items.length,'第 {1} 音，共 {2} 音',at,items.length)
       : BarCheck.format(document.documentElement.lang,'ordinal',at,items.length);
@@ -637,6 +637,7 @@
     const text=$('simpleReadback');
     text.textContent=here(now())+' · '+state.barText.get(now()).notes.map(ScoreReader.describe).join(' · ');
     $('simpleNotes').hidden=true;
+    $('skipNotes').hidden=true;
     text.hidden=false;
     text.focus();
   }
@@ -650,6 +651,8 @@
     $('simpleReadback').hidden=true;
     $('simpleReadback').textContent='';
     $('simpleNotes').hidden=noteMode;
+    $('skipNotes').hidden=!touchDevice || noteMode || notes.length<=8;
+    $('openOutput').hidden=!touchDevice;
     practiceEntry();
     $('stepKeys').hidden=!noteMode;
     $('touchIntro').hidden=!noteMode || !touchDevice;
@@ -662,17 +665,32 @@
       $('simplePreview').textContent='';
       $('simpleNotes').replaceChildren();
     } else {
-      $('simplePosition').setAttribute('aria-describedby','simplePreview');
+      // A touch reader already visits each note. Avoid reading the bar twice.
+      if (touchDevice) $('simplePosition').removeAttribute('aria-describedby');
+      else $('simplePosition').setAttribute('aria-describedby','simplePreview');
       const labels=notes.map(ScoreReader.describe);
       $('simpleNotes').replaceChildren(...labels.map((label,i)=>{
         const item=document.createElement('li');
-        item.textContent=label;
+        if (touchDevice) {
+          const pick=document.createElement('button');
+          pick.type='button';
+          pick.textContent=noteAt(notes[i],i);
+          pick.addEventListener('click',()=>{
+            if (!readyForNavigation()) return;
+            const index=state.notes.indexOf(notes[i]);
+            if (index<0) return;
+            select(index,true);
+            noteMode=true;
+            showPage();
+          });
+          item.append(pick);
+        } else item.textContent=label;
         if (notes[i]===n) item.setAttribute('aria-current','true');
         return item;
       }));
       // Brief by default. Repeat reads the entire bar as a focusable paragraph.
       const preview=labels.join(' · ');
-      $('simplePreview').textContent=preview.length<=170 ? preview : noteAt(n)+' · '+
+      $('simplePreview').textContent=touchDevice?'':preview.length<=170 ? preview : noteAt(n)+' · '+
         (state.longVoice?$('repeatBar').textContent:tr('共 '+notes.length+' 音。选择“重读本小节”读完整内容，或选择“逐音练习”。',
           notes.length+' notes. Choose Review this bar for the full text or practice one note at a time.',
           '共 {1} 音。选择“重读本小节”读完整内容，或选择“逐音练习”。',notes.length));
@@ -698,6 +716,7 @@
     stop();
     $('autoVoice').checked=false;
     document.body.classList.toggle('singleBar',on);
+    $('returnSimple').hidden=true;
     $('simpleToggle').textContent=on?tr('返回完整版','Back to full view'):tr('读屏简版','Simple reader');
     practiceEntry();
     $('simplePage').hidden=!on || document.querySelector('.workspace').inert;
@@ -706,6 +725,15 @@
     if(readyForNavigation()) locate();
   }
   for(const id of ['simpleToggle','simpleHere','backFull']) action(id,()=>setSimple(!simple()));
+  action('skipNotes',()=>$('barForward').focus());
+  action('openOutput',()=>{
+    if (!readyForNavigation()) return;
+    // Change views without an intermediate announcement of the full reader.
+    setSimple(false,true);
+    $('returnSimple').hidden=false;
+    $('outputTitle').focus();
+  });
+  action('returnSimple',()=>setSimple(true));
   action('repeatBar',repeatMeasure);
   function pageTurn(step,row=false) {
     if(!simple() || !readyForNavigation()) return;
@@ -984,6 +1012,13 @@
       feedback($('currentDot').textContent);
     }
   }
+  // Keep cell position and the next action adjacent for swipe navigation.
+  if (touchDevice) $('dotKeys').prepend($('currentDot'),$('after'));
+  action('inspectDots',()=>{
+    if (!state.cells.length || !readyForNavigation()) return;
+    $('dotReader').open=true;
+    $('currentDot').focus();
+  });
   action('before',()=>cell(state.cell-1));
   action('after',()=>cell(state.cell+1));
   action('speakDot',()=>speak($('currentDot').textContent));
@@ -1001,6 +1036,7 @@
     $('out').value=state.mode==='brf'?brf:state.mode==='unicode'?unicode:
       lines.map(line=>Array.from(line,Score.dots).join(' | ')).join('\n');
     $('cells').hidden=!visual;
+    $('inspectDots').hidden=!touchDevice || !state.cells.length;
     $('cells').replaceChildren();
     if (visual) {
       let k=0;

@@ -1,7 +1,7 @@
 name: Keyboard and screen reader trials
 on:
   push:
-    branches: [test/mobile-readers-0310]
+    branches: [test/mobile-reader-verify]
     paths: ['web/**','*.spec.js','*.config.js','.github/checks/no-vision.cjs','.github/workflows/try-screen-reader.yml']
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
         run: python3 scripts/pack.py
 
   voiceover:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
