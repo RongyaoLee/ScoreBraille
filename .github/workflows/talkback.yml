@@ -1,0 +1,76 @@
+name: TalkBack on Android 15
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/talkback.yml", ".github/checks/talkback.py", ".github/checks/build-talkback.sh"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  screen-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 21
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the verified public Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/checks/download.py ScoreBraille-release.apk
+      # Reuse the same upstream commit when the short-lived in-repository build is available.
+      - name: Check for the repository's pinned upstream build
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found=$(gh api repos/${{ github.repository }}/actions/runs/52497279841/artifacts --jq '.artifacts[] | select(.id == 18133738776 and .expired == false and .digest == "sha256:38bcdfd0d99f571111fa5ee7f35ec8addbe3315f315b1c5e7400876fd543d684") | .name' || true)
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.upstream.outputs.found == 'open-source-talkback-test'
+        with:
+          run-id: 52497279841
+          github-token: ${{ github.token }}
+          name: open-source-talkback-test
+          path: tb-build
+      - if: steps.upstream.outputs.found == 'open-source-talkback-test'
+        run: cp tb-build/talkback-test.apk TalkBack.apk
+      - uses: actions/checkout@v4
+        if: steps.upstream.outputs.found != 'open-source-talkback-test'
+        with:
+          repository: google/talkback
+          ref: 229212fdf5842191d0a93fc95d9ca1423b346866
+          path: tb-src
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.upstream.outputs.found != 'open-source-talkback-test'
+        with:
+          gradle-version: '8.13'
+      - name: Compile Google's open-source TalkBack for x86_64
+        if: steps.upstream.outputs.found != 'open-source-talkback-test'
+        run: bash .github/checks/build-talkback.sh
+      - name: Enable KVM on the ephemeral runner
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Use the screen reader on the release APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          emulator-boot-timeout: 240
+          disable-animations: true
+          script: |
+            adb install -r ScoreBraille-release.apk
+            adb install -r TalkBack.apk
+            python3 -u .github/checks/talkback.py
