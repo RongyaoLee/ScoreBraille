@@ -76,4 +76,35 @@ with sync_playwright() as engine:
   enter('下一音')
   position('第 2 音')
   print('OK independent keyboard run')
+  # Only the sample generator is used as an image fixture.
+  # All navigation remains on the keyboard and labelled controls.
+  import base64
+  fixture=base64.b64decode(p.evaluate("()=>Score.linesExample().toDataURL('image/png').split(',')[1]"))
+  tab('导入乐谱',reverse=True)
+  with p.expect_file_chooser() as c:
+    p.keyboard.press('Enter')
+  c.value.set_files(dict(name='exercise-page.png',mimeType='image/png',buffer=fixture))
+  position('第 1 行.*3 行.*第 1 小节')
+  enter('下一行')
+  position('第 2 行.*第 3 小节')
+  enter('下一行')
+  position('第 3 行.*第 5 小节')
+  enter('下一小节')
+  position('第 3 行.*第 6 小节')
+  enter('下一音')
+  position('第 3 行.*第 6 小节.*第 2 音.*二分音符')
+  print('OK keyboard-only PNG import with independent navigation to line 3, bar 6, note 2.')
+  for lang,read,next_label,repeat in [
+      ('en','Read score','Next note','Where am I?'),
+      ('zh-CN','直接读谱','下一音','当前位置'),
+      ('fr','Lire la partition','Note suivante','Où suis-je ?'),
+      ('ja','楽譜を読む','次の音符','現在位置')]:
+    p.goto(url.replace("zh-CN",lang))
+    enter(read)
+    enter(next_label)
+    enter(next_label)
+    enter(repeat)
+    text=p.get_by_role('status').inner_text()
+    print(lang,'position feedback',text)
+    assert '3' in text and 'G' in text and '1' in text
   b.close()
