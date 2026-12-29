@@ -172,6 +172,8 @@ async function checkSimple(browser, width) {
   assert.match(await read('simpleNotes'),/休止符/);
   await press('Tab');await press('Tab');await press('Enter');
   await press('Tab');await press('Tab');await press('Tab');
+  assert.equal(await press('Tab'),'stepMode');
+  assert.equal(await press('Tab'),'practiceTitle');
   assert.equal(await press('Tab'),'backFull');
   assert.equal(await press('Enter'),'spot');
   assert.match(await read('spot'),/第 1 小节.*原谱编号 17A/);
@@ -270,7 +272,7 @@ async function checkReaderUpgrade(browser) {
       }),name);
     };
     await install('old.js');
-    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.9-r4';
+    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.9-r5';
     const start=page.getByRole('heading',{name:/第 1 行.*第 1 小节/,level:1});
     await page.goto(demo);
     await start.waitFor({timeout:5000});

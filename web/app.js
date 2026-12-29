@@ -260,6 +260,14 @@
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.repeat ||
         event.isComposing || event.defaultPrevented || $('manual').open ||
         event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
+    if(simple() && event.code==='KeyJ') {
+      event.preventDefault();
+      if(readyForNavigation()) {
+        $('practice').open=true;
+        $('jumpNumber').focus();
+      }
+      return;
+    }
     if(simple() && event.code!=='KeyL') return;
     if (event.code==='KeyB') {
       event.preventDefault(); $('blind').click(); $('blind').focus();
@@ -512,33 +520,152 @@
     $('spotNote').textContent=noteDetail(now(),state.index).replace(/^[，,、 ]+/,'');
     $('spotSummary').textContent=state.shortCount;
   }
+  // Browsing an item with a screen reader does not move the app cursor.
+  // These commands explicitly set it and share it with the full reader.
+  let noteMode=false;
+  function noteAt(n) {
+    const items=state.barText.get(n).notes;
+    const at=items.indexOf(n)+1;
+    const place=state.longVoice
+      ? tr('第 '+at+' 音，共 '+items.length+' 音','Note '+at+' of '+items.length,'第 {1} 音，共 {2} 音',at,items.length)
+      : BarCheck.format(document.documentElement.lang,'ordinal',at,items.length);
+    return place+' · '+ScoreReader.describe(n);
+  }
+  function markText() {
+    const note=state.mark==null?null:state.notes[state.mark];
+    $('restorePlace').hidden=!note;
+    $('savedPlace').textContent=note ? tr('已记住','Bookmarked')+' · '+here(note)+' · '+noteAt(note) : '';
+  }
+  function hideJumpError() {
+    $('jumpError').hidden=true;
+    $('jumpNumber').removeAttribute('aria-invalid');
+  }
+  function setupJump() {
+    const lo=state.notes[0].measure, hi=state.notes.at(-1).measure;
+    $('sequenceLabel').textContent=state.longVoice ? $('jumpUnit').textContent : tr('小节序号','Bar sequence number');
+    $('jumpNow').textContent=$('jumpBar').textContent;
+    $('jumpNumber').value=String(now().measure);
+    $('simpleRange').textContent=tr('输入 '+lo+' 到 '+hi+' 的整数。','Enter a whole number from '+lo+' to '+hi+'.',
+      '输入 {1} 到 {2} 的整数。',lo,hi)+(state.canvas?'':' '+tr('按导入顺序计数，原谱编号另行提示。','Use the order in the file. Printed labels are announced separately.'));
+    hideJumpError();
+    markText();
+  }
+  function jumpSimple() {
+    if(!readyForNavigation()) return;
+    const raw=$('jumpNumber').value.trim();
+    const value=/^[0-9]+$/.test(raw)?Number(raw):NaN;
+    const valid=Number.isSafeInteger(value) && value>=state.notes[0].measure && value<=state.notes.at(-1).measure;
+    const index=valid?state.notes.findIndex(note=>note.measure===value):-1;
+    if(index<0) {
+      const why=!valid?$('simpleRange').textContent : state.longVoice ? tr('没有这个起音组。','No such onset group.')
+        : tr('当前范围没有这个小节的音符。','There are no notes in this bar in the current selection.');
+      const error=$('jumpError');
+      error.textContent=why+' '+tr('位置未变','Position unchanged')+' · '+here(now());
+      $('jumpNumber').setAttribute('aria-invalid','true');
+      error.hidden=false;
+      error.focus();
+      return;
+    }
+    const warning=crossing(now().staff,state.notes[index].staff);
+    select(index,true);
+    showPage(warning);
+  }
+  action('jumpNow',jumpSimple);
+  $('jumpNumber').addEventListener('input',hideJumpError);
+  $('jumpNumber').addEventListener('focus',e=>e.target.select());
+  $('practice').addEventListener('keydown',event=>{
+    if(event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if(event.key==='Enter' && event.target===$('jumpNumber')){
+      event.preventDefault(); jumpSimple();
+    } else if(event.key==='Escape'){
+      event.preventDefault(); $('practice').open=false; showPage();
+    }
+  });
+  action('savePlace',()=>{
+    updateMark(state.index);
+    markText();
+    announce($('savedPlace').textContent);
+  });
+  action('restorePlace',()=>{
+    if(state.mark==null || !state.notes[state.mark]) return;
+    const warning=crossing(now().staff,state.notes[state.mark].staff);
+    select(state.mark,true);
+    noteMode=true;
+    showPage(tr('已返回标记','Back at bookmark')+' · '+warning);
+  });
+  action('stepMode',()=>{noteMode=!noteMode; showPage();});
+  action('stepRepeat',()=>showPage());
+  function missingBars(from,dest) {
+    const gap=Math.abs(dest.measure-from.measure)-1;
+    return !state.canvas && gap>0 ? tr('中间有 '+gap+' 个小节没有可读音符。','Skipped '+gap+' bars without readable notes.',
+      '中间有 {1} 个小节没有可读音符。',gap)+' ' : '';
+  }
+  function stepNote(direction) {
+    if(!noteMode || !readyForNavigation()) return;
+    const from=now(),to=state.index+direction,dest=state.notes[to];
+    if(!dest) {
+      announce(edge(direction)+' '+here(from)+' · '+noteAt(from));
+      return;
+    }
+    const warning=crossing(from.staff,dest.staff)+missingBars(from,dest);
+    select(to,true);
+    pageNotes(warning);
+    // Keep the same key or touch target available for the next activation.
+    announce($('simplePosition').textContent);
+  }
+  action('stepNext',()=>stepNote(1));
+  action('stepPrev',()=>stepNote(-1));
+  function repeatMeasure() {
+    if(!readyForNavigation()) return;
+    stop();
+    clearTimeout(announce.timer);
+    $('live').textContent='';
+    const text=$('simpleReadback');
+    text.textContent=here(now())+' · '+state.barText.get(now()).notes.map(ScoreReader.describe).join(' · ');
+    $('simpleNotes').hidden=true;
+    text.hidden=false;
+    text.focus();
+  }
   function pageNotes(prefix='') {
     const n=now(),entry=state.barText.get(n);
     if (!entry) return;
     const notes=entry.notes;
     $('simpleSource').textContent=[displayName(),state.shortCount].join(' · ');
-    $('simplePosition').textContent=prefix+here(n);
-    $('simpleNotes').replaceChildren(...notes.map(note=>{
-      const item=document.createElement('li');
-      item.textContent=ScoreReader.describe(note);
-      if (note===n) item.setAttribute('aria-current','true');
-      return item;
-    }));
-    // Keep the initial description short for dense measures. The full list
-    // is always available by ordinary reading, without opening any controls.
-    // NVDA with an English synthesizer can pronounce every Chinese full stop
-    // as "ideographic period". Separate notes without punctuation names.
-    const preview=notes.map(ScoreReader.describe).join(' · ');
-    $('simplePreview').textContent=preview.length<=170 ? preview :
-      BarCheck.format(document.documentElement.lang,'ordinal',notes.indexOf(n)+1,notes.length)+' · '+
-      ScoreReader.describe(n)+' · '+$('simpleStartHint').textContent;
+    setupJump();
+    $('simplePosition').textContent=prefix+here(n)+(noteMode?' · '+noteAt(n):'');
+    $('simpleReadback').hidden=true;
+    $('simpleReadback').textContent='';
+    $('simpleNotes').hidden=noteMode;
+    $('stepKeys').hidden=$('stepHint').hidden=!noteMode;
+    $('stepMode').textContent=!noteMode?tr('逐音练习','Practice one note at a time'):
+      state.longVoice?tr('返回整组','Back to whole group'):tr('返回整小节','Back to whole bar');
+    if (noteMode) {
+      $('simplePosition').removeAttribute('aria-describedby');
+      $('simplePreview').textContent='';
+      $('simpleNotes').replaceChildren();
+    } else {
+      $('simplePosition').setAttribute('aria-describedby','simplePreview');
+      const labels=notes.map(ScoreReader.describe);
+      $('simpleNotes').replaceChildren(...labels.map((label,i)=>{
+        const item=document.createElement('li');
+        item.textContent=label;
+        if (notes[i]===n) item.setAttribute('aria-current','true');
+        return item;
+      }));
+      // Brief by default. Repeat reads the entire bar as a focusable paragraph.
+      const preview=labels.join(' · ');
+      $('simplePreview').textContent=preview.length<=170 ? preview : noteAt(n)+' · '+
+        (state.longVoice?$('repeatBar').textContent:tr('共 '+notes.length+' 音。选择“重读本小节”读完整内容，或选择“逐音练习”。',
+          notes.length+' notes. Choose Review this bar for the full text or practice one note at a time.',
+          '共 {1} 音。选择“重读本小节”读完整内容，或选择“逐音练习”。',notes.length));
+    }
     $('simpleWarning').textContent=[$('layoutWarning').textContent,$('photoAdvice').textContent,$('voiceHint').textContent,state.priority]
       .filter(Boolean).join(' ');
     $('rowForward').hidden=$('rowBack').hidden=$('linesNav').hidden;
     $('barForward').textContent=$('nextBar').textContent;
     $('barBack').textContent=$('prevBar').textContent;
     $('repeatBar').textContent=state.longVoice ? tr('重读本组','Review this group') : tr('重读本小节','Review this bar');
-    $('simpleHint').hidden=state.longVoice;
+    $('simpleHint').hidden=state.longVoice || noteMode;
   }
   function showPage(prefix='') {
     stop();
@@ -562,7 +689,7 @@
     if(readyForNavigation()) locate();
   }
   for(const id of ['simpleToggle','simpleHere','backFull']) action(id,()=>setSimple(!simple()));
-  action('repeatBar',()=>showPage());
+  action('repeatBar',repeatMeasure);
   function pageTurn(step,row=false) {
     if(!simple() || !readyForNavigation()) return;
     const from=now();
@@ -572,10 +699,7 @@
     if(!state.notes[to]) return showPage((row?lineEdge(step):edge(step))+' ');
     while(to>0 && state.notes[to-1][unit]===state.notes[to][unit]) to--;
     const dest=state.notes[to];
-    let notice=crossing(from.staff,dest.staff);
-    const gap=Math.abs(dest.measure-from.measure)-1;
-    if(!row && !state.canvas && gap>0) notice+=tr('中间有 '+gap+' 个小节没有可读音符。','Skipped '+gap+' bars without readable notes.',
-      '中间有 {1} 个小节没有可读音符。',gap)+' ';
+    const notice=crossing(from.staff,dest.staff)+(row?'':missingBars(from,dest));
     select(to,true);
     showPage(notice);
   }
@@ -906,7 +1030,11 @@
     const openingFile=document.querySelector('.workspace').getAttribute('aria-busy')==='true';
     lockOutput(false);
     $('voiceNotice').textContent='';
-    if (reset) { reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null); }
+    if (reset) {
+      reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null);
+      noteMode=false;
+      $('practice').open=false;
+    }
     else {
       updateMark(state.mark);
       if (reviewOrigin && !state.notes.includes(reviewOrigin)) reviewOrigin=null;
