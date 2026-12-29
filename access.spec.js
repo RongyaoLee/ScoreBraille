@@ -38,6 +38,7 @@ test('read by keyboard with NVDA',async({page,nvda})=>{
   const fifth=await key('Enter');
   await reach('barForward',1);
   const sixth=await key('Enter');
+  expect(compact.out).not.toMatch(/ideographic period/i);
   expect(first.id).toBe('spot');
   expect(second.out).toMatch(/第\s*2\s*行.*第\s*3\s*小节/);
   expect(third.out).toMatch(/第\s*3\s*行.*第\s*5\s*小节/);

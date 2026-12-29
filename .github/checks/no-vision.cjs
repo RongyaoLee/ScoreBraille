@@ -9,6 +9,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME});
   try {
+    await checkTouch(browser);
     for(const width of [320,390])await checkSimple(browser,width);
     for(const blind of [false,true]){
       const page=await browser.newPage({viewport:{width:390,height:844}});
@@ -178,5 +179,37 @@ async function checkSimple(browser, width) {
   assert.match(await read('now'),/第 3 音/);
   assert.deepEqual(errors,[]);
   console.log('Verified bar-only reader, six languages, keyboard retry, recovery, empty bars, repeated notes at',width);
+  await page.close();
+}
+
+// Uses touch events and native roles. Does not simulate a mobile screen reader.
+async function checkTouch(browser) {
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:360,height:760}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'speechSynthesis',{value:{
+      getVoices:()=>[],cancel(){},speak(){throw Error('Unexpected page speech');}
+    }});
+  });
+  await page.goto(url+'?lang=zh-CN&reader=1&demo=lines');
+  const tap=async name=>page.getByRole('button',{name,exact:true}).first().tap({timeout:3500});
+  const position=async name=>assert.ok(await page.getByRole('heading',{name,level:1}).isVisible());
+  await tap('直接读谱');
+  await position(/第 1 行.*第 1 小节/);
+  await tap('下一行');await tap('下一行');await tap('下一小节');
+  await position(/第 3 行.*第 6 小节/);
+  assert.equal(await page.getByRole('listitem').count(),3);
+  await tap('返回完整版');
+  assert.match(await page.locator('#spot:focus').innerText(),/第 3 行.*第 6 小节/);
+  await tap('下一小节');
+  await page.locator('#live').filter({hasText:/已到末尾.*第 6 小节/}).waitFor({state:'attached',timeout:3000});
+  await tap('下一音');await tap('读屏简版');
+  await position(/第 3 行.*第 6 小节/);
+  assert.equal(await page.locator('#simpleNotes li').nth(1).getAttribute('aria-current'),'true');
+  await tap('重读本小节');await tap('返回完整版');
+  assert.match(await page.locator('#now').innerText(),/第 20 音/);
+  assert.deepEqual(errors,[]);
+  console.log('Verified touch by role, end of score and round trip at note 20');
   await page.close();
 }

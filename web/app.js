@@ -217,7 +217,7 @@
   }
   function overview() {
     const count=state.canvas?$('scanInfo').textContent:$('rangeInfo').textContent;
-    return withLayoutWarning([count, $('summary').textContent.split(' · ').slice(-2).join(', '),
+    return withLayoutWarning([count, state.shortCount,
       $('now').textContent, state.priority].filter(Boolean).join(endMark()));
   }
   action('orientation',()=>speak(overview()));
@@ -496,9 +496,6 @@
   // focus order. Each move focuses one real heading. The list below it works
   // even with speech synthesis, live messages and object descriptions off.
   const simple=()=>document.body.classList.contains('singleBar');
-  function shortCount() {
-    return $('summary').textContent.split(' · ').slice(-2).join(' · ');
-  }
   function here(n) {
     const label=n.bar?.label;
     const bar=barTitle(n.measure);
@@ -513,13 +510,13 @@
   function cursorHeading(prefix='') {
     $('spot').textContent=prefix+here(now())+' · '+displayName();
     $('spotNote').textContent=noteDetail(now(),state.index).replace(/^[，,、 ]+/,'');
-    $('spotSummary').textContent=shortCount();
+    $('spotSummary').textContent=state.shortCount;
   }
   function pageNotes(prefix='') {
     const n=now(),entry=state.barText.get(n);
     if (!entry) return;
     const notes=entry.notes;
-    $('simpleSource').textContent=[displayName(),shortCount()].join(' · ');
+    $('simpleSource').textContent=[displayName(),state.shortCount].join(' · ');
     $('simplePosition').textContent=prefix+here(n);
     $('simpleNotes').replaceChildren(...notes.map(note=>{
       const item=document.createElement('li');
@@ -529,8 +526,13 @@
     }));
     // Keep the initial description short for dense measures. The full list
     // is always available by ordinary reading, without opening any controls.
-    $('simplePreview').textContent=entry.p.textContent.length<=170 ? entry.p.textContent : ScoreReader.describe(n);
-    $('simpleWarning').textContent=[layoutWarning(),$('photoAdvice').textContent,$('voiceHint').textContent,state.priority]
+    // NVDA with an English synthesizer can pronounce every Chinese full stop
+    // as "ideographic period". Separate notes without punctuation names.
+    const preview=notes.map(ScoreReader.describe).join(' · ');
+    $('simplePreview').textContent=preview.length<=170 ? preview :
+      BarCheck.format(document.documentElement.lang,'ordinal',notes.indexOf(n)+1,notes.length)+' · '+
+      ScoreReader.describe(n)+' · '+$('simpleStartHint').textContent;
+    $('simpleWarning').textContent=[$('layoutWarning').textContent,$('photoAdvice').textContent,$('voiceHint').textContent,state.priority]
       .filter(Boolean).join(' ');
     $('rowForward').hidden=$('rowBack').hidden=$('linesNav').hidden;
     $('barForward').textContent=$('nextBar').textContent;
@@ -546,7 +548,7 @@
     const heading=$('simplePosition');
     const same=document.activeElement===heading;
     heading.focus();
-    if (same) announce(heading.textContent+endMark()+$('simplePreview').textContent);
+    if (same) announce(heading.textContent+' · '+$('simplePreview').textContent);
   }
   function setSimple(on,initial=false) {
     stop();
@@ -763,7 +765,7 @@
     }
     if (!state.notes[i]) {
       stop();
-      return feedback(edge(step)+' '+$('now').textContent);
+      return feedback(edge(step)+' '+here(now())+noteDetail(now(),state.index));
     }
     select(i);
   }
@@ -886,7 +888,8 @@
     const count=state.result.measures, n=state.notes.length;
     const units=state.longVoice ? tr(count+' 个起音组',count+(count===1?' onset group':' onset groups'),"{1} 个起音组",count) :
       tr(count+' 小节',count+(count===1?' bar':' bars'),"{1} 小节",count);
-    $('summary').textContent=scanSummary()+units+' · '+tr(n+' 个音符',n+(n===1?' note':' notes'),"{1} 个音符",n);
+    state.shortCount=units+' · '+tr(n+' 个音符',n+(n===1?' note':' notes'),"{1} 个音符",n);
+    $('summary').textContent=scanSummary()+state.shortCount;
     if (state.canvas) $('line').value=now().staff;
   }
   function readingLabels() {
@@ -1134,6 +1137,7 @@
     $('problem').hidden=true;
     $('resume').hidden=true;
     lockOutput(true);
+    $('live').textContent='';
     feedback(tr('正在识别乐谱，请稍候。','Reading your score. Please wait.'));
     try {
       if (file.size>24*1024*1024) throw Error(tr('请使用不超过 24 MB 的图片或 12 MB 的乐谱。','Choose images up to 24 MB or scores up to 12 MB.'));
@@ -1409,7 +1413,12 @@
     if (!state.canvas) xmlMenus();
     const failed=!$('resume').hidden;
     render(false);
-    if (failed) {lockOutput(true);$('resume').hidden=false;showFailure();}
+    if (failed) {
+      lockOutput(true);
+      document.querySelector('.workspace').setAttribute('aria-busy','false');
+      $('resume').hidden=false;
+      showFailure();
+    }
   };
   const params=new URLSearchParams(location.search);
   demo(false,params.get('demo')==='lines');
