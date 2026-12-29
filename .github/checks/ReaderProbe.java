@@ -162,16 +162,29 @@ public final class ReaderProbe extends Instrumentation {
                 if (!previous.matches("(?i)^(Previous note|上一音).*"))
                     throw new AssertionError("Right swipe did not reach Previous note");
                 await("Bar 1.*Note 3 of|第\\s*1\\s*小节.*第\\s*3\\s*音");
-                click("^(Previous note|上一音)");
-                await(SECOND);
-                SystemClock.sleep(1600);
+                requestTouch(260,1000,3);
+                SystemClock.sleep(1800);
+                if (!focusAt("Swipe to repeat").startsWith("当前位置")) throw new AssertionError("Where am I missing");
+                requestTouch(80,200,2);
+                SystemClock.sleep(3400);
+                for (String label: new String[]{"上一音","下一音"}) {
+                    requestTouch(780,1000,4);
+                    SystemClock.sleep(1750);
+                    if(!focusAt("Reverse swipe").startsWith(label)) throw new AssertionError("Could not reach "+label);
+                }
+                activateFocusedNext(true);
+                await("第\\s*1\\s*小节.*第\\s*4\\s*音");
+                SystemClock.sleep(2000);
+                activateFocusedNext(true);
+                await("第\\s*2\\s*小节.*第\\s*1\\s*音");
+                SystemClock.sleep(2500);
+                requestTouch(260,1000,3);
+                SystemClock.sleep(1800);
+                if (!focusAt("Go back across the bar line").startsWith("上一音")) throw new AssertionError("No previous note");
+                requestTouch(80,200,2);
+                await("第\\s*1\\s*小节.*第\\s*4\\s*音");
+                SystemClock.sleep(2500);
             }
-            click("^(Previous note|上一音)");
-            await("Note 1 of|本小节第\\s*1\\s*音");
-            SystemClock.sleep(1300);
-            click("^(Next bar|下一小节)");
-            await("Bar 2\\b|第\\s*2\\s*小节");
-            SystemClock.sleep(1300);
             result.putString("result", report.toString() + live + "READER_PASS_" + mode);
             finish(-1, result);
         } catch (Throwable t) {

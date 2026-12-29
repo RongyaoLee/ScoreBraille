@@ -118,9 +118,9 @@ def exercise(mode):
         lines = adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')
         print('TalkBack to test TTS', lines[-4000:])
         if "READER_PASS_" in result:
-            for expected in ("下一音", "第 2 音", "第 3 音", "上一音"):
+            for expected in ("下一音", "第 2 音", "第 3 音", "上一音", "当前位置", "第 1 小节 · 本小节第 3 音", "第 2 小节 · 本小节第 1 音", "第 1 小节 · 本小节第 4 音"):
                 assert expected.replace(" ","") in "".join(lines.split()), (expected, lines[-1000:])
-            print("Verified simplified Chinese TalkBack utterances for navigation and notes 2 and 3.")
+            print("Verified simplified Chinese TalkBack utterances for notes 2 and 3, location, crossing into bar 2 and returning to bar 1.")
         if not lines:
             print(adb("shell", "settings", "get", "secure", "tts_default_synth"))
             print(adb("logcat", "-d", "-v", "brief", "TextToSpeech:V", "FailoverTextToSpeech:V", "*:S")[-2500:])
