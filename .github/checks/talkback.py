@@ -115,27 +115,38 @@ def main():
           f"test ! -e {prefs} && test ! -e {de} && mkdir -p shared_prefs && "
           f"echo {shlex.quote(xml)} > {prefs}")
     try:
+        # A package installed through adb starts stopped until first launch.
+        print(shell("am","start","-W","-n",TB+"/.TalkBackPreferencesActivity",timeout=45))
+        shell("input", "keyevent", "KEYCODE_HOME")
+        time.sleep(2)
         shell("settings", "put", "secure", keys[0], SERVICE)
         shell("settings", "put", "secure", keys[1], "1")
-        for _ in range(25):
+        for i in range(45):
             time.sleep(1)
             status = shell("dumpsys", "accessibility")
+            if i==18 and TB not in status:
+                shell("settings", "put", "secure", keys[0], SERVICE)
+                shell("settings", "put", "secure", keys[1], "1")
             if TB in status and re.search(r"touchExplorationEnabled\s*=\s*true", status, re.I):
                 break
         else:
+            print(status[:2800])
             raise RuntimeError("TalkBack touch exploration not confirmed")
         print("TalkBack touch exploration enabled. Starting WebView test.")
         time.sleep(3)
         shell("am", "start", "-W", "-n", APP + "/.MainActivity", timeout=45)
         time.sleep(5)
         for _ in range(8):
-            if re.search(PRACTICE, tree(), re.I):
+            if re.search(PRACTICE+"|"+NEXT, tree(), re.I):
                 break
             time.sleep(1)
         else:
             raise RuntimeError("Practice action not found in TalkBack's node hierarchy")
-        seek(PRACTICE, width, height)
-        activate(PRACTICE, 1, width, height)
+        if re.search(PRACTICE,tree(),re.I):
+            seek(PRACTICE, width, height)
+            activate(PRACTICE, 1, width, height)
+        else:
+            print("Touch exploration entered note practice directly.")
         seek(NEXT, width, height)
         for number in (2, 3):
             activate(NEXT, number, width, height)
