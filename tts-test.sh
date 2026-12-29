@@ -46,9 +46,14 @@ public class Sink extends TextToSpeechService {
         android.util.Log.i("ReaderUtterance", "Sink started");
     }
     protected int onIsLanguageAvailable(String l, String c, String v){
+        if (!"eng".equals(l) && !"en".equals(l)) return TextToSpeech.LANG_NOT_SUPPORTED;
         if (c == null || c.isEmpty()) return TextToSpeech.LANG_AVAILABLE;
-        return (v == null || v.isEmpty()) ? TextToSpeech.LANG_COUNTRY_AVAILABLE :
-                TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE;
+        if (!"USA".equals(c) && !"US".equals(c)) return TextToSpeech.LANG_AVAILABLE;
+        return TextToSpeech.LANG_COUNTRY_AVAILABLE;
+    }
+    public java.util.List<Voice> onGetVoices() {
+        return java.util.Collections.singletonList(new Voice("en-US", java.util.Locale.US,
+            Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, java.util.Collections.emptySet()));
     }
     protected String[] onGetLanguage(){return new String[]{"eng","USA",""};}
     protected int onLoadLanguage(String l,String c,String v){return onIsLanguageAvailable(l,c,v);}
