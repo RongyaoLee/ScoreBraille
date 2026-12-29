@@ -110,7 +110,12 @@ public final class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
-        web.loadUrl(HOME);
+        // Touch exploration is a local launch preference. Do not enumerate services
+        // or enable a second speech engine alongside a screen reader.
+        android.view.accessibility.AccessibilityManager accessibility =
+                (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+        boolean explore = accessibility != null && accessibility.isTouchExplorationEnabled();
+        web.loadUrl(explore ? HOME + "?reader=notes" : HOME);
     }
 
     private void takePhoto() {
@@ -235,7 +240,7 @@ public final class MainActivity extends Activity {
         }
 
         private boolean blockNavigation(String url) {
-            if (HOME.equals(url) || url.startsWith(HOME + "#")) return false;
+            if (HOME.equals(url) || (HOME + "?reader=notes").equals(url) || url.startsWith(HOME + "#")) return false;
             if (url.startsWith("https://github.com/") && url.length() < 1024) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle(localized("请在浏览器中打开此链接", "Open this link in a browser"))

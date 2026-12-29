@@ -282,6 +282,26 @@ body.singleBar .quickStart{display:flex;flex-wrap:wrap}
 #jumpError,#simpleReadback,#savedPlace:not(:empty){padding:.65rem .8rem;background:var(--light);color:var(--ink);border-inline-start:4px solid var(--accent);margin-block:.7rem}
 #simpleReadback,#simplePosition,#jumpError{scroll-margin-block:1rem}
 #stepHint{margin-top:.8rem}
+
+/* Keep the same touch target under the finger as the spoken label changes. */
+@media (any-pointer:coarse) {
+  .quickStart button,#practice summary,#practice input,#simplePage button{min-height:48px}
+  #practice summary{padding-block:.65rem}
+  #practice input{font-size:max(16px,1rem)}
+  #simplePage.notesOnly #simplePosition{line-height:1.45;min-block-size:4.35em}
+  #stepKeys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #stepKeys button{overflow-wrap:anywhere}
+  #touchIntro{margin:.8rem 0}
+  body.singleBar .quickStart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .quickStart #startHere{grid-column:auto}
+  body.singleBar{padding-bottom:env(safe-area-inset-bottom,0px)}
+}
+
+#simpleNotes li:has(button){padding:.3rem 0}
+#simpleNotes button{display:block;width:100%;text-align:start;line-height:1.55;padding:.5rem .65rem}
+#simpleNotes [aria-current=true] button{border-inline-start:4px solid var(--accent);background:var(--light);color:var(--ink)}
+#skipNotes,#openOutput,#backFull,#returnSimple,#inspectDots{max-width:100%;white-space:normal;overflow-wrap:anywhere;margin:.35rem 0;min-height:48px}
+#dotKeys #currentDot:first-child{flex:1 0 100%;scroll-margin-block:1rem}
 #simpleDots{margin:.75rem 0}
 #simpleCell:not(:empty){font-weight:700;background:var(--light);color:var(--accent);padding:.75rem;border-radius:.6rem}
 #simplePage summary{min-height:48px;padding:.65rem .25rem;line-height:1.5}
@@ -294,8 +314,4 @@ body.singleBar .quickStart{display:flex;flex-wrap:wrap}
   #quickPractice,.quickStart button,#simpleToggle{min-height:48px}
   body.singleBar .wrap{padding-inline-start:env(safe-area-inset-left);padding-inline-end:env(safe-area-inset-right)}
   body.singleBar #simplePage{padding-bottom:max(1rem,env(safe-area-inset-bottom))}
-}
-@media(max-width:350px){
-  body.singleBar .quickStart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  body.singleBar #startHere{grid-column:1/-1}
 }

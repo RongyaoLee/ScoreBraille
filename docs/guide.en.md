@@ -2,12 +2,14 @@
 
 ## On a phone
 
+[Start note practice](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=notes&demo=lines&v=0.3.11). On Android, enable touch exploration before opening the app to start in note practice. Choose **Back to whole bar** and double-tap a numbered note to start there. In a long bar, skip the list to go straight to page controls. Choose **Read or export braille**, then **Return to simple reader** to resume at the same note.
+
 With TalkBack or VoiceOver in Safari, swipe right to find **Practice from this note** and double-tap. Swipe to **Next note** and double-tap twice to reach note 3. In the same bar you hear the ordinal and note. Use **Where am I?** for the full position. Built-in speech can stay off.
 
 Expand **Braille dots in this bar**. Step through the cells and return to your note. Cells include signs for the bar, not a one-to-one mapping to notes. Use **Open jump and bookmark** to reach another bar. Bookmarks last for the current score during this session.
 
 
-[Simple reader](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.10)
+[Simple reader](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.11)
 
 Select Read score. Use Down Arrow or swipe right for each note. From the heading, press Tab, then Enter for the next bar. Back to full view keeps your place.
 
@@ -15,7 +17,7 @@ Select **Practice one note at a time**. Press Tab once, then press Enter on **Ne
 
 Open **Jump and bookmark** or press Alt + Shift + J. Type 6 and press Enter. Use the bar's position in the file, even when the printed label differs. Use **Next note** to select the second note. Choose **Mark note**, visit another bar, then choose **Return to mark** to hear the same note. Browsing the list alone leaves the selection unchanged. Loading another score or reloading the page clears the mark.
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.10) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.10) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.10) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.10) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.10) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.10)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.11) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.11) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.11) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.11) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.11) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.11)
 
 ## Your first two bars
 

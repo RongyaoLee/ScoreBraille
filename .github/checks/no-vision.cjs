@@ -282,7 +282,7 @@ async function checkReaderUpgrade(browser) {
       }),name);
     };
     await install('old.js');
-    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.10';
+    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.11';
     const start=page.getByRole('heading',{name:/第 1 行.*第 1 小节/,level:1});
     await page.goto(demo);
     await start.waitFor({timeout:5000});

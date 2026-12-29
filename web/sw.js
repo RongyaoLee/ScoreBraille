@@ -1,6 +1,6 @@
 // Cache only the static shell. No user file, blob, or feedback is stored.
-const name = 'scorebraille-shell-0.3.10';
-const files=['./','./index.html','./app.js?build=0310','./app.css?build=0310','./locale.js?build=0310','./engine-i18n.js','./omr.js','./reader.js','./bar-check.js?build=0310','./enhance.js','./multiscan.js','./hands.js','./model.js','./braille.js','./score.js',
+const name = 'scorebraille-shell-0.3.11';
+const files=['./','./index.html','./app.js?build=0311','./app.css?build=0311','./locale.js?build=0311','./engine-i18n.js','./omr.js','./reader.js','./bar-check.js?build=0311','./enhance.js','./multiscan.js','./hands.js','./model.js','./braille.js','./score.js',
   './icon-192.png','./icon-512.png','./manifest.webmanifest','./icon.svg'];
 const paths=new Set(files.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{

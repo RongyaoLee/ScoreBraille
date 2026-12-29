@@ -59,7 +59,7 @@
   });
   function announce(text) {
     $('live').textContent='';
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     announce.timer=setTimeout(()=>{
       announce.timer=null;
       $('live').textContent=text;
@@ -265,7 +265,7 @@
         event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
     if(simple() && event.code==='KeyJ') {
       event.preventDefault();
-        openJump();
+      openJump();
       return;
     }
     if(simple() && event.code!=='KeyL') return;
@@ -523,23 +523,22 @@
   // Browsing an item with a screen reader does not move the app cursor.
   // These commands explicitly set it and share it with the full reader.
   let noteMode=false;
+  const touchDevice=!!bridge || !!window.matchMedia?.('(any-pointer: coarse)').matches || navigator.maxTouchPoints>0;
+  if (touchDevice) $('startHere').after($('quickPractice'));
   function openJump() {
     if (!readyForNavigation()) return;
     $('practice').open=true;
     $('jumpNumber').focus();
   }
   action('stepJump',openJump);
-  action('quickPractice',()=>{
-    if(!readyForNavigation()) return;
-    noteMode=true;
-    setSimple(true);
-  });
   // Some mobile browsers activate a button without giving it DOM focus.
   // Keep the same native target throughout repeated activations.
   function stay(id,fn) {
     action(id,event=>{
       const key=event.currentTarget;
-      if(document.activeElement!==key) key.focus({preventScroll:true});
+      // Android touch exploration owns accessibility focus inside WebView.
+      // Moving DOM focus here can send the TalkBack cursor to the document.
+      if(!bridge && document.activeElement!==key) key.focus({preventScroll:true});
       fn();
     });
   }
@@ -579,9 +578,20 @@
   stay('dotPrev',()=>stepDot(-1));
   stay('dotRepeat',()=>stepDot(0));
   action('dotReturn',()=>{ $('simpleDots').open=false; showPage(); });
-  function noteAt(n) {
+  function practiceEntry() {
+    const inNotes=simple() && noteMode;
+    $('quickPractice').hidden=inNotes;
+    $('startHere').setAttribute('aria-describedby',!simple()?'startHint':
+      inNotes?(touchDevice?'touchIntro':'stepHint'):'simpleStartHint');
+  }
+  action('quickPractice',()=>{
+    if (!readyForNavigation()) return;
+    noteMode=true;
+    setSimple(true);
+  });
+  function noteAt(n, offset) {
     const items=state.barText.get(n).notes;
-    const at=items.indexOf(n)+1;
+    const at=(offset ?? items.indexOf(n))+1;
     const place=state.longVoice
       ? tr('第 '+at+' 音，共 '+items.length+' 音','Note '+at+' of '+items.length,'第 {1} 音，共 {2} 音',at,items.length)
       : BarCheck.format(document.documentElement.lang,'ordinal',at,items.length);
@@ -598,7 +608,7 @@
     $('jumpNumber').removeAttribute('aria-invalid');
   }
   function setupJump() {
-    const lo=state.notes[0].measure, hi=state.notes.at(-1).measure;
+    const lo=state.notes[0].measure, hi=state.notes[state.notes.length-1].measure;
     $('sequenceLabel').textContent=state.longVoice ? $('jumpUnit').textContent : tr('小节序号','Bar sequence number');
     $('jumpNow').textContent=$('jumpBar').textContent;
     $('jumpNumber').value=String(now().measure);
@@ -612,7 +622,7 @@
     if(!readyForNavigation()) return;
     const raw=$('jumpNumber').value.trim();
     const value=/^[0-9]+$/.test(raw)?Number(raw):NaN;
-    const valid=Number.isSafeInteger(value) && value>=state.notes[0].measure && value<=state.notes.at(-1).measure;
+    const valid=Number.isSafeInteger(value) && value>=state.notes[0].measure && value<=state.notes[state.notes.length-1].measure;
     const index=valid?state.notes.findIndex(note=>note.measure===value):-1;
     if(index<0) {
       const why=!valid?$('simpleRange').textContent : state.longVoice ? tr('没有这个起音组。','No such onset group.')
@@ -666,12 +676,19 @@
       return;
     }
     const warning=crossing(from.staff,dest.staff)+missingBars(from,dest);
-    select(to,true);
-    pageNotes(warning);
-    // Keep the same key or touch target available for the next activation.
-    // The heading always contains the full location. Keep speech brief in a
-    // bar, but preserve context if a second tap supersedes a pending update.
     const changed=from.measure!==dest.measure || from.staff!==dest.staff;
+    // Leave the controls and their accessible names in place between taps.
+    // The hidden editor catches up when we return to the full view.
+    state.index=to;
+    $('simplePosition').textContent=warning+here(dest)+' · '+noteAt(dest);
+    $('simpleReadback').hidden=true;
+    if (changed) {
+      syncDots(dest);
+      $('jumpNumber').value=String(dest.measure);
+    }
+    hideJumpError();
+    markText();
+    // Keep speech brief inside a bar. Preserve context after a rapid double tap.
     announce(changed || warning || announce.timer ? $('simplePosition').textContent : noteAt(dest));
   }
   stay('stepNext',()=>stepNote(1));
@@ -684,6 +701,8 @@
     const text=$('simpleReadback');
     text.textContent=here(now())+' · '+state.barText.get(now()).notes.map(ScoreReader.describe).join(' · ');
     $('simpleNotes').hidden=true;
+    $('skipNotes').hidden=true;
+    $('touchBarHint').hidden=true;
     text.hidden=false;
     text.focus();
   }
@@ -697,9 +716,14 @@
     $('simpleReadback').hidden=true;
     $('simpleReadback').textContent='';
     $('simpleNotes').hidden=noteMode;
-    $('stepKeys').hidden=$('stepHint').hidden=!noteMode;
-    $('quickPractice').hidden=noteMode;
+    $('skipNotes').hidden=!touchDevice || noteMode || notes.length<=8;
+    $('openOutput').hidden=!touchDevice;
+    practiceEntry();
+    $('stepKeys').hidden=!noteMode;
     syncDots(n);
+    $('touchIntro').hidden=!noteMode || !touchDevice;
+    $('stepHint').hidden=!noteMode || touchDevice;
+    $('simplePage').classList.toggle('notesOnly',noteMode);
     $('stepMode').textContent=!noteMode?tr('逐音练习','Practice one note at a time'):
       state.longVoice?tr('返回整组','Back to whole group'):tr('返回整小节','Back to whole bar');
     if (noteMode) {
@@ -707,17 +731,32 @@
       $('simplePreview').textContent='';
       $('simpleNotes').replaceChildren();
     } else {
-      $('simplePosition').setAttribute('aria-describedby','simplePreview');
+      // A touch reader already visits each note. Avoid reading the bar twice.
+      if (touchDevice) $('simplePosition').removeAttribute('aria-describedby');
+      else $('simplePosition').setAttribute('aria-describedby','simplePreview');
       const labels=notes.map(ScoreReader.describe);
       $('simpleNotes').replaceChildren(...labels.map((label,i)=>{
         const item=document.createElement('li');
-        item.textContent=label;
+        if (touchDevice) {
+          const pick=document.createElement('button');
+          pick.type='button';
+          pick.textContent=noteAt(notes[i],i);
+          pick.addEventListener('click',()=>{
+            if (!readyForNavigation()) return;
+            const index=state.notes.indexOf(notes[i]);
+            if (index<0) return;
+            select(index,true);
+            noteMode=true;
+            showPage();
+          });
+          item.append(pick);
+        } else item.textContent=label;
         if (notes[i]===n) item.setAttribute('aria-current','true');
         return item;
       }));
       // Brief by default. Repeat reads the entire bar as a focusable paragraph.
       const preview=labels.join(' · ');
-      $('simplePreview').textContent=preview.length<=170 ? preview : noteAt(n)+' · '+
+      $('simplePreview').textContent=touchDevice?'':preview.length<=170 ? preview : noteAt(n)+' · '+
         (state.longVoice?$('repeatBar').textContent:tr('共 '+notes.length+' 音。选择“重读本小节”读完整内容，或选择“逐音练习”。',
           notes.length+' notes. Choose Review this bar for the full text or practice one note at a time.',
           '共 {1} 音。选择“重读本小节”读完整内容，或选择“逐音练习”。',notes.length));
@@ -727,7 +766,8 @@
     $('rowForward').hidden=$('rowBack').hidden=$('linesNav').hidden;
     $('barForward').textContent=$('nextBar').textContent;
     $('barBack').textContent=$('prevBar').textContent;
-    $('simpleHint').hidden=state.longVoice || noteMode;
+    $('simpleHint').hidden=touchDevice || state.longVoice || noteMode;
+    $('touchBarHint').hidden=!touchDevice || noteMode;
   }
   function showPage(prefix='') {
     stop();
@@ -743,15 +783,26 @@
     stop();
     $('autoVoice').checked=false;
     document.body.classList.toggle('singleBar',on);
-    $('quickPractice').hidden=on && noteMode;
+    $('returnSimple').hidden=true;
     $('simpleToggle').textContent=on?tr('返回完整版','Back to full view'):tr('读屏简版','Simple reader');
-    $('startHere').setAttribute('aria-describedby',on?'simpleStartHint':'startHint');
+    practiceEntry();
     $('simplePage').hidden=!on || document.querySelector('.workspace').inert;
     if(!state.result || ($('simplePage').hidden && on)) return;
+    if(!on && !document.querySelector('.workspace').inert) select(state.index,true);
     if(initial) { if(on) pageNotes(); return; }
     if(readyForNavigation()) locate();
   }
   for(const id of ['simpleToggle','simpleHere','backFull']) action(id,()=>setSimple(!simple()));
+  action('skipNotes',()=>$('barForward').focus());
+  action('openOutput',()=>{
+    if (!readyForNavigation()) return;
+    // Change views without an intermediate announcement of the full reader.
+    setSimple(false,true);
+    document.querySelector('.panel.output').append($('returnSimple'));
+    $('returnSimple').hidden=false;
+    $('outputTitle').focus();
+  });
+  action('returnSimple',()=>setSimple(true));
   action('repeatBar',repeatMeasure);
   function pageTurn(step,row=false) {
     if(!simple() || !readyForNavigation()) return;
@@ -1030,6 +1081,14 @@
       feedback($('currentDot').textContent);
     }
   }
+  // Keep cell position and the next action adjacent for swipe navigation.
+  if (touchDevice) $('dotKeys').prepend($('currentDot'),$('after'));
+  action('inspectDots',()=>{
+    if (!state.cells.length || !readyForNavigation()) return;
+    $('dotReader').open=true;
+    if (!$('returnSimple').hidden) $('dotReader').after($('returnSimple'));
+    $('currentDot').focus();
+  });
   action('before',()=>cell(state.cell-1));
   action('after',()=>cell(state.cell+1));
   action('speakDot',()=>speak($('currentDot').textContent));
@@ -1047,6 +1106,7 @@
     $('out').value=state.mode==='brf'?brf:state.mode==='unicode'?unicode:
       lines.map(line=>Array.from(line,Score.dots).join(' | ')).join('\n');
     $('cells').hidden=!visual;
+    $('inspectDots').hidden=!touchDevice || !state.cells.length;
     $('cells').replaceChildren();
     if (visual) {
       let k=0;
@@ -1095,7 +1155,8 @@
     $('voiceNotice').textContent='';
     if (reset) {
       reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null);
-      noteMode=false;
+      // Keep the chosen reading mode on touch devices when a new score opens.
+      if (!simple() || !touchDevice) noteMode=false;
       $('practice').open=false;
       $('simpleDots').open=false;
     }
@@ -1370,6 +1431,9 @@
   };
   action('import',()=>$('file').click());
   $('camera').hidden=!(bridge || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1));
+  // The full editor is hidden in the reader. Keep one native capture
+  // button next to Import in both views, with one name and one handler.
+  if (!$('camera').hidden) $('import').after($('camera'));
   action('camera',()=>$('photo').click());
   $('photo').onchange=async()=>{
     const file=$('photo').files[0]; $('photo').value='';
@@ -1614,7 +1678,10 @@
   };
   const params=new URLSearchParams(location.search);
   demo(false,params.get('demo')==='lines');
-  if(params.get('reader')==='1') setSimple(true,true);
+  const entry=params.get('reader');
+  noteMode=entry==='notes';
+  if(entry==='1' || noteMode) setSimple(true,true);
+  else practiceEntry();
   if (!bridge && 'serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='app.scorebraille.local') {
     if (navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
