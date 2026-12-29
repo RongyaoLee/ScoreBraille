@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Synthetic speech sink, for this disposable AVD only. No network or storage.
+p="$ANDROID_HOME/platforms/android-35/android.jar"
+b="$ANDROID_HOME/build-tools/35.0.0"
+mkdir -p tts/classes
+cd tts
+cat > AndroidManifest.xml <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.speechtest">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+<application android:label="Test voice">
+<service android:name=".Sink" android:exported="true" android:label="Test voice">
+<intent-filter><action android:name="android.intent.action.TTS_SERVICE"/></intent-filter>
+</service></application></manifest>
+XML
+cat > Sink.java <<'JAVA'
+package org.example.speechtest;
+import android.speech.tts.*;
+import android.media.AudioFormat;
+public class Sink extends TextToSpeechService {
+    protected int onIsLanguageAvailable(String l, String c, String v){return TextToSpeech.LANG_COUNTRY_AVAILABLE;}
+    protected String[] onGetLanguage(){return new String[]{"eng","USA",""};}
+    protected int onLoadLanguage(String l,String c,String v){return TextToSpeech.LANG_COUNTRY_AVAILABLE;}
+    protected void onStop(){}
+    protected void onSynthesizeText(SynthesisRequest r,SynthesisCallback cb){
+        android.util.Log.i("ReaderUtterance",r.getCharSequenceText().toString());
+        cb.start(16000,AudioFormat.ENCODING_PCM_16BIT,1);
+        cb.audioAvailable(new byte[2400],0,2400);
+        cb.done();
+    }
+}
+JAVA
+"$b/aapt2" link -I "$p" --manifest AndroidManifest.xml -o blank.apk
+javac --release 8 -cp "$p" -d classes Sink.java
+"$b/d8" --lib "$p" --min-api 26 classes/org/example/speechtest/Sink.class
+zip -q blank.apk classes.dex
+"$b/zipalign" -f 4 blank.apk aligned.apk
+"$b/apksigner" sign --ks ../.build/android/debug.p12 --ks-key-alias androiddebugkey --ks-pass pass:android --out sink.apk aligned.apk
