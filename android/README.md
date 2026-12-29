@@ -4,7 +4,7 @@
 
 ScoreBraille runs on Android 6.0 or newer. Keep Android System WebView up to date. If an older WebView cannot open a compressed MXL, try uncompressed MusicXML instead.
 
-1. Select English and try the built-in sample. With TalkBack, swipe to move and double-tap to activate a control.
+1. With TalkBack touch exploration enabled, start the app to open note practice. If the full view is already open, choose **Practice from this note**. Double-tap **Read score** to skip the toolbar. Swipe right once to **Next note** and double-tap. Use **Where am I?** for the full position. Keep automatic app speech off while using a screen reader.
 2. Use the camera button for a new photo, or import an image, MusicXML or MXL. Keep the paper flat, avoid shadows, and hold the camera parallel to the page. Review the notes, durations and braille before exporting.
 3. To read notes aloud, install an offline voice for the selected language (Chinese, English, Russian, Korean, Japanese or French) in your Android text-to-speech settings. Switching languages stops the previous reading. A screen reader can still read the text and dot numbers without a matching app voice.
 4. Export to a location you choose before leaving. The app requests no internet, camera or storage permissions. Your chosen file provider may sync exported files to the cloud.
@@ -19,10 +19,10 @@ For a test APK use JDK 17, Python 3.9+ and the Android SDK. Set `ANDROID_HOME`, 
 
 ## 在手机上使用
 
-1. 首次启动后试用示例。点“盲人模式”，用 TalkBack 左右滑动，双击选择。可以跳到逐音听读、盲文或校对区域。
+1. 开启 TalkBack 触摸探索后再打开谱点，会直接进入逐音练习。已经在完整版时，选“从当前音练习”即可。双击页首的“直接读谱”，听到位置后向右轻扫一次到“下一音”，双击前进。想重听小节、音名和时值，选“当前位置”。使用系统读屏时，建议保持应用自动语音关闭。
 2. 可以点拍照按钮调用系统相机，也可点“导入乐谱”选择谱图、MusicXML 或 MXL。拍摄时把纸张铺平，避开阴影，手机尽量平行于纸面，让谱线保持水平。
 3. 用“上一音”“下一音”检查音高与时值，再听本小节。切换界面语言会停止当前朗读。若听不到朗读，请在系统文字转语音设置里启用与所选语言匹配的离线语音并检查媒体音量。未安装离线语音也可用读屏软件阅读文字与点号。
-4. 导出盲文、BRF 或 MusicXML 时，选择保存位置并确认。用文件管理器核对文件名和后缀。应用退出后当前编辑可能丢失，建议先导出。
+4. 选“查看或导出盲文”，再选择需要的格式和保存位置。完成后选“返回读屏简版”，可以接着练习刚才的音。用文件管理器核对文件名和后缀。应用退出后当前编辑可能丢失，建议先导出。
 
 应用未声明联网、相机或存储权限。系统文件选择器只向应用提供选定的文件。选择云盘可能触发相应文件服务同步。朗读会调用手机所选语音引擎中已安装、标为无需网络且与界面语言匹配的语音。点击 GitHub 链接可复制地址到其他浏览器。
 

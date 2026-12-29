@@ -4,7 +4,7 @@
 
 [Start note practice](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=notes&demo=lines&v=0.3.11). On Android, enable touch exploration before opening the app to start in note practice. Choose **Back to whole bar** and double-tap a numbered note to start there. In a long bar, skip the list to go straight to page controls. Choose **Read or export braille**, then **Return to simple reader** to resume at the same note.
 
-With TalkBack or VoiceOver in Safari, swipe right to find **Practice from this note** and double-tap. Swipe to **Next note** and double-tap twice to reach note 3. In the same bar you hear the ordinal and note. Use **Where am I?** for the full position. Built-in speech can stay off.
+In note practice, double-tap **Read score** to hear your position, then swipe right to **Next note**. Double-tap to hear note 2. Double-tap again to hear note 3 without moving focus. If you opened the whole bar or the full view, choose **Practice from this note** first. In the same bar you hear the ordinal and note. Use **Where am I?** for the full position. Built-in speech can stay off.
 
 Expand **Braille dots in this bar**. Step through the cells and return to your note. Cells include signs for the bar, not a one-to-one mapping to notes. Use **Open jump and bookmark** to reach another bar. Bookmarks last for the current score during this session.
 
@@ -41,7 +41,7 @@ Checks stay in the current page. Editing music, rescanning, changing staff or ra
 
 Use Language to select a language and install a matching offline voice. The built-in sample has two bars. Choose Next bar to check the second one. Switching languages keeps the score and your place. Review partial readings before practicing or embossing. Language selection does not change the braille code.
 
-[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.10). The mobile reader is included in the [signed Android APK](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.10/ScoreBraille-release.apk), web and Windows apps. No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
+[Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.11). The mobile reader is included in the [signed Android APK](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-release.apk), web and Windows apps. No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
 
 ## Reader update 1 on the web
 

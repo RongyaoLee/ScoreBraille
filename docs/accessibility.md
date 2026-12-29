@@ -6,7 +6,7 @@
 
 [打开三行示例](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.11)。Android 用 TalkBack，iPhone 用 Safari 和 VoiceOver。向右轻扫找按钮，双击选择。应用语音保持关闭即可。
 
-1. 在页首选“从当前音练习”。听到位置标题后，向右轻扫到“下一音”。连续双击两次，应依次到本小节第 2、3 音。换小节时会补报位置。想重听完整位置，选“当前位置”。
+1. 在逐音练习页首找到“直接读谱”，双击后会报当前音的位置。向右轻扫一次到“下一音”。双击听第 2 音，再双击听第 3 音。换小节时会补报位置，选“当前位置”可重听。如果打开的是整小节或完整版，先选“从当前音练习”。
 2. 展开“本小节盲文点位”，用“下一方”“上一方”核对点号。“返回当前音”回到原音。点位从本小节开头算，可能含调号、拍号或合并休止，不能按一音一方对应。
 3. 选“打开跳转和书签”，输入 6，选“跳至小节”。前进一音后选“记住此音”。换小节再选“返回标记”，应回到第 3 行第 6 小节第 2 音。书签只在本次练习有效，请在关闭前导出成果。
 4. 手机打开“返回整小节”后，轻扫逐个查看音符。双击一个音，从这个音进入练习。超过 8 个音时，选“跳过音符列表，前往翻页按钮”就能直接到“下一小节”。
@@ -65,6 +65,19 @@
 如果遇到困难，请告诉我们设备、读屏名称、所在按钮、原本希望听到什么和实际听到什么。可以只用示例复现，反馈不需要真实姓名、医疗信息或私人乐谱。
 
 ## 读屏回归测试
+
+### 0.3.11 手机读屏
+
+- [中文“直接读谱”快捷入口](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52538275630)在启用 TalkBack 的安卓版中双击页首“直接读谱”，把焦点移到当前音。随后一次右滑到“下一音”，不必读完工具栏。
+- [TalkBack 触摸探索和英文朗读记录](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52536647536)使用 Android 15 模拟器和 Google 开源 TalkBack。用正式签名的 APK 从 0.3.10 升级。触摸“下一音”不换音，在按钮外双击两次，依次收到 A4 和 G4 的四分音符提示。右滑至“上一音”后仍在第 3 音。
+- [中文 TalkBack 朗读记录](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52537850362)与[英文右滑检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52537359267)都用发布包从页首右滑进入。同一小节内包含音序、总音数、音名和时值。首次切音时焦点可能短暂回到页面标题，切换小节时标题也可能重复。验证的是送给语音引擎的文字，未试听实际发音。
+- [Android 15 正式包](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52535281545)在两种系统镜像中通过覆盖安装、逐音前进两次、跨小节和返回完整版的无障碍树检查。
+- [VoiceOver 朗读记录](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52537539830/job/162546569731)使用 macOS VoiceOver 和 390 像素宽的 WebKit 窗口。英文三行示例首次报第 1 行、第 1 小节和 E4。连续激活“下一音”后，依次报第 2 音 A4、第 3 音 G4，均为四分音符，无需把焦点移回按钮。
+- [Chromium](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52534587732/job/162536452176) 和 [WebKit](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52534587732/job/162536452466) 在 320、390 和 430 像素宽度下检查了触控、重听、点位、跳转和返回书签。大字排版检查覆盖中文、英语、法语、日语、韩语和俄语。
+
+仍需在 Android 手机和 iPhone 上试听中文发音、检查快速手势和点显器。浏览器触摸模拟不能验证系统读屏手势，Mac 上的 VoiceOver 记录也不能代表 iPhone 上的实际体验。
+
+### 早期测试
 
 - [r5 逐音练习和书签检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52493476821)用 Windows NVDA 的朗读记录检查连续按回车、重听当前位置和重读小节。另用 Chromium 验证同音序号、32 个音的长小节、空小节、无效输入、书签与六种界面语言。触控测试使用模拟事件，尚需 VoiceOver 和 TalkBack 真机试用。
 - [r4 之前的检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52489183626)在第 3 行第 6 小节重新定位。旧标题提供的是行首第 5 小节，当前小节在补充描述里。进入最后一小节时还听到了“不可用”。

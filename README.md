@@ -2,11 +2,13 @@
 
 ## 手机读屏练习
 
-[直接进入逐音练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=notes&demo=lines&v=0.3.11)。Android 开启系统触摸探索后，重新启动即可逐音练习。选择“返回整小节”可双击一个音从这里开始，也能查看或导出盲文后回到原音。
+[下载 Android 正式版 0.3.11](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-release.apk) · [用浏览器直接逐音练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=notes&demo=lines&v=0.3.11)
+
+开启 TalkBack 触摸探索后再启动安卓版，会直接进入逐音练习。选择“返回整小节”，双击任一音就能从那里开始。想保存盲文，选择“查看或导出盲文”，完成后用“返回读屏简版”回到原音。
 
 [打开三行示例](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.11)。Android 用 TalkBack，iPhone 用 Safari 和 VoiceOver。向右轻扫找按钮，双击选择。应用语音保持关闭即可。
 
-1. 在页首选“从当前音练习”。听到位置标题后，向右轻扫到“下一音”。连续双击两次，应依次到本小节第 2、3 音。换小节时会补报位置。想重听完整位置，选“当前位置”。
+1. 在逐音练习页首找到“直接读谱”，双击后会报当前音的位置。向右轻扫一次到“下一音”。双击听第 2 音，再双击听第 3 音。换小节时会补报位置，选“当前位置”可重听。如果打开的是整小节或完整版，先选“从当前音练习”。
 2. 展开“本小节盲文点位”，用“下一方”“上一方”核对点号。“返回当前音”回到原音。点位从本小节开头算，可能含调号、拍号或合并休止，不能按一音一方对应。
 3. 选“打开跳转和书签”，输入 6，选“跳至小节”。前进一音后选“记住此音”。换小节再选“返回标记”，应回到第 3 行第 6 小节第 2 音。书签只在本次练习有效，请在关闭前导出成果。
 
@@ -39,7 +41,7 @@
 
 **[Windows v0.3.11](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-win-x64.zip) · [Offline web v0.3.11](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-web.zip) · [Android v0.3.11](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-release.apk)**
 
-如页尾仍显示旧版，请先导出正在校对的内容，再刷新，确认页尾为 0.3.11。If an older version appears, export any edits before reloading the page. The six-language version is available on the web and Windows. Android v0.3.9 is awaiting the original signature.
+如页尾仍显示旧版，请先导出正在校对的内容，再刷新，确认页尾为 0.3.11。If an older version appears, export any edits before reloading the page. Version 0.3.11 is available in six languages on Android, Windows and the web. The Android APK uses the existing release certificate.
 
 **[网页识谱修订 2 · Reader update 2](docs/reader-update-2.md)** 选择“自动选择”和“进阶识谱”，可对密集总谱中原先未读出音符的行局部补读。补回的音符均需核对，小节可能不完整。In Auto with Advanced scan, the reader retries empty positions on dense scores. Check each flagged note and verify the bar numbers before practice or embossing.
 
@@ -69,7 +71,7 @@ In Auto mode, use **Next flagged note** to hear where readings differ, or **Next
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-release.apk) · v0.3.11 沿用原签名，可从 v0.3.7 或 v0.3.10 正式版覆盖升级。更新前请导出成果。早期 debug 测试包签名不同，请先导出成果。建议更新系统 WebView 并安装离线中文语音。 |
+| Android | [ScoreBraille-release.apk](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-release.apk) · v0.3.11 沿用原签名，可从 v0.3.7 或 v0.3.10 正式版覆盖升级。更新前请导出成果。早期 debug 测试包签名不同，不能直接覆盖。建议更新系统 WebView 并安装离线中文语音。 |
 | Windows 10/11 x64 | 解压 [ScoreBraille-win-x64.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-win-x64.zip)，保留目录结构，运行 ScoreBraille.exe。 |
 | 浏览器、macOS、Linux | 解压 [ScoreBraille-web.zip](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.11/ScoreBraille-web.zip) 打开 index.html。HTTPS 部署后支持离线缓存。 |
 | 命令行 | 使用下文的 Python 工具处理文件。需另装 Node.js，扫描件识谱还需要 Audiveris。 |
