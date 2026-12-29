@@ -1324,6 +1324,9 @@
   };
   action('import',()=>$('file').click());
   $('camera').hidden=!(bridge || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1));
+  // The full editor is hidden in the reader. Keep one native capture
+  // button next to Import in both views, with one name and one handler.
+  if (!$('camera').hidden) $('import').after($('camera'));
   action('camera',()=>$('photo').click());
   $('photo').onchange=async()=>{
     const file=$('photo').files[0]; $('photo').value='';

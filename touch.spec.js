@@ -4,7 +4,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
 
 async function phoneReading(browser) {
   for(const width of [320,390,430]) {
-    const page=await browser.newPage({viewport:{width,height:770},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    const page=await browser.newPage({viewport:{width,height:770},isMobile:true,hasTouch:true,deviceScaleFactor:2,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
     page.setDefaultTimeout(5500);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -51,8 +51,22 @@ async function phoneReading(browser) {
     await id('stepNext').waitFor();
     assert.match(await pos(),/Bar 1.*Note 1/i);
     await tap('stepNext');await live(/Bar 1.*Note 2/i);
+    assert.equal(await page.getByRole('button',{name:'Scan with camera',exact:true}).count(),1);
+    const selected=page.waitForEvent('filechooser');
+    await tap('camera');
+    const photo=await selected;
+    assert.equal(await photo.element().getAttribute('capture'),'environment');
+    await photo.setFiles([]);
+    assert.match(await pos(),/Bar 1.*Note 2/i);
     await tap('stepMode');assert.equal(await page.getByRole('listitem').count(),4);
     await tap('quickNotes');assert.match(await pos(),/Bar 1.*Note 2/i);
+    const item='<note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>32nd</type></note>';
+    const xml='<score-partwise><part-list><score-part id="a"><part-name>Scale</part-name></score-part></part-list><part id="a"><measure number="1"><attributes><divisions>8</divisions></attributes>'+item.repeat(32)+'</measure></part></score-partwise>';
+    await id('file').setInputFiles({name:'practice.musicxml',mimeType:'application/xml',buffer:Buffer.from(xml)});
+    await id('simpleSource').filter({hasText:/32/}).waitFor();
+    assert.match(await pos(),/note 1 of 32/i);
+    assert.equal(await page.getByRole('listitem').count(),0);
+    await tap('stepNext');await live(/note 2 of 32/i);
     assert.deepEqual(errors,[]);
     console.log('Verified touch entry, six locales, focus targets, repeat, bar crossing, jump and exact bookmark at',width);
     await page.close();
