@@ -92,20 +92,14 @@ public final class ReaderProbe extends Instrumentation {
         if (rect.isEmpty()) throw new AssertionError("Next note has no touch bounds");
         if (rect.contains(80, 200)) throw new AssertionError("Double tap overlaps target");
         report.append("Explore Next note at " + rect + "\n");
-        requestTouch(rect.centerX(), rect.centerY(), 1);
-        SystemClock.sleep(2600);
-        String pos = focusAt("After exploration");
-        for (int i = 0; i < 18 && !isNext(pos); i++) {
+        String pos = focusAt("Initial reader focus");
+        for (int i = 0; i < 25 && !isNext(pos); i++) {
             boolean backwards = pos.matches("(?i)^(Previous note|上一音|Where am I|当前位置|Open jump|Braille dots|Next bar|Previous bar).*");
             requestTouch(backwards ? 780 : 260, 1000, backwards ? 4 : 3);
             SystemClock.sleep(1200);
             pos = focusAt(backwards ? "Swipe left" : "Swipe right");
         }
-        if (!isNext(pos)) {
-            report.append("Fallback: selecting the accessible node with ACTION_ACCESSIBILITY_FOCUS\n");
-            await(NEXT).performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
-            SystemClock.sleep(1600);
-        }
+        if (!isNext(pos)) throw new AssertionError("Swipe did not reach Next note");
         await("Bar 1.*Note 1 of|第\\s*1\\s*小节.*第\\s*1\\s*音");
         if (live.indexOf("TYPE_VIEW_CLICKED android.widget.Button") >= 0)
             throw new AssertionError("Touch exploration activated a button unexpectedly");
