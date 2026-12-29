@@ -1,6 +1,15 @@
 # 谱点 · ScoreBraille
 
-**[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r5) · [Simple reader · Three-line demo](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r5)**
+## 手机读屏练习
+
+[打开三行示例](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.10)。Android 用 TalkBack，iPhone 用 Safari 和 VoiceOver。向右轻扫找按钮，双击选择。应用语音保持关闭即可。
+
+1. 在页首选“从当前音练习”。听到位置标题后，向右轻扫到“下一音”。连续双击两次，应依次到本小节第 2、3 音。换小节时会补报位置。想重听完整位置，选“当前位置”。
+2. 展开“本小节盲文点位”，用“下一方”“上一方”核对点号。“返回当前音”回到原音。点位从本小节开头算，可能含调号、拍号或合并休止，不能按一音一方对应。
+3. 选“打开跳转和书签”，输入 6，选“跳至小节”。前进一音后选“记住此音”。换小节再选“返回标记”，应回到第 3 行第 6 小节第 2 音。书签只在本次练习有效，请在关闭前导出成果。
+
+
+**[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.10) · [Simple reader · Three-line demo](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.10)**
 
 每次只显示一小节。选择“直接读谱”，再用下箭头或向右轻扫逐音读。按 Tab 再按回车到下一小节。“返回完整版”保留乐谱和当前位置，方便继续校对和导出。
 
@@ -8,13 +17,13 @@
 
 **Practice one note at a time**　Tab to Next note and press Enter repeatedly. Choose Jump and bookmark or press Alt + Shift + J to go to a bar. [Try the bookmark exercise](docs/guide.en.md).
 
-**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r5) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r5) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r5) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r5) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r5) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r5)**
+**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.10) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.10) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.10) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.10) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.10) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.10)**
 
 [中文指南](docs/start.md) · [English guide](docs/guide.en.md) · [Два такта](docs/guide.ru.md) · [두 마디 읽기](docs/guide.ko.md) · [2小節を読む](docs/guide.ja.md) · [Lire deux mesures](docs/guide.fr.md)
 
 为盲人音乐学习者设计，所有功能完全免费。把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。页面顶部可开启**盲人模式**。
 
-**[网页版 0.3.9-r5 · 用读屏软件读谱](docs/accessibility.md)** 选择首个按钮“直接读谱”，或选择“三行示例”后按一次 Tab 到“下一行”。按两次回车到第 3 行第 5 小节。用 Alt + Shift + L 找回位置。“打开文字谱”支持按标题逐小节浏览。设备没有可用的网页朗读语音也可以练习。
+**[网页版 0.3.10 · 用读屏软件读谱](docs/accessibility.md)** 选择首个按钮“直接读谱”，或选择“三行示例”后按一次 Tab 到“下一行”。按两次回车到第 3 行第 5 小节。用 Alt + Shift + L 找回位置。“打开文字谱”支持按标题逐小节浏览。设备没有可用的网页朗读语音也可以练习。
 
 **[Start with a screen reader](docs/guide.en.md)** Choose **Read score** or **Three-line demo**. After loading the three lines, press Tab once, then Enter twice to reach line 3, bar 5. Use **Where am I?** to check your place or **Open text score** to browse bar headings.
 
@@ -28,7 +37,7 @@
 
 **[Windows v0.3.9](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.9/ScoreBraille-win-x64.zip) · [Offline web v0.3.9](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.9/ScoreBraille-web.zip) · [Android v0.3.7](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk)**
 
-如页尾仍显示旧版，请先导出正在校对的内容，再刷新，确认页尾为 0.3.9-r5。If an older version appears, export any edits before reloading the page. The six-language version is available on the web and Windows. Android v0.3.9 is awaiting the original signature.
+如页尾仍显示旧版，请先导出正在校对的内容，再刷新，确认页尾为 0.3.10。If an older version appears, export any edits before reloading the page. The six-language version is available on the web and Windows. Android v0.3.9 is awaiting the original signature.
 
 **[网页识谱修订 2 · Reader update 2](docs/reader-update-2.md)** 选择“自动选择”和“进阶识谱”，可对密集总谱中原先未读出音符的行局部补读。补回的音符均需核对，小节可能不完整。In Auto with Advanced scan, the reader retries empty positions on dense scores. Check each flagged note and verify the bar numbers before practice or embossing.
 

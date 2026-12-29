@@ -282,3 +282,20 @@ body.singleBar .quickStart{display:flex;flex-wrap:wrap}
 #jumpError,#simpleReadback,#savedPlace:not(:empty){padding:.65rem .8rem;background:var(--light);color:var(--ink);border-inline-start:4px solid var(--accent);margin-block:.7rem}
 #simpleReadback,#simplePosition,#jumpError{scroll-margin-block:1rem}
 #stepHint{margin-top:.8rem}
+#simpleDots{margin:.75rem 0}
+#simpleCell:not(:empty){font-weight:700;background:var(--light);color:var(--accent);padding:.75rem;border-radius:.6rem}
+#simplePage summary{min-height:48px;padding:.65rem .25rem;line-height:1.5}
+#simplePage :is(button,summary,input):focus-visible{outline-offset:2px}
+@media(max-width:690px),(pointer:coarse){
+  #simplePage :is(.controls,#stepKeys){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  #simplePage .controls button{min-height:52px;line-height:1.45;padding:.55rem .35rem}
+  #simplePage #stepKeys button,#simpleCellKeys button{font-size:1rem}
+  #jumpNumber{min-height:48px;font-size:max(1rem,16px)}
+  #quickPractice,.quickStart button,#simpleToggle{min-height:48px}
+  body.singleBar .wrap{padding-inline-start:env(safe-area-inset-left);padding-inline-end:env(safe-area-inset-right)}
+  body.singleBar #simplePage{padding-bottom:max(1rem,env(safe-area-inset-bottom))}
+}
+@media(max-width:350px){
+  body.singleBar .quickStart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.singleBar #startHere{grid-column:1/-1}
+}

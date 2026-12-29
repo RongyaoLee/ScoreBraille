@@ -1,6 +1,6 @@
 # ScoreBraille로 두 마디 읽어 보기
 
-[간편 읽기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&reader=1&demo=lines&v=0.3.9-r5)
+[간편 읽기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&reader=1&demo=lines&v=0.3.10)
 
 ‘악보 읽기’를 선택하고 아래쪽 화살표나 오른쪽 쓸기로 한 음씩 읽으세요. 제목에서 Tab 키를 누른 다음 Enter 키를 누르면 다음 마디로 이동합니다. 전체 화면으로 돌아가도 위치가 유지됩니다.
 
@@ -8,7 +8,7 @@
 
 ‘이동 및 책갈피’를 열거나 Alt + Shift + J를 누르세요. 6을 입력하고 Enter 키를 누르세요. 마디는 파일에 나오는 순서대로 세며 인쇄된 번호와 다를 수 있습니다. ‘다음 음표’로 두 번째 음표를 선택한 뒤 ‘현재 음표에 책갈피 추가’를 선택하세요. 다른 마디로 이동한 뒤 ‘책갈피로 돌아가기’를 선택하세요. 새 악보를 열거나 페이지를 새로 고치면 책갈피가 사라집니다.
 
-[한국어 예제 열기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r5)
+[한국어 예제 열기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.10)
 
 ## 마디별 대조
 

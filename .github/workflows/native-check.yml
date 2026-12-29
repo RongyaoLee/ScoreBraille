@@ -27,9 +27,13 @@ jobs:
         name: Check which packages have been published
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, pathlib
+          import json, pathlib, os, sys
           spec = json.loads(pathlib.Path(".github/release.json").read_text())
-          assert spec["tag"] == pathlib.Path("VERSION").read_text().strip()
+          if spec["tag"] != pathlib.Path("VERSION").read_text().strip():
+              if os.environ["GITHUB_EVENT_NAME"] != "push":
+                  raise SystemExit("Release and source versions differ")
+              print("::notice::Waiting for the release workflow before checking published binaries.", file=sys.stderr)
+              raise SystemExit(0)
           if spec.get("platforms") == ["web", "windows"]:
               assert "signed_apk_blob" not in spec
               print("android=false")
@@ -39,6 +43,7 @@ jobs:
           PY
   windows:
     needs: targets
+    if: needs.targets.outputs.android != ''
     runs-on: windows-latest
     timeout-minutes: 8
     steps:

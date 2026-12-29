@@ -1,8 +1,8 @@
-name: Check offline reader in Chrome
+name: Check desktop and mobile screen reader navigation
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/checks/no-vision.cjs", ".github/workflows/voice-ui.yml"]
+    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/checks/no-vision.cjs", ".github/checks/mobile-reader.cjs", ".github/checks/ios_simulator.sh", ".github/workflows/voice-ui.yml"]
 permissions:
   contents: read
 jobs:
@@ -33,3 +33,32 @@ jobs:
           assert len(dots)==595*842
           assert sum(x < 100 for x in dots[32*595:780*595]) > 55
           PY
+
+  mobile:
+    name: Mobile touch and status checks (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.56.1
+      - if: matrix.engine == 'webkit'
+        run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - run: CHROME="$(command -v google-chrome)" node .github/checks/mobile-reader.cjs ${{ matrix.engine }}
+  safari:
+    name: iPhone simulator Safari accessibility tree
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash .github/checks/ios_simulator.sh

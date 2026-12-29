@@ -60,10 +60,13 @@
   function announce(text) {
     $('live').textContent='';
     clearTimeout(announce.timer);
-    announce.timer=setTimeout(()=>{ $('live').textContent=text; },55);
+    announce.timer=setTimeout(()=>{
+      announce.timer=null;
+      $('live').textContent=text;
+    },65);
   }
   function error(e) {
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     $('live').textContent='';
     $('problem').hidden=false;
     $('problem').textContent=(Locale.message||String)(e.message || e);
@@ -126,7 +129,7 @@
   function speak(text) {
     if (!text) return;
     stop();
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     $('voiceNotice').textContent='';
     const attempt=serial%2147483646+1;
     speakSegment(text).catch(()=>{
@@ -262,10 +265,7 @@
         event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
     if(simple() && event.code==='KeyJ') {
       event.preventDefault();
-      if(readyForNavigation()) {
-        $('practice').open=true;
-        $('jumpNumber').focus();
-      }
+        openJump();
       return;
     }
     if(simple() && event.code!=='KeyL') return;
@@ -430,7 +430,7 @@
   function focusReading(id) {
     const target=$(id);
     stop();
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     const same=document.activeElement===target;
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'center',behavior:'instant'});
@@ -523,6 +523,62 @@
   // Browsing an item with a screen reader does not move the app cursor.
   // These commands explicitly set it and share it with the full reader.
   let noteMode=false;
+  function openJump() {
+    if (!readyForNavigation()) return;
+    $('practice').open=true;
+    $('jumpNumber').focus();
+  }
+  action('stepJump',openJump);
+  action('quickPractice',()=>{
+    if(!readyForNavigation()) return;
+    noteMode=true;
+    setSimple(true);
+  });
+  // Some mobile browsers activate a button without giving it DOM focus.
+  // Keep the same native target throughout repeated activations.
+  function stay(id,fn) {
+    action(id,event=>{
+      const key=event.currentTarget;
+      if(document.activeElement!==key) key.focus({preventScroll:true});
+      fn();
+    });
+  }
+  // Use the transcriber's actual bar span, including the key/time signs and
+  // combined rests. A braille cell does not necessarily map to a single note.
+  let dotSpan, dotIndex=0;
+  const dotTerm=(key,...args)=>BarCheck.format(document.documentElement.lang,key,...args);
+  function dotLabel() {
+    return dotTerm('cell',dotIndex+1,dotSpan.end-dotSpan.start)+' · '+
+      Score.dots(state.cells[dotSpan.start+dotIndex]);
+  }
+  function syncDots(n) {
+    const box=$('simpleDots');
+    box.hidden=!noteMode || !!state.longVoice;
+    const span=box.hidden ? null : state.result.spans?.[n.measure];
+    if(span!==dotSpan || box.hidden) {
+      dotIndex=0;
+      box.open=false;
+    }
+    dotSpan=span;
+    if(box.hidden) return;
+    const available=span && span.end>span.start && span.end<=state.cells.length;
+    $('simpleCellKeys').hidden=!available;
+    $('simpleDotInfo').textContent=!available ? dotTerm('absent') :
+      (span.count>1 ? dotTerm('combined',span.first,span.first+span.count-1)+' ' : '')+dotTerm('cellHelp');
+    $('simpleCell').textContent=available ? dotLabel() : '';
+  }
+  function stepDot(delta) {
+    if(!dotSpan || $('simpleCellKeys').hidden || !readyForNavigation()) return;
+    const next=dotIndex+delta;
+    if(next<0 || next>=dotSpan.end-dotSpan.start) return announce(edge(delta)+' '+dotLabel());
+    dotIndex=next;
+    $('simpleCell').textContent=dotLabel();
+    announce(dotLabel());
+  }
+  stay('dotNext',()=>stepDot(1));
+  stay('dotPrev',()=>stepDot(-1));
+  stay('dotRepeat',()=>stepDot(0));
+  action('dotReturn',()=>{ $('simpleDots').open=false; showPage(); });
   function noteAt(n) {
     const items=state.barText.get(n).notes;
     const at=items.indexOf(n)+1;
@@ -596,7 +652,7 @@
     showPage(tr('已返回标记','Back at bookmark')+' · '+warning);
   });
   action('stepMode',()=>{noteMode=!noteMode; showPage();});
-  action('stepRepeat',()=>showPage());
+  stay('stepRepeat',()=>announce(here(now())+' · '+noteAt(now())));
   function missingBars(from,dest) {
     const gap=Math.abs(dest.measure-from.measure)-1;
     return !state.canvas && gap>0 ? tr('中间有 '+gap+' 个小节没有可读音符。','Skipped '+gap+' bars without readable notes.',
@@ -613,14 +669,17 @@
     select(to,true);
     pageNotes(warning);
     // Keep the same key or touch target available for the next activation.
-    announce($('simplePosition').textContent);
+    // The heading always contains the full location. Keep speech brief in a
+    // bar, but preserve context if a second tap supersedes a pending update.
+    const changed=from.measure!==dest.measure || from.staff!==dest.staff;
+    announce(changed || warning || announce.timer ? $('simplePosition').textContent : noteAt(dest));
   }
-  action('stepNext',()=>stepNote(1));
-  action('stepPrev',()=>stepNote(-1));
+  stay('stepNext',()=>stepNote(1));
+  stay('stepPrev',()=>stepNote(-1));
   function repeatMeasure() {
     if(!readyForNavigation()) return;
     stop();
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     $('live').textContent='';
     const text=$('simpleReadback');
     text.textContent=here(now())+' · '+state.barText.get(now()).notes.map(ScoreReader.describe).join(' · ');
@@ -639,6 +698,8 @@
     $('simpleReadback').textContent='';
     $('simpleNotes').hidden=noteMode;
     $('stepKeys').hidden=$('stepHint').hidden=!noteMode;
+    $('quickPractice').hidden=noteMode;
+    syncDots(n);
     $('stepMode').textContent=!noteMode?tr('逐音练习','Practice one note at a time'):
       state.longVoice?tr('返回整组','Back to whole group'):tr('返回整小节','Back to whole bar');
     if (noteMode) {
@@ -670,7 +731,7 @@
   }
   function showPage(prefix='') {
     stop();
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     $('live').textContent='';
     pageNotes(prefix);
     const heading=$('simplePosition');
@@ -682,6 +743,7 @@
     stop();
     $('autoVoice').checked=false;
     document.body.classList.toggle('singleBar',on);
+    $('quickPractice').hidden=on && noteMode;
     $('simpleToggle').textContent=on?tr('返回完整版','Back to full view'):tr('读屏简版','Simple reader');
     $('startHere').setAttribute('aria-describedby',on?'simpleStartHint':'startHint');
     $('simplePage').hidden=!on || document.querySelector('.workspace').inert;
@@ -728,7 +790,7 @@
   function focusText(unavailableVoice=false) {
     const entry=state.barText.get(now());
     if (!entry) return;
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     $('transcript').open=true;
     $('live').textContent='';
     const {heading,p}=entry;
@@ -928,7 +990,7 @@
   }
   function readFrom(index) {
     stop();
-    clearTimeout(announce.timer);
+    clearTimeout(announce.timer); announce.timer=null;
     reader.start(state.notes,index,playbackWarning());
   }
   action('readAll',()=>readFrom(0));
@@ -1035,6 +1097,7 @@
       reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null);
       noteMode=false;
       $('practice').open=false;
+      $('simpleDots').open=false;
     }
     else {
       updateMark(state.mark);
@@ -1102,7 +1165,7 @@
     }
     if (quiet || starting) return;
     if (reset && (img || openingFile)) {
-      clearTimeout(announce.timer);
+      clearTimeout(announce.timer); announce.timer=null;
       $('live').textContent='';
       $('spot').focus();
       if (!$('autoVoice').checked) return;

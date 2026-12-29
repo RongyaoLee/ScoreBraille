@@ -1,10 +1,19 @@
 # 谱点 · 试用指南
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r5) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r5) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r5) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r5) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r5) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r5)
+## 手机读屏练习
+
+[打开三行示例](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.10)。Android 用 TalkBack，iPhone 用 Safari 和 VoiceOver。向右轻扫找按钮，双击选择。应用语音保持关闭即可。
+
+1. 在页首选“从当前音练习”。听到位置标题后，向右轻扫到“下一音”。连续双击两次，应依次到本小节第 2、3 音。换小节时会补报位置。想重听完整位置，选“当前位置”。
+2. 展开“本小节盲文点位”，用“下一方”“上一方”核对点号。“返回当前音”回到原音。点位从本小节开头算，可能含调号、拍号或合并休止，不能按一音一方对应。
+3. 选“打开跳转和书签”，输入 6，选“跳至小节”。前进一音后选“记住此音”。换小节再选“返回标记”，应回到第 3 行第 6 小节第 2 音。书签只在本次练习有效，请在关闭前导出成果。
+
+
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.10) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.10) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.10) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.10) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.10) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.10)
 
 ## 只用读屏软件读一小节
 
-[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r5)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
+[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.10)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
 
 - **电脑**　用下箭头逐项读音符。从位置标题按一次 Tab，再按回车换到下一小节。每次换页后，焦点都会回到新标题。
 - **手机**　向右轻扫逐个听音符，找到“下一小节”后双击。若漏听提示，用读屏的标题导航重新找位置。

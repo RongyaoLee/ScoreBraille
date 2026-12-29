@@ -9,9 +9,9 @@
 <title>谱点 · 五线谱转音乐盲文</title>
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?build=r5">
+<link rel="stylesheet" href="app.css?build=0310">
 <script defer src="engine-i18n.js"></script>
-<script defer src="locale.js?build=r5"></script>
+<script defer src="locale.js?build=0310"></script>
 <script defer src="braille.js"></script>
 <script defer src="omr.js"></script>
 <script defer src="model.js"></script>
@@ -20,8 +20,8 @@
 <script defer src="hands.js"></script>
 <script defer src="score.js"></script>
 <script defer src="reader.js"></script>
-<script defer src="bar-check.js?build=r5"></script>
-<script defer src="app.js?build=r5"></script>
+<script defer src="bar-check.js?build=0310"></script>
+<script defer src="app.js?build=0310"></script>
 </head>
 <body>
 <header><div class="wrap headerbar">
@@ -34,6 +34,7 @@
 <nav aria-label="无障碍设置">
 <button id="blind" aria-pressed="false" aria-keyshortcuts="Alt+Shift+B" data-icon="audio">盲人模式</button>
 <button id="simpleToggle" class="soft" aria-controls="simplePage">读屏简版</button>
+<button id="quickPractice" class="soft" aria-controls="simplePage">从当前音练习</button>
 <select id="language" aria-label="语言" dir="auto">
 <option lang="zh-CN" value="zh-CN">中文</option><option lang="en" value="en">English</option>
 <option lang="ru" value="ru">Русский</option><option lang="ko" value="ko">한국어</option>
@@ -76,7 +77,17 @@
 <div class="row controls" id="stepKeys" hidden>
 <button id="stepNext" class="primary">下一音</button><button id="stepPrev">上一音</button>
 <button id="stepRepeat">当前位置</button>
+<button id="stepJump" aria-controls="practice">打开跳转和书签</button>
 </div>
+<details id="simpleDots" hidden>
+<summary id="simpleDotsTitle">本小节盲文点位</summary>
+<p id="simpleDotInfo"></p>
+<p id="simpleCell" tabindex="-1"></p>
+<div id="simpleCellKeys" class="row controls">
+<button id="dotNext" class="primary">下一方</button><button id="dotPrev">上一方</button>
+<button id="dotRepeat">重读这一方</button><button id="dotReturn">返回当前音</button>
+</div>
+</details>
 <div class="row controls">
 <button id="barForward" class="primary">下一小节</button><button id="barBack">上一小节</button>
 <button id="rowForward">下一行</button><button id="rowBack">上一行</button>

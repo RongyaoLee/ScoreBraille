@@ -1694,6 +1694,10 @@ const Locale = (() => {
   }
 };
   const readingTerms=[
+    ["打开跳转和书签","Open jump and bookmark","Ouvrir les repères","移動としおりを開く","Открыть переход и закладку","이동 및 책갈피 열기"],
+    ["从当前音练习","Practice from this note","Étudier à partir de cette note","この音から練習","Начать с этой ноты","현재 음부터 연습"],
+    ["本小节盲文点位","Braille dots in this bar","Points braille de cette mesure","この小節の点字","Точки Брайля в этом такте","이 마디의 점자"],
+    ["重读这一方","Repeat this cell","Relire cette cellule","このマスを再読","Повторить знак","이 칸 다시 읽기"],
     ["逐音练习","Practice one note at a time","Étudier note par note","一音ずつ練習","По одной ноте","한 음씩 연습"],
     ["返回整小节","Back to whole bar","Revenir à la mesure entière","小節全体に戻る","Вернуться ко всему такту","마디 전체로 돌아가기"],
     ["返回整组","Back to whole group","Revenir au groupe entier","グループ全体に戻る","К группе целиком","그룹 전체로 돌아가기"],
