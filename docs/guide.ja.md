@@ -1,10 +1,14 @@
 # ScoreBraille で2小節を読んでみる
 
-[シンプル読み上げ](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&reader=1&demo=lines&v=0.3.9-r4)
+[シンプル読み上げ](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&reader=1&demo=lines&v=0.3.9-r5)
 
 「楽譜を読む」を選び、下矢印または右スワイプで一音ずつ確認します。見出しから Tab、Enter の順に押すと次の小節に進みます。通常表示に戻っても位置は変わりません。
 
-[日本語のサンプルを開く](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r4)
+「一音ずつ練習」を選び、Tab キーを一度押します。「次の音符」で Enter キーを押すたびに、小節、音符の順番、音の高さ、長さを確認できます。「この小節をもう一度読む」で小節全体を確認できます。
+
+「移動としおり」を開くか、Alt + Shift + J を押します。6 を入力して Enter キーを押します。小節はファイル内の順番で数えます。印刷された番号と異なる場合があります。「次の音符」で二つ目の音を選び、「この音符にしおりを付ける」を選択します。別の小節に移動してから「しおりに戻る」を選びます。別の楽譜を開いたりページを再読み込みしたりすると、しおりは消えます。
+
+[日本語のサンプルを開く](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r5)
 
 ## 小節ごとの照合
 

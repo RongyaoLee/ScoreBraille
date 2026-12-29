@@ -1,10 +1,10 @@
 # 谱点 · 试用指南
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r4) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r4) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r4) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r4) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r4) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r4)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r5) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r5) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r5) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r5) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r5) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r5)
 
 ## 只用读屏软件读一小节
 
-[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r4)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
+[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r5)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
 
 - **电脑**　用下箭头逐项读音符。从位置标题按一次 Tab，再按回车换到下一小节。每次换页后，焦点都会回到新标题。
 - **手机**　向右轻扫逐个听音符，找到“下一小节”后双击。若漏听提示，用读屏的标题导航重新找位置。
@@ -12,6 +12,15 @@
 - **返回**　选择“返回完整版”继续校对、选择声部或导出。切到简版会关闭网页自动语音。读屏可继续工作。
 
 简版的每一页对应一个可读小节。图片识别可能漏行、漏音或把小节线认错。MusicXML 显示声部、谱表和小节号，若原谱另有编号也会标出。请按原谱核对。
+
+## 找到第 6 小节的第二个音，再从别处回来
+
+1. 在三行练习里打开“跳转和书签”，或按 Alt + Shift + J。输入 6，按回车。应听到第 3 行、第 6 小节。导入 MusicXML 后按文件中的小节顺序输入，原谱编号另行提示。遇到空小节或无效输入，位置保持不变，按 Tab 可以重填。
+2. 选择“逐音练习”。按一次 Tab 到“下一音”，再按一次回车。应听到本小节第 2 音，共 3 音，B 4，二分音符。焦点留在按钮上，可连续按回车。手机上可以连续双击同一个按钮。
+3. 在“跳转和书签”里确认当前位置，选择“记住此音”。用“上一音”和“下一音”选定音符。只用读屏光标浏览列表时，选中的音不会改变。
+4. 跳到第 1 小节，再选“返回标记”。应回到刚才的 B 4。简版和完整版共用一个临时书签，重新加载页面或换谱后清除。
+
+漏听一个音时，选“当前位置”。想听完整小节时，选“重读本小节”，可用读屏的文本阅读命令逐段回看。按 Alt + Shift + L 可从按钮回到标题。
 
 ## 用读屏软件操作完整版
 

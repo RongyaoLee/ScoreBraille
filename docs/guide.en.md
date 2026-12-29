@@ -1,10 +1,14 @@
 # ScoreBraille for blind music learners
 
-[Simple reader](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r4)
+[Simple reader](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r5)
 
 Select Read score. Use Down Arrow or swipe right for each note. From the heading, press Tab, then Enter for the next bar. Back to full view keeps your place.
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r4) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r4) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r4) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r4) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r4) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r4)
+Select **Practice one note at a time**. Press Tab once, then press Enter on **Next note** as often as you like. The reader announces the bar, note number, pitch and duration. Choose **Review this bar** for the complete text.
+
+Open **Jump and bookmark** or press Alt + Shift + J. Type 6 and press Enter. Use the bar's position in the file, even when the printed label differs. Use **Next note** to select the second note. Choose **Mark note**, visit another bar, then choose **Return to mark** to hear the same note. Browsing the list alone leaves the selection unchanged. Loading another score or reloading the page clears the mark.
+
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r5) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r5) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r5) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r5) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r5) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r5)
 
 ## Your first two bars
 

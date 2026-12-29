@@ -1,10 +1,14 @@
 # Lire deux mesures avec ScoreBraille
 
-[Lecture simplifiée](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&reader=1&demo=lines&v=0.3.9-r4)
+[Lecture simplifiée](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&reader=1&demo=lines&v=0.3.9-r5)
 
 Choisissez « Lire la partition ». Utilisez la flèche bas ou balayez vers la droite pour lire chaque note. Depuis le titre, appuyez sur Tab puis Entrée pour passer à la mesure suivante. Le retour à la vue complète conserve votre position.
 
-[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r4)
+Choisissez **Étudier note par note**. Appuyez une fois sur Tab, puis sur Entrée autant de fois que nécessaire sur « Note suivante ». Vous entendrez le numéro de la mesure, le rang de la note, sa hauteur et sa durée. « Relire cette mesure » donne le texte complet.
+
+Ouvrez **Accès direct et repère** ou appuyez sur Alt + Maj + J. Tapez 6 puis Entrée. Comptez les mesures dans l’ordre du fichier, même si leur numéro imprimé diffère. Sélectionnez la deuxième note avec « Note suivante », puis choisissez « Placer un repère sur cette note ». Après un déplacement, choisissez « Revenir au repère ». Le repère disparaît si vous changez de partition ou rechargez la page.
+
+[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r5)
 
 ## Vérifier mesure par mesure
 

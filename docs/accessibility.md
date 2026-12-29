@@ -4,7 +4,7 @@
 
 ## 只用读屏软件读一小节
 
-[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r4)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
+[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r5)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
 
 - **电脑**　用下箭头逐项读音符。从位置标题按一次 Tab，再按回车换到下一小节。每次换页后，焦点都会回到新标题。
 - **手机**　向右轻扫逐个听音符，找到“下一小节”后双击。若漏听提示，用读屏的标题导航重新找位置。
@@ -12,6 +12,15 @@
 - **返回**　选择“返回完整版”继续校对、选择声部或导出。切到简版会关闭网页自动语音。读屏可继续工作。
 
 简版的每一页对应一个可读小节。图片识别可能漏行、漏音或把小节线认错。MusicXML 显示声部、谱表和小节号，若原谱另有编号也会标出。请按原谱核对。
+
+## 找到第 6 小节的第二个音，再从别处回来
+
+1. 在三行练习里打开“跳转和书签”，或按 Alt + Shift + J。输入 6，按回车。应听到第 3 行、第 6 小节。导入 MusicXML 后按文件中的小节顺序输入，原谱编号另行提示。遇到空小节或无效输入，位置保持不变，按 Tab 可以重填。
+2. 选择“逐音练习”。按一次 Tab 到“下一音”，再按一次回车。应听到本小节第 2 音，共 3 音，B 4，二分音符。焦点留在按钮上，可连续按回车。手机上可以连续双击同一个按钮。
+3. 在“跳转和书签”里确认当前位置，选择“记住此音”。用“上一音”和“下一音”选定音符。只用读屏光标浏览列表时，选中的音不会改变。
+4. 跳到第 1 小节，再选“返回标记”。应回到刚才的 B 4。简版和完整版共用一个临时书签，重新加载页面或换谱后清除。
+
+漏听一个音时，选“当前位置”。想听完整小节时，选“重读本小节”，可用读屏的文本阅读命令逐段回看。按 Alt + Shift + L 可从按钮回到标题。
 
 ## 独立完成一次读谱练习（完整版）
 
@@ -44,6 +53,7 @@
 
 ## 读屏回归测试
 
+- [r5 逐音练习和书签检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52493476821)用 Windows NVDA 的朗读记录检查连续按回车、重听当前位置和重读小节。另用 Chromium 验证同音序号、32 个音的长小节、空小节、无效输入、书签与六种界面语言。触控测试使用模拟事件，尚需 VoiceOver 和 TalkBack 真机试用。
 - [r4 之前的检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52489183626)在第 3 行第 6 小节重新定位。旧标题提供的是行首第 5 小节，当前小节在补充描述里。进入最后一小节时还听到了“不可用”。
 - [r4 键盘、触控和 NVDA 检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52490292759)检查标题本身是否含第 6 小节，来回翻页能否读出时值，导入损坏文件后能否恢复位置，以及连续同音在核对列表中能否按序号区分。触控测试使用浏览器模拟触摸，未覆盖手机读屏的实际手势和语音。
 
@@ -53,7 +63,7 @@
 
 ## For testers
 
-[Simple reader · Three-line demo](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r4). Select **Read score**, then use your screen reader to move through the notes. From the heading, Tab to **Next bar** and press Enter. The next heading carries the current bar number. **Back to full view** keeps your place.
+[Simple reader · Three-line demo](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r5). Select **Read score**, then use your screen reader to move through the notes. From the heading, Tab to **Next bar** and press Enter. The next heading carries the current bar number. **Back to full view** keeps your place.
 
 For a short rhythm check, select **Advanced demo**. The summary should say four eighth notes, two bars and ten notes. The first two eighth notes share a beam. Notes 8 and 9 in the full exercise have separate flags. Use **Next bar** to reach the second bar, then check those two durations with your screen reader.
 

@@ -273,3 +273,12 @@ body.singleBar .quickStart{display:flex;flex-wrap:wrap}
 #simpleHint,#simpleWarning{margin:.75rem 0}
 #simpleWarning:empty{display:none}
 #simplePage .controls{gap:.55rem}
+
+#practice{margin-top:.75rem}
+#practice summary{color:var(--accent)}
+#simplePage :is(button,input,label,summary){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#practice .row,#stepKeys{margin:.6rem 0}
+#practice label{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+#jumpError,#simpleReadback,#savedPlace:not(:empty){padding:.65rem .8rem;background:var(--light);color:var(--ink);border-inline-start:4px solid var(--accent);margin-block:.7rem}
+#simpleReadback,#simplePosition,#jumpError{scroll-margin-block:1rem}
+#stepHint{margin-top:.8rem}

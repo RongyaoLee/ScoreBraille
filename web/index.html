@@ -9,9 +9,9 @@
 <title>谱点 · 五线谱转音乐盲文</title>
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?build=r4">
+<link rel="stylesheet" href="app.css?build=r5">
 <script defer src="engine-i18n.js"></script>
-<script defer src="locale.js?build=r4"></script>
+<script defer src="locale.js?build=r5"></script>
 <script defer src="braille.js"></script>
 <script defer src="omr.js"></script>
 <script defer src="model.js"></script>
@@ -20,8 +20,8 @@
 <script defer src="hands.js"></script>
 <script defer src="score.js"></script>
 <script defer src="reader.js"></script>
-<script defer src="bar-check.js?build=r4"></script>
-<script defer src="app.js?build=r4"></script>
+<script defer src="bar-check.js?build=r5"></script>
+<script defer src="app.js?build=r5"></script>
 </head>
 <body>
 <header><div class="wrap headerbar">
@@ -72,11 +72,33 @@
 <h1 id="simplePosition" tabindex="-1" aria-describedby="simplePreview"></h1>
 <span id="simplePreview" hidden></span>
 <ol id="simpleNotes"></ol>
+<p id="simpleReadback" tabindex="-1" hidden></p>
+<div class="row controls" id="stepKeys" hidden>
+<button id="stepNext" class="primary">下一音</button><button id="stepPrev">上一音</button>
+<button id="stepRepeat">当前位置</button>
+</div>
 <div class="row controls">
 <button id="barForward" class="primary">下一小节</button><button id="barBack">上一小节</button>
 <button id="rowForward">下一行</button><button id="rowBack">上一行</button>
 <button id="repeatBar">重读本小节</button>
+<button id="stepMode" class="soft">逐音练习</button>
 </div>
+<details id="practice">
+<summary id="practiceTitle" aria-keyshortcuts="Alt+Shift+J">跳转和书签</summary>
+<p id="jumpError" tabindex="-1" hidden></p>
+<div class="row ranges">
+<label><span id="sequenceLabel">小节序号</span><input id="jumpNumber" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-describedby="simpleRange"></label>
+<button id="jumpNow">跳至小节</button>
+</div>
+<p id="simpleRange"></p>
+<p id="markTarget"></p>
+<div class="row controls">
+<button id="savePlace" aria-describedby="markTarget">记住此音</button>
+<button id="restorePlace" aria-describedby="savedPlace" hidden>返回标记</button>
+</div>
+<p id="savedPlace"></p>
+</details>
+<p id="stepHint" hidden>用“下一音”和“上一音”逐音移动。选择“当前位置”重听。用“跳转和书签”记住这个音。</p>
 <p id="simpleHint">向下读或向右轻扫，逐音查看。按 Tab 到“下一小节”。换页后从标题继续读。</p>
 <p id="simpleWarning"></p>
 <button id="backFull" class="soft">返回完整版</button>
@@ -230,7 +252,7 @@
 </section>
 </div>
 <aside id="review" tabindex="-1"><h2><i data-icon="info"></i>转写提示</h2><ul id="warnings"></ul></aside>
-<footer><span>谱点 0.3.9-r4 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
+<footer><span>谱点 0.3.9-r5 · 全功能免费</span><div class="row"><button class="plain" id="feedback">反馈需求</button><a href="https://github.com/RongyaoLee/ScoreBraille" rel="noopener noreferrer" target="_blank">GitHub</a></div></footer>
 </main>
 <dialog id="manual" aria-labelledby="manualTitle"><div class="panelhead"><h2 id="manualTitle">使用帮助</h2><button id="close">关闭</button></div>
 <div id="how"><h3>导入和识别</h3><p>把单声部谱子放平拍清，保留完整的五条线，去掉大块背景。支持 JPG、PNG、WebP 和 MusicXML（含 MXL），也可直接把文件拖进网页。图片默认高音谱号、4/4 拍。修改后点“重新识别”，会重置手动校对。</p>

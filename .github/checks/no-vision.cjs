@@ -10,6 +10,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
   const browser=await chromium.launch({executablePath:process.env.CHROME});
   try {
     await checkReaderUpgrade(browser);
+    await checkPractice(browser);
     await checkTouch(browser);
     for(const width of [320,390])await checkSimple(browser,width);
     for(const blind of [false,true]){
@@ -166,12 +167,23 @@ async function checkSimple(browser, width) {
   assert.match(await read('simplePosition'),/第 1 小节.*原谱编号 17A/);
   assert.ok(await page.locator('#problem').isHidden());
   assert.equal(await page.getByRole('listitem').count(),4);
+  assert.equal(await press('Alt+Shift+J'),'jumpNumber');
+  for (const input of ['2','1.5','999','']) {
+    await page.locator('#jumpNumber').fill(input);
+    assert.equal(await press('Enter'),'jumpError');
+    assert.match(await read('jumpError'),/位置未变.*第 1 小节.*17A/);
+    if(input==='2') assert.match(await read('jumpError'),/没有这个小节/);
+    assert.equal(await press('Tab'),'jumpNumber');
+  }
+  assert.equal(await press('Escape'),'simplePosition');
   assert.equal(await press('Tab'),'barForward');
   await press('Enter');
   assert.match(await read('simplePosition'),/1 个小节没有可读音符.*第 3 小节.*原谱编号 19/);
   assert.match(await read('simpleNotes'),/休止符/);
   await press('Tab');await press('Tab');await press('Enter');
   await press('Tab');await press('Tab');await press('Tab');
+  assert.equal(await press('Tab'),'stepMode');
+  assert.equal(await press('Tab'),'practiceTitle');
   assert.equal(await press('Tab'),'backFull');
   assert.equal(await press('Enter'),'spot');
   assert.match(await read('spot'),/第 1 小节.*原谱编号 17A/);
@@ -270,7 +282,7 @@ async function checkReaderUpgrade(browser) {
       }),name);
     };
     await install('old.js');
-    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.9-r4';
+    const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.9-r5';
     const start=page.getByRole('heading',{name:/第 1 行.*第 1 小节/,level:1});
     await page.goto(demo);
     await start.waitFor({timeout:5000});
@@ -288,4 +300,72 @@ async function checkReaderUpgrade(browser) {
     server.closeAllConnections();
     server.close();
   }
+}
+
+async function checkPractice(browser) {
+  const page=await browser.newPage({viewport:{width:320,height:680}});
+  page.setDefaultTimeout(4500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>Object.defineProperty(window,'speechSynthesis',{value:undefined}));
+  await page.goto(url+'?lang=zh-CN&reader=1&demo=lines');
+  const by=id=>page.locator('#'+id);
+  const read=id=>by(id).innerText();
+  const press=k=>page.keyboard.press(k);
+  const activate=id=>by(id).press('Enter');
+  const focused=async id=>assert.equal(await page.evaluate(()=>document.activeElement.id),id);
+  const jump=async value=>{
+    await press('Alt+Shift+J');
+    await focused('jumpNumber');
+    await page.keyboard.type(String(value));
+    await press('Enter');
+    await focused('simplePosition');
+  };
+  await press('Tab');await press('Enter');
+  await jump(6);
+  assert.match(await read('simplePosition'),/第 3 行.*第 6 小节/);
+  await activate('stepMode');
+  await press('Tab');await focused('stepNext');
+  await press('Enter');await focused('stepNext');
+  assert.match(await read('simplePosition'),/本小节第 2 音.*二分音符/);
+  assert.match(await read('markTarget'),/第 6 小节.*本小节第 2 音.*二分音符/);
+  await activate('savePlace');
+  assert.match(await read('savedPlace'),/已记住.*第 6 小节.*第 2 音/);
+  for(const lang of ['fr','ru','ko','ja','en','zh-CN']){
+    await by('language').selectOption(lang);
+    assert.match(await read('savedPlace'),/6.*2/);
+    if(!['ja','zh-CN'].includes(lang))assert.doesNotMatch(await read('simplePage'),/[\u4e00-\u9fff]/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'practice overflow '+lang);
+  }
+  await jump(1);
+  assert.match(await read('simplePosition'),/第 1 行.*第 1 小节.*第 1 音/);
+  await activate('restorePlace');await focused('simplePosition');
+  assert.match(await read('simplePosition'),/已返回标记.*第 3 行.*第 6 小节.*本小节第 2 音.*二分音符/);
+  await activate('backFull');
+  assert.match(await read('now'),/第 20 音/);
+  await activate('simpleHere');await focused('simplePosition');
+  assert.match(await read('simplePosition'),/第 6 小节.*本小节第 2 音/);
+  const repeated='<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>32nd</type></note>';
+  const xml='<score-partwise><part-list><score-part id="p"><part-name>Test</part-name></score-part></part-list><part id="p"><measure number="1"><attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'+repeated.repeat(32)+'</measure></part></score-partwise>';
+  await by('file').setInputFiles({name:'dense.musicxml',mimeType:'application/xml',buffer:Buffer.from(xml)});
+  await by('simpleSource').filter({hasText:/32/}).waitFor();
+  assert.equal(await by('practice').evaluate(d=>d.open),false);
+  assert.ok(await by('restorePlace').isHidden());
+  assert.equal(await by('savedPlace').textContent(),'');
+  assert.equal(await page.getByRole('listitem').count(),32);
+  await activate('repeatBar');await focused('simpleReadback');
+  const full=await read('simpleReadback');
+  assert.ok(full.length>170);
+  assert.equal((full.match(/C\s*4/g)||[]).length,32);
+  await activate('stepMode');await press('Tab');
+  for(const n of [2,3,4]){
+    await press('Enter');await focused('stepNext');
+    await by('live').filter({hasText:'本小节第 '+n+' 音'}).waitFor({state:'attached'});
+    assert.match(await read('simplePosition'),/共 32 音.*C\s*4/);
+  }
+  await activate('stepPrev');await focused('stepPrev');
+  assert.match(await read('simplePosition'),/本小节第 3 音/);
+  assert.deepEqual(errors,[]);
+  console.log('Verified six-language bookmark at note 20, direct jump, full 32-note readback and repeated note announcements');
+  await page.close();
 }
