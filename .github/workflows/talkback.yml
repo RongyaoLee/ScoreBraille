@@ -56,6 +56,7 @@ jobs:
       - name: Compile Google's open-source TalkBack for x86_64
         if: steps.upstream.outputs.found != 'open-source-talkback-test'
         run: bash .github/checks/build-talkback.sh
+      - run: 'python3 -m pip install --only-binary=:all: grpcio==1.75.1'
       - name: Enable KVM on the ephemeral runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm
@@ -68,6 +69,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -grpc 8554
           emulator-boot-timeout: 240
           disable-animations: true
           script: |

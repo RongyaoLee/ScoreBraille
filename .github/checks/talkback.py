@@ -9,6 +9,8 @@ import shlex
 import subprocess
 import time
 
+import grpc
+
 APP = "io.github.rongyaolee.scorebraille"
 TB = "com.android.talkback"
 SERVICE = TB + "/com.google.android.marvin.talkback.TalkBackService"
@@ -34,6 +36,33 @@ def focus(report):
                     for label in re.findall(r":(?:TEXT|CONTENT)\{([^}]*)", line))
 
 
+def touch(x, y, pressure):
+    # sendTouch drives the emulator's virtual touchscreen. Framework adb
+    # input injection can skip accessibility touch exploration.
+    def uint(n):
+        assert 0 <= n < 16384
+        return bytes([n]) if n < 128 else bytes([128 | (n & 127), n >> 7])
+
+    data = b"\x08" + uint(x) + b"\x10" + uint(y) + b"\x18\x01\x20" + uint(pressure)
+    send_touch(b"\x0a" + uint(len(data)) + data, timeout=5)
+
+
+def swipe(width, height):
+    for step in range(11):
+        x, y = width // 4 + width * step // 20, height // 2
+        touch(x, y, 520)
+        time.sleep(.015)
+    touch(x, y, 0)
+
+
+def tap(x, y, count=1):
+    for _ in range(count):
+        touch(x, y, 520)
+        time.sleep(.068)
+        touch(x, y, 0)
+        time.sleep(.075)
+
+
 def seek(pattern, width, height):
     previous = focus(tree())
     stalled = 0
@@ -44,13 +73,18 @@ def seek(pattern, width, height):
             return
         if stalled < 2:
             action = "swipe right"
-            shell("input", "touchscreen", "swipe", str(width // 4), str(height // 2),
-                  str(3 * width // 4), str(height // 2), "130")
+            swipe(width, height)
         else:
-            modifier = "ALT_LEFT" if stalled == 2 else "META_LEFT"
-            action = modifier + " + Right"
-            shell("input", "keycombination", "KEYCODE_" + modifier, "KEYCODE_DPAD_RIGHT")
-        time.sleep(1)
+            action = "explore by touch"
+            line = next((v for v in tree().splitlines()
+                         if re.search(pattern, v, re.I) and ".Button:" in v), "")
+            bounds = re.search(r":\((\d+), (\d+) - (\d+), (\d+)\)", line)
+            if not bounds:
+                break
+            l, t, r, b = map(int, bounds.groups())
+            print(action, line[:150])
+            tap((l + r) // 2, (t + b) // 2)
+        time.sleep(1.35)
         current = focus(tree())
         print(action, "TalkBack accessibility focus:", current[:110] or "(no label)", flush=True)
         if previous != current and current:
@@ -68,24 +102,18 @@ def activate(control, ordinal, width, height):
     # Tap away from the focused button. Only a changed bar/ordinal in the
     # TalkBack tree can confirm activation. Avoid retrying after a focus loss.
     pattern = rf"Note\s+{ordinal}\s+of\s+4\b|本小节第\s*{ordinal}\s*音"
-    for gesture in ("double tap", "ALT_LEFT", "META_LEFT"):
-        before = tree()
-        if not re.search(control, focus(before), re.I) or re.search(pattern, before, re.I):
-            raise RuntimeError("Unexpected starting position or lost TalkBack focus")
-        if gesture == "double tap":
-            tap = f"input touchscreen tap {width // 2} {height * 4 // 5}"
-            shell("sh", "-c", tap + "; sleep 0.055; " + tap)
-        else:
-            shell("input", "keycombination", "KEYCODE_" + gesture, "KEYCODE_ENTER")
-        time.sleep(1)
-        after = tree()
-        entry = next((line for line in after.splitlines() if re.search(pattern, line, re.I)), None)
-        if entry:
-            label = re.findall(r":(?:TEXT|CONTENT)\{([^}]*)", entry)
-            print("Observed", gesture, "on", focus(before)[:70], "=>", str(label)[:160],
-                  "focus:", focus(after)[:100], flush=True)
-            return
-    raise RuntimeError("Could not verify activation for note " + str(ordinal))
+    before = tree()
+    if not re.search(control, focus(before), re.I) or re.search(pattern, before, re.I):
+        raise RuntimeError("Unexpected starting position or lost TalkBack focus")
+    tap(width // 2, height // 3, 2)
+    time.sleep(1.6)
+    after = tree()
+    entry = next((line for line in after.splitlines() if re.search(pattern, line, re.I)), None)
+    if not entry:
+        raise RuntimeError("Could not verify double tap for note " + str(ordinal))
+    label = re.findall(r":(?:TEXT|CONTENT)\{([^}]*)", entry)
+    print("Observed double tap on", focus(before)[:70], "=>", str(label)[:160],
+          "focus:", focus(after)[:100], flush=True)
 
 
 def main():
@@ -158,7 +186,10 @@ def main():
     except Exception:
         # The emulator contains only the built-in demo. Retain diagnostic
         # labels for missing-focus and first-run dialog regressions.
-        print(shell("dumpsys", "activity", "service", "TalkBackService","node_hierarchy")[:5500])
+        print(shell("dumpsys", "activity", "service", "TalkBackService","node_hierarchy")[:8500])
+        log = shell("logcat", "-d", "-t", "2200")
+        print("\n".join(v[:210] for v in log.splitlines() if re.search(
+            r"swipe|double.tap|gesture|accessibility.focus|touch_interaction", v, re.I))[-2600:])
         print(shell("logcat", "-d", "-b", "crash", "-t", "20")[-1800:])
         raise
     finally:
@@ -172,4 +203,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with grpc.insecure_channel("127.0.0.1:8554") as channel:
+        send_touch = channel.unary_unary("/android.emulation.control.EmulatorController/sendTouch")
+        main()
