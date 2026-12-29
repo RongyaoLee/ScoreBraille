@@ -9,6 +9,8 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME});
   try {
+    await checkTouch(browser);
+    for(const width of [320,390])await checkSimple(browser,width);
     for(const blind of [false,true]){
       const page=await browser.newPage({viewport:{width:390,height:844}});
       const errors=[];
@@ -84,3 +86,136 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('web/in
     }
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Plain reading must work without a TTS engine and without a live region.
+async function checkSimple(browser, width) {
+  const page=await browser.newPage({viewport:{width,height:740}});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.addInitScript(()=>Object.defineProperty(window,'speechSynthesis',{value:undefined}));
+  const press=async key=>{
+    await page.keyboard.press(key);
+    return page.evaluate(()=>document.activeElement.id);
+  };
+  const read=id=>page.locator('#'+id).innerText();
+  const focus=async id=>page.locator('#'+id+':focus').waitFor({timeout:4000});
+  const pick=async(name,xml)=>{
+    // Install the file chooser interceptor before sending the key. A raw
+    // keydown can race Playwright's asynchronous interception on Chromium.
+    const opened=page.waitForEvent('filechooser',{timeout:8000});
+    const button=page.locator('button:focus');
+    assert.match(await button.getAttribute('id',{timeout:2000}),/^(import|retryImport)$/);
+    await button.press('Enter',{timeout:2500});
+    const chooser=await opened;
+    await chooser.setFiles({name,mimeType:'application/xml',buffer:Buffer.from(xml)});
+  };
+  const chooseImport=async()=>{
+    // Start from the score heading and navigate backwards to the import button.
+    await press('Alt+Shift+L');
+    await focus('simplePosition');
+    for(let i=0;i<12;i++) if(await press('Shift+Tab')==='import') return;
+    assert.fail('Import unreachable');
+  };
+  await page.goto(url+'?lang=zh-CN&reader=1&demo=lines');
+  await page.bringToFront();
+  assert.equal(await page.getByRole('heading').count(),1);
+  assert.equal(await page.getByRole('button',{name:'朗读本音'}).count(),0);
+  assert.equal(await press('Tab'),'startHere');
+  assert.equal(await press('Enter'),'simplePosition');
+  assert.match(await read('simplePosition'),/第 1 行.*共 3 行.*第 1 小节/);
+  assert.match(await read('simpleSource'),/6 小节.*21 个音符/);
+  assert.equal(await page.getByRole('listitem').count(),4);
+  assert.match(await read('simpleNotes'),/四分音符/);
+  for(let n=2;n<=6;n++){
+    assert.equal(await press('Tab'),'barForward');
+    assert.equal(await press('Enter'),'simplePosition');
+    assert.ok((await read('simplePosition')).includes('第 '+n+' 小节'));
+    assert.equal(await read('live'),'');
+    assert.equal(await page.locator('#simpleNotes [aria-current=true]').count(),1);
+  }
+  await press('Tab');await press('Enter');
+  assert.match(await read('simplePosition'),/已到末尾.*第 3 行.*第 6 小节/);
+  for(let i=0;i<4;i++)await press('Tab');
+  assert.equal(await press('Enter'),'simplePosition');
+  assert.match(await read('simplePosition'),/第 2 行.*第 3 小节/);
+  for(const lang of ['fr','ru','ko','ja','en','zh-CN']){
+    await page.locator('#language').selectOption(lang);
+    const heading=await read('simplePosition');
+    assert.match(heading,/2.*3/);
+    if(['fr','ru','ko','en'].includes(lang))assert.doesNotMatch(await read('simplePage'),/[\u4e00-\u9fff]/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+width+' '+lang);
+  }
+  await chooseImport();
+  await pick('bad.xml','<broken>');
+  await focus('problem');
+  assert.match(await read('problem'),/导入失败/);
+  assert.ok(await page.locator('#simplePage').isHidden());
+  assert.equal(await press('Tab'),'retryImport');
+  assert.equal(await press('Tab'),'resume');
+  assert.equal(await press('Enter'),'simplePosition');
+  assert.match(await read('simplePosition'),/已恢复.*第 2 行.*第 3 小节/);
+  await chooseImport();
+  await pick('bad.xml','<broken>');
+  await focus('problem');
+  assert.equal(await press('Tab'),'retryImport');
+  const note='<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>';
+  const xml='<score-partwise><part-list><score-part id="P1"><part-name>Test</part-name></score-part></part-list><part id="P1"><measure number="17A"><attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>'+note.repeat(4)+'</measure><measure number="18"/><measure number="19"><note><rest measure="yes"/><duration>4</duration></note></measure></part></score-partwise>';
+  await pick('practice.musicxml',xml);
+  await focus('simplePosition');
+  assert.match(await read('simplePosition'),/第 1 小节.*原谱编号 17A/);
+  assert.ok(await page.locator('#problem').isHidden());
+  assert.equal(await page.getByRole('listitem').count(),4);
+  assert.equal(await press('Tab'),'barForward');
+  await press('Enter');
+  assert.match(await read('simplePosition'),/1 个小节没有可读音符.*第 3 小节.*原谱编号 19/);
+  assert.match(await read('simpleNotes'),/休止符/);
+  await press('Tab');await press('Tab');await press('Enter');
+  await press('Tab');await press('Tab');await press('Tab');
+  assert.equal(await press('Tab'),'backFull');
+  assert.equal(await press('Enter'),'spot');
+  assert.match(await read('spot'),/第 1 小节.*原谱编号 17A/);
+  assert.equal(await press('Alt+Shift+M'),'checkHeading');
+  const labels=await page.locator('#checkNotes button').evaluateAll(items=>items.map(b=>b.getAttribute('aria-label')));
+  assert.equal(new Set(labels).size,4);
+  assert.match(labels[2],/第 1 小节.*原谱编号 17A.*本小节第 3 音.*八分音符/);
+  for(let i=0;i<4;i++)await press('Tab');
+  await press('Enter');
+  await page.locator('#live').filter({hasText:/本小节第 3 音/}).waitFor({state:'attached',timeout:3000});
+  assert.equal(await read('voiceNotice'),'');
+  assert.match(await read('now'),/第 3 音/);
+  assert.deepEqual(errors,[]);
+  console.log('Verified bar-only reader, six languages, keyboard retry, recovery, empty bars, repeated notes at',width);
+  await page.close();
+}
+
+// Uses touch events and native roles. Does not simulate a mobile screen reader.
+async function checkTouch(browser) {
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:360,height:760}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'speechSynthesis',{value:{
+      getVoices:()=>[],cancel(){},speak(){throw Error('Unexpected page speech');}
+    }});
+  });
+  await page.goto(url+'?lang=zh-CN&reader=1&demo=lines');
+  const tap=async name=>page.getByRole('button',{name,exact:true}).first().tap({timeout:3500});
+  const position=async name=>assert.ok(await page.getByRole('heading',{name,level:1}).isVisible());
+  await tap('直接读谱');
+  await position(/第 1 行.*第 1 小节/);
+  await tap('下一行');await tap('下一行');await tap('下一小节');
+  await position(/第 3 行.*第 6 小节/);
+  assert.equal(await page.getByRole('listitem').count(),3);
+  await tap('返回完整版');
+  assert.match(await page.locator('#spot:focus').innerText(),/第 3 行.*第 6 小节/);
+  await tap('下一小节');
+  await page.locator('#live').filter({hasText:/已到末尾.*第 6 小节/}).waitFor({state:'attached',timeout:3000});
+  await tap('下一音');await tap('读屏简版');
+  await position(/第 3 行.*第 6 小节/);
+  assert.equal(await page.locator('#simpleNotes li').nth(1).getAttribute('aria-current'),'true');
+  await tap('重读本小节');await tap('返回完整版');
+  assert.match(await page.locator('#now').innerText(),/第 20 音/);
+  assert.deepEqual(errors,[]);
+  console.log('Verified touch by role, end of score and round trip at note 20');
+  await page.close();
+}

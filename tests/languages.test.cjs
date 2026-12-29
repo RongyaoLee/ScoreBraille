@@ -51,7 +51,7 @@ test('a pending import cannot unlock exports by changing the language',()=>{
   const ui={language:{value:'ru'}};
   const ctx={document:{documentElement:{lang:'ja'},querySelector:()=>({getAttribute:()=>'true'})},
     $:id=>ui[id],feedback:s=>{ctx.notice=s;},tr:(_,en)=>en};
-  vm.runInNewContext(section("  $('language').onchange=","  demo();\n  if (!bridge"),ctx);
+  vm.runInNewContext(section("  $('language').onchange=","\n  };")+'\n  };',ctx);
   ui.language.onchange();
   assert.equal(ui.language.value,'ja');
   assert.match(ctx.notice,/wait/);

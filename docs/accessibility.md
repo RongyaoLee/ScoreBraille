@@ -2,7 +2,18 @@
 
 [中文试用](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) · [Guide](guide.en.md)
 
-## 独立完成一次读谱练习
+## 只用读屏软件读一小节
+
+[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r4)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
+
+- **电脑**　用下箭头逐项读音符。从位置标题按一次 Tab，再按回车换到下一小节。每次换页后，焦点都会回到新标题。
+- **手机**　向右轻扫逐个听音符，找到“下一小节”后双击。若漏听提示，用读屏的标题导航重新找位置。
+- **导入**　选择“导入乐谱”。遇到错误可就近选“重新选择文件”，也可选“继续使用上一份乐谱”回到刚才的小节。
+- **返回**　选择“返回完整版”继续校对、选择声部或导出。切到简版会关闭网页自动语音。读屏可继续工作。
+
+简版的每一页对应一个可读小节。图片识别可能漏行、漏音或把小节线认错。MusicXML 显示声部、谱表和小节号，若原谱另有编号也会标出。请按原谱核对。
+
+## 独立完成一次读谱练习（完整版）
 
 选择“三行示例”，焦点会移到第一行的位置标题。按一次 Tab 找到“下一行”，按两次回车应到第 3 行第 5 小节。练习包含 3 行、6 小节，每行 7 个音符。重新载入三行示例，在第一音选择“记住此音”，输入小节编号 6 并按“跳至小节”。此时应在第三行。按“返回标记”应听到第一行、第一小节和第一音。
 
@@ -10,7 +21,7 @@
 
 ## 不靠网页语音练习
 
-选择第一个按钮“直接读谱”。在多行示例里，“下一行”会报告行号、检测到的总行数、这一行从第几小节开始、音高和时值。遇到空行会提示跳过的位置。识谱会漏行，这些数字只代表识别结果。导入 MusicXML 后会显示声部、谱表和小节，不猜测原书的分页或行号。
+选择第一个按钮“直接读谱”。在多行示例里，“下一行”会报告行号、检测到的总行数、行首小节、音高和时值。遇到空行会提示跳过的位置。识谱会漏行，这些数字只代表识别结果。导入 MusicXML 后会显示声部、谱表和小节，不猜测原书的分页或行号。
 
 如果错过提示，选择“当前位置”，或在读谱按钮上按 Alt + Shift + L。选择“打开文字谱”后焦点落在当前小节的标题上。在 NVDA 浏览模式下，用 H 找下一个标题，用向下方向键读正文。浏览文字谱不会改变原来的练习位置。按 Tab 找到“返回读谱”。没有可用的网页语音时，连读也会转到文字谱。
 
@@ -33,11 +44,16 @@
 
 ## 读屏回归测试
 
+- [r4 之前的检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52489183626)在第 3 行第 6 小节重新定位。旧标题提供的是行首第 5 小节，当前小节在补充描述里。进入最后一小节时还听到了“不可用”。
+- [r4 键盘、触控和 NVDA 检查](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52490292759)检查标题本身是否含第 6 小节，来回翻页能否读出时值，导入损坏文件后能否恢复位置，以及连续同音在核对列表中能否按序号区分。触控测试使用浏览器模拟触摸，未覆盖手机读屏的实际手势和语音。
+
 - [原版测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52485227512)在空白浏览器配置下逐次按 Tab。选完三行示例再到“下一行”，普通布局需要 28 次，盲人模式需要 15 次。
-- [新版测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52486020621)包括 Windows 上的 NVDA 和 Chromium 测试，以及没有网页语音时两种布局的键盘测试。测试记录的是读屏软件给出的文字，无法评估扬声器发音或替代真实使用者的体验。
+- [r3 测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52486020621)包括 Windows 上的 NVDA 和 Chromium 测试，以及没有网页语音时两种布局的键盘测试。测试记录的是读屏软件给出的文字，无法评估扬声器发音或替代真实使用者的体验。
 - 参考 [SM Music Reader](https://saomaicenter.org/en/smsoft/sm-music-reader/user-guide-for-android) 的逐音操作、[Talking Scores](https://www.talkingscores.org/change-log) 的标题结构和 [IBOS MusicXML Reader](https://ibos.dk/engelsk-side/ibos-musicxml-reader/) 的键盘读谱。
 
 ## For testers
+
+[Simple reader · Three-line demo](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r4). Select **Read score**, then use your screen reader to move through the notes. From the heading, Tab to **Next bar** and press Enter. The next heading carries the current bar number. **Back to full view** keeps your place.
 
 For a short rhythm check, select **Advanced demo**. The summary should say four eighth notes, two bars and ten notes. The first two eighth notes share a beam. Notes 8 and 9 in the full exercise have separate flags. Use **Next bar** to reach the second bar, then check those two durations with your screen reader.
 

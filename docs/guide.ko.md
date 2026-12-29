@@ -1,6 +1,10 @@
 # ScoreBraille로 두 마디 읽어 보기
 
-[한국어 예제 열기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r3)
+[간편 읽기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&reader=1&demo=lines&v=0.3.9-r4)
+
+‘악보 읽기’를 선택하고 아래쪽 화살표나 오른쪽 쓸기로 한 음씩 읽으세요. 제목에서 Tab 키를 누른 다음 Enter 키를 누르면 다음 마디로 이동합니다. 전체 화면으로 돌아가도 위치가 유지됩니다.
+
+[한국어 예제 열기](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r4)
 
 ## 마디별 대조
 

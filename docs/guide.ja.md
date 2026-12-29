@@ -1,6 +1,10 @@
 # ScoreBraille で2小節を読んでみる
 
-[日本語のサンプルを開く](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r3)
+[シンプル読み上げ](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&reader=1&demo=lines&v=0.3.9-r4)
+
+「楽譜を読む」を選び、下矢印または右スワイプで一音ずつ確認します。見出しから Tab、Enter の順に押すと次の小節に進みます。通常表示に戻っても位置は変わりません。
+
+[日本語のサンプルを開く](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r4)
 
 ## 小節ごとの照合
 

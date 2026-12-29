@@ -1,6 +1,10 @@
 # ScoreBraille for blind music learners
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r3) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r3) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r3) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r3) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r3) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r3)
+[Simple reader](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&reader=1&demo=lines&v=0.3.9-r4)
+
+Select Read score. Use Down Arrow or swipe right for each note. From the heading, press Tab, then Enter for the next bar. Back to full view keeps your place.
+
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r4) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r4) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r4) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r4) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r4) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r4)
 
 ## Your first two bars
 

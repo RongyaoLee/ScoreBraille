@@ -1,6 +1,10 @@
 # Lire deux mesures avec ScoreBraille
 
-[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r3)
+[Lecture simplifiée](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&reader=1&demo=lines&v=0.3.9-r4)
+
+Choisissez « Lire la partition ». Utilisez la flèche bas ou balayez vers la droite pour lire chaque note. Depuis le titre, appuyez sur Tab puis Entrée pour passer à la mesure suivante. Le retour à la vue complète conserve votre position.
+
+[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r4)
 
 ## Vérifier mesure par mesure
 

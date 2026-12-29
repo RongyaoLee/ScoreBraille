@@ -88,6 +88,7 @@
     rhythm:["时值、附点、延音线、休止符和小节线已核对","Values, dots, ties, rests and barlines checked","Длительности, точки, лиги продления, паузы и тактовые черты сверены","음 길이, 부점, 붙임줄, 쉼표, 세로줄 확인","音価・付点・タイ・休符・小節線を照合した","Durées, points, liaisons de prolongation, silences et barres vérifiés"],
     accidentals:["升降、还原及其作用范围已核对","Accidentals, naturals and their scope checked","Знаки альтерации и область их действия сверены","임시표와 제자리표의 적용 범위 확인","臨時記号とその有効範囲を照合した","Altérations, bécarres et portée de leur effet vérifiés"],
     status:["本小节已核对 {1}/3 项。已核对全部三项的小节 {2}/{3}。","This bar: {1}/3 checks. Bars with all checks: {2}/{3}.","В такте отмечено {1} из 3. Сверено тактов: {2} из {3}.","현재 마디 {1}/3개 확인. 세 항목을 확인한 마디 {2}/{3}.","この小節は3項目中{1}項目を確認。全項目を確認した小節は{3}小節中{2}小節。","Cette mesure : {1}/3 vérifications. Mesures entièrement vérifiées : {2}/{3}."],
+    ordinal:["本小节第 {1} 音，共 {2} 音","Note {1} of {2} in this bar","Нота {1} из {2} в такте","이 마디 {2}음 중 {1}번째","この小節の全{2}音中{1}音目","Note {1} sur {2} dans la mesure"],
     source:["原谱编号 {1}","Printed number {1}","Номер в оригинале {1}","원본 번호 {1}","原譜の番号 {1}","Numéro sur la partition {1}"],
     meter:["拍号 {1}","Time {1}","Размер {1}","박자표 {1}","拍子 {1}","Chiffrage {1}"],
     sum:["按四分音符计，合计 {1}，拍号容量 {2}。","In quarter notes, total {1}, meter capacity {2}.","В четвертях: сумма {1}, по размеру {2}.","4분음표 기준 합계 {1}, 박자표 기준 {2}.","四分音符換算で合計 {1}、拍子上は {2}。","En noires, total {1}, durée prévue {2}."],
@@ -191,11 +192,14 @@
           const hint=info.hints[i];
           button.textContent=describe(note)+(hint?' · '+tr(hint):'');
           button.type='button';
+          const label=title.slice(0,-1).concat(tr('ordinal',i+1,notes.length),button.textContent).join(' · ');
+          button.setAttribute('aria-label',label);
           const index=current.first+i;
           button.onclick=()=>{
             if(!ready()) return;
+            stop();
             select(index,true);
-            speak(button.textContent);
+            feedback(label);
           };
           li.append(button);
           return li;

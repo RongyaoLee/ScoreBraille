@@ -1,6 +1,10 @@
 # Первые два такта в ScoreBraille
 
-[Открыть пример на русском языке](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r3)
+[Простой режим чтения](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&reader=1&demo=lines&v=0.3.9-r4)
+
+Выберите «Читать ноты». Для чтения отдельных нот нажимайте стрелку вниз или смахивайте вправо. С заголовка нажмите Tab, затем Enter для перехода к следующему такту. При возврате к полной версии позиция сохранится.
+
+[Открыть пример на русском языке](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r4)
 
 ## Сверка по тактам
 

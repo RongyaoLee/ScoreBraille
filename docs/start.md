@@ -1,8 +1,19 @@
 # 谱点 · 试用指南
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r3) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r3) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r3) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r3) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r3) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r3)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r4) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r4) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r4) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r4) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r4) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r4)
 
-## 用读屏软件操作
+## 只用读屏软件读一小节
+
+[读屏简版 · 直接打开三行练习](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&reader=1&demo=lines&v=0.3.9-r4)。练习包含 3 行、6 小节。网页不会自动启动语音。打开系统读屏后，选择“直接读谱”，或者用标题导航找到第 1 行第 1 小节。
+
+- **电脑**　用下箭头逐项读音符。从位置标题按一次 Tab，再按回车换到下一小节。每次换页后，焦点都会回到新标题。
+- **手机**　向右轻扫逐个听音符，找到“下一小节”后双击。若漏听提示，用读屏的标题导航重新找位置。
+- **导入**　选择“导入乐谱”。遇到错误可就近选“重新选择文件”，也可选“继续使用上一份乐谱”回到刚才的小节。
+- **返回**　选择“返回完整版”继续校对、选择声部或导出。切到简版会关闭网页自动语音。读屏可继续工作。
+
+简版的每一页对应一个可读小节。图片识别可能漏行、漏音或把小节线认错。MusicXML 显示声部、谱表和小节号，若原谱另有编号也会标出。请按原谱核对。
+
+## 用读屏软件操作完整版
 
 1. 选择页面第一个按钮“直接读谱”，也可按 Alt + Shift + L。无需先开盲人模式或自动播报。Alt + Shift + B 可切换盲人模式，放大按钮并将读谱区移到原谱之前。
 2. 按“下一音”应到 A4 四分音符，按“下一小节”应到 B4 四分音符。按钮移动的是乐谱里的位置，系统读屏可读取页面更新。
