@@ -256,7 +256,18 @@ async function checkReaderUpgrade(browser) {
     await page.goto(base+'setup');
     const install=async name=>{
       await page.evaluate(file=>navigator.serviceWorker.register(file).then(()=>true),name);
-      await page.waitForFunction(file=>navigator.serviceWorker.controller?.scriptURL.endsWith('/'+file),name,{timeout:8000});
+      await page.evaluate(file=>new Promise((resolve,reject)=>{
+        const sw=navigator.serviceWorker;
+        const timer=setTimeout(()=>reject(Error('Worker did not activate: '+file)),8000);
+        function ready(){
+          if(!sw.controller?.scriptURL.endsWith('/'+file)) return;
+          sw.removeEventListener('controllerchange',ready);
+          clearTimeout(timer);
+          resolve(true);
+        }
+        sw.addEventListener('controllerchange',ready);
+        ready();
+      }),name);
     };
     await install('old.js');
     const demo=base+'?lang=zh-CN&demo=lines&reader=1&v=0.3.9-r4';
