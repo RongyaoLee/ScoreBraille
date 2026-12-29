@@ -117,6 +117,10 @@ def exercise(mode):
         time.sleep(1)
         lines = adb('logcat', '-d', '-v', 'raw', 'ReaderUtterance:I', '*:S')
         print('TalkBack to test TTS', lines[-4000:])
+        if "READER_PASS_" in result:
+            for expected in ("下一音", "第 2 音", "第 3 音", "上一音"):
+                assert expected.replace(" ","") in "".join(lines.split()), (expected, lines[-1000:])
+            print("Verified simplified Chinese TalkBack utterances for navigation and notes 2 and 3.")
         if not lines:
             print(adb("shell", "settings", "get", "secure", "tts_default_synth"))
             print(adb("logcat", "-d", "-v", "brief", "TextToSpeech:V", "FailoverTextToSpeech:V", "*:S")[-2500:])
@@ -129,11 +133,23 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or adb("shell", "getprop", "ro.kernel.qemu") != "1":
         raise SystemExit("Requires the disposable GitHub Actions emulator")
     build_probe()
-    print("Development build", adb("install", ".build/android/ScoreBraille-debug.apk", timeout=60))
+    print('Install 0.3.10', adb("install", "old/ScoreBraille-release.apk", timeout=60))
+    print('Upgrade to 0.3.11', adb("install", "-r", "ScoreBraille-release.apk", timeout=60))
+    version=adb('shell','dumpsys','package','io.github.rongyaolee.scorebraille')
+    assert 'versionName=0.3.11' in version
+    print('Verified Android in-place update to 0.3.11')
     print(adb("install", str(APK), timeout=60))
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     time.sleep(5)
+    from android_ui import find
+    print(adb("shell", "am", "start", "-S", "-W", "-n", ACTIVITY, timeout=45))
+    screen = tuple(map(int, re.findall(r"(\d+)x(\d+)", adb("shell","wm","size"))[-1]))
+    find(r"^(English|Language)\b", screen, tap=True, timeout=45, scrolls=2)
+    find("^中文", screen, tap=True, timeout=20)
+    find("^从当前音练习", screen, timeout=28, scrolls=0)
+    time.sleep(2)
+    adb("shell", "am", "force-stop", "io.github.rongyaolee.scorebraille")
     print(adb("install", "tts/sink.apk", timeout=60))
     print(adb("install", "download/talkback-test.apk", timeout=90))
     pkg = "com.android.talkback"
