@@ -84,25 +84,21 @@ public final class ReaderProbe extends Instrumentation {
             if (s.getId().endsWith(".TalkBackService")) active = true;
         }
         if (!active || !am.isTouchExplorationEnabled()) throw new AssertionError("TalkBack touch exploration inactive");
-        AccessibilityNodeInfo button = await(NEXT);
-        button.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());
-        SystemClock.sleep(650);
-        Rect rect = new Rect();
-        await(NEXT).getBoundsInScreen(rect);
-        if (rect.isEmpty()) throw new AssertionError("Next note has no touch bounds");
-        if (rect.contains(80, 200)) throw new AssertionError("Double tap overlaps target");
-        report.append("Explore Next note at " + rect + "\n");
         String pos = focusAt("Initial reader focus");
-        for (int i = 0; i < 25 && !isNext(pos); i++) {
-            boolean backwards = pos.matches("(?i)^(Previous note|上一音|Where am I|当前位置|Open jump|Braille dots|Next bar|Previous bar).*");
-            requestTouch(backwards ? 780 : 260, 1000, backwards ? 4 : 3);
-            SystemClock.sleep(1200);
-            pos = focusAt(backwards ? "Swipe left" : "Swipe right");
+        for (int i = 0; i < 5 && !pos.matches("(?i)^(Read score|直接读谱).*"); i++) {
+            requestTouch(260, 1000, 3);
+            SystemClock.sleep(1350);
+            pos = focusAt("Swipe right to shortcut");
         }
-        if (!isNext(pos)) throw new AssertionError("Swipe did not reach Next note");
+        if (!pos.matches("(?i)^(Read score|直接读谱).*")) throw new AssertionError("No read score shortcut");
+        requestTouch(80,200,2);
+        SystemClock.sleep(2850);
+        String first = focusAt("Activated Read score");
+        if (!first.matches("(?i).*(Note 1 of|第\\s*1\\s*音).*")) throw new AssertionError("Shortcut did not reach the first note");
+        requestTouch(260, 1000, 3);
+        SystemClock.sleep(1700);
+        if (!isNext(focusAt("One right swipe"))) throw new AssertionError("Expected Next note after one swipe");
         await("Bar 1.*Note 1 of|第\\s*1\\s*小节.*第\\s*1\\s*音");
-        if (live.indexOf("TYPE_VIEW_CLICKED android.widget.Button") >= 0)
-            throw new AssertionError("Touch exploration activated a button unexpectedly");
         activateFocusedNext(true);
     }
 

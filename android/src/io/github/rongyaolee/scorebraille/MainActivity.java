@@ -115,12 +115,6 @@ public final class MainActivity extends Activity {
         android.view.accessibility.AccessibilityManager accessibility =
                 (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
         boolean explore = accessibility != null && accessibility.isTouchExplorationEnabled();
-        // Acquire native input focus before the first TalkBack activation.
-        // Otherwise the WebView can briefly take focus from the note button.
-        if (explore) {
-            web.setFocusableInTouchMode(true);
-            web.requestFocus();
-        }
         web.loadUrl(explore ? HOME + "?reader=notes" : HOME);
     }
 

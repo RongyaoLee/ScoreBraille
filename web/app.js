@@ -1682,9 +1682,6 @@
   noteMode=entry==='notes';
   if(entry==='1' || noteMode) setSimple(true,true);
   else practiceEntry();
-  // The native shell opens directly in practice with touch exploration on.
-  // Put the first note before the navigation controls, once at startup.
-  if (bridge && noteMode) $('simplePosition').focus();
   if (!bridge && 'serviceWorker' in navigator && location.protocol==='https:' && location.hostname!=='app.scorebraille.local') {
     if (navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('controllerchange',()=>{
