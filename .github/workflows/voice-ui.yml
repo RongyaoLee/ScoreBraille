@@ -2,7 +2,7 @@ name: Check offline reader in Chrome
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/workflows/voice-ui.yml"]
+    paths: ["web/**", ".github/checks/voice-ui.cjs", ".github/checks/no-vision.cjs", ".github/workflows/voice-ui.yml"]
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,7 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-save --no-fund --no-audit playwright-core@1.51.1
       - run: CHROME="$(command -v google-chrome)" node .github/checks/voice-ui.cjs
+      - run: CHROME="$(command -v google-chrome)" node .github/checks/no-vision.cjs
       - name: Check A4 proof structure and rasterize the first page
         run: |
           if ! command -v pdftoppm >/dev/null; then

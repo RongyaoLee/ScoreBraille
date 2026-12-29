@@ -30,6 +30,7 @@
   const tr=(zh,en,key=zh,...args)=>Locale.translate ? Locale.translate(key,zh,en,args) : Locale.en()?en:zh;
   // Examples choose their own mode without changing future imports.
   let advancedImports=true;
+  let starting=true;
   const endMark=()=>tr('。','. ');
   const barTitle=k=>state.longVoice ? tr('第 '+k+' 个起音组','Onset group '+k,"第 {1} 个起音组",k) : tr('第 '+k+' 小节','Bar '+k,"第 {1} 小节",k);
   const namedStaff=k=>tr('第 '+k+' 谱表','Staff '+k,"第 {1} 谱表",k);
@@ -65,7 +66,7 @@
     if($('autoVoice').checked) speak($('problem').textContent);
   }
   let audioContext, tone, speaking=null, serial=0;
-  const noVoice=()=>tr('找不到可用的本机语音。请展开“查看全部音名与时值”用读屏阅读，或安装中文离线语音包。','Offline speech is unavailable. Open All notes and durations for your screen reader or install a local English voice.');
+  const noVoice=()=>tr('本机语音不可用。可用系统读屏阅读文字谱。','Offline speech is unavailable. Read the text score with your screen reader.');
   function voiceEnd(id,ok) {
     if (!speaking || id!==speaking.id) return;
     const {resolve,reject,timeout}=speaking;
@@ -101,7 +102,11 @@
       $('pauseRead').textContent=status==='paused'?tr('继续','Resume'):tr('暂停','Pause');
       $('playing').textContent=({playing:tr('正在连读','Reading'),paused:tr('已暂停','Paused'),ended:tr('朗读完毕','Finished')})[status]||'';
       $('voiceNotice').textContent=status==='error'?noVoice():'';
-      if (status==='error') { $('transcript').open=true; $('autoVoice').checked=false; }
+      if (status==='error') {
+        $('autoVoice').checked=false;
+        $('transcript').open=true;
+        if (state.barText) focusText(true);
+      }
       if (status==='ended') { select(state.notes.length-1,true); announce($('playing').textContent); }
       if (status==='paused') announce($('playing').textContent);
     }
@@ -123,7 +128,7 @@
       if (serial!==attempt) return;
       $('autoVoice').checked=false;
       $('voiceNotice').textContent=noVoice();
-      announce(text);
+      announce(text+' '+noVoice());
     });
   }
   function feedback(text) {
@@ -252,6 +257,8 @@
         event.target.isContentEditable || event.target.closest?.('input,select,textarea')) return;
     if (event.code==='KeyB') {
       event.preventDefault(); $('blind').click(); $('blind').focus();
+    } else if (event.code==='KeyL') {
+      event.preventDefault(); locate();
     } else if (event.code==='KeyM' && !state.longVoice) {
       event.preventDefault(); barCheck.open();
     } else if (event.code==='KeyP' || event.code==='KeyN') {
@@ -287,7 +294,8 @@
     setOptions('partRow',Array.from({length:size},(_,i)=>[i+1,i+1]),Math.min(size,+$('partRow').value||1));
   }
   layoutMenu();
-  const speakLabel = (n,i) => (state.canvas?rowName(n.staff)+tr('，',', '):'')+barTitle(n.measure)+tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ',"，第 {1} 音，",(i+1))+ScoreReader.describe(n);
+  const noteDetail=(n,i)=>tr('，第 '+(i+1)+' 音，',', note '+(i+1)+', ',"，第 {1} 音，",(i+1))+ScoreReader.describe(n);
+  const speakLabel=(n,i)=>(state.canvas?rowName(n.staff)+tr('，',', '):'')+barTitle(n.measure)+noteDetail(n,i);
   const xmlOptions = () => ({part:+$('part').value,staff:+$('staff').value||1,width:+$('width').value});
   const scanOptions = () => {
     const [beats,beatType]=$('meter').value.split('/').map(Number);
@@ -322,7 +330,12 @@
       Object.entries(scanOptions()).some(([key,value])=>value!==state.options[key]);
   }
   function scanSummary() {
-    if (!state.canvas) { $('linesNav').hidden=true; return ''; }
+    if (!state.canvas) {
+      $('linesNav').hidden=true;
+      $('photoAdvice').textContent='';
+      $('photoAdvice').hidden=true;
+      return '';
+    }
     const rows=state.rows=state.staves.map(()=>({first:-1,count:0}));
     state.notes.forEach((n,i)=>{
       const row=rows[n.staff]; if (!row.count++) row.first=i;
@@ -380,6 +393,8 @@
         'Check '+state.otherVoice.notes.length+' overlapping dotted noteheads separately',"另有 {1} 个附点长音可单独核对",state.otherVoice.notes.length) : '';
     const info=[page,voice,layoutHint,layout!=='all'&&tr('请核对漏行和休止小节','Check for missing staves and bars of rests'),review,rhythm,short,tr('当前设置为','Current settings, ')+settings,hint].filter(Boolean).join(' · ');
     $('scanInfo').textContent=[method,info,quality,edges].filter(Boolean).join(' · ');
+    $('photoAdvice').textContent=[quality,edges].filter(Boolean).join(' ');
+    $('photoAdvice').hidden=!$('photoAdvice').textContent;
     return info+' · ';
   }
   function reviewSummary() {
@@ -405,7 +420,7 @@
     const same=document.activeElement===target;
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'center',behavior:'instant'});
-    if ($('autoVoice').checked || same) feedback(target.textContent);
+    if (id!=='spot' && ($('autoVoice').checked || same)) feedback(target.textContent);
   }
   let reviewOrigin=null;
   function showReview(n) {
@@ -413,7 +428,7 @@
     $('reviewPanel').hidden=$('goReview').hidden=!show;
     if (!show) reviewOrigin=null;
     $('returnReview').hidden=!reviewOrigin;
-    $('goLayout').hidden=!state.canvas;
+    $('goLayout').setAttribute('href',state.canvas?'#layout':'#part');
     if (!show) return;
     $('reviewStatus').textContent=reviewSummary()+tr('。不同读法有分歧，请对照原谱。','. Scan results differ. Verify against the score.');
     unavailable('prevReview',!state.remaining);
@@ -461,16 +476,64 @@
     select(state.index,true);
     feedback((now().reviewed?tr('已核对。','Reviewed. '):tr('已恢复标记。','Flag restored. '))+reviewSummary());
   });
+  // Use the original page numbers in part mode. An empty row is neither
+  // an invented bar nor a reason to renumber the next readable line.
+  function lineContext(staff) {
+    const first=state.notes[state.rows[staff]?.first];
+    if (!first) return rowName(staff);
+    const name=rowName(staff), total=state.pageRows||state.rows.length;
+    const start=barTitle(first.measure);
+    return tr(name+'，共 '+total+' 行，行首为'+start,
+      name+' of '+total+'. Starts at '+start,'{1}，共 {2} 行，行首为{3}',name,total,start);
+  }
+  function place(n) {
+    const context=state.canvas ? lineContext(n.staff) :
+      [$('part').selectedOptions[0]?.textContent,namedStaff(state.options.staff),barTitle(n.measure)].join(' · ');
+    return displayName()+' · '+context;
+  }
+  // Keep a stable focus target independent of live region and voice settings.
+  function locate() {
+    if(!readyForNavigation()) return;
+    const same=document.activeElement===$('spot');
+    $('live').textContent='';
+    focusReading('spot');
+    if (same || $('autoVoice').checked) {
+      feedback(withLayoutWarning([$('spot').textContent,$('spotNote').textContent,$('photoAdvice').textContent]
+        .filter(Boolean).join(endMark())));
+    }
+  }
+  for (const id of ['startHere','locate','returnReader']) action(id,locate);
+  function focusText(unavailableVoice=false) {
+    const entry=state.barText.get(now());
+    if (!entry) return;
+    clearTimeout(announce.timer);
+    $('transcript').open=true;
+    $('live').textContent='';
+    const {heading,p}=entry;
+    heading.setAttribute('aria-describedby',[unavailableVoice?'voiceNotice':'',p.id,'textTip'].filter(Boolean).join(' '));
+    heading.focus();
+  }
+  action('textScore',()=>{
+    if(!readyForNavigation()) return;
+    stop(); focusText();
+  });
   function jumpLine(direction) {
     for(let i=now().staff+direction;state.rows[i];i+=direction) {
       if (state.rows[i].count) return select(state.rows[i].first);
     }
+    stop();
+    feedback(lineEdge(direction)+' '+$('spot').textContent);
+  }
+  function lineEdge(direction) {
+    return direction>0 ? tr('已到最后一个可读谱行。','Last readable line.') :
+      tr('已到第一个可读谱行。','First readable line.');
   }
   action('prevLine',()=>jumpLine(-1));
   action('nextLine',()=>jumpLine(1));
   $('line').onchange=()=>select(state.rows[+$('line').value].first);
   function measureSummary() {
     const lines=[], groups=new Map();
+    state.barText=new Map();
     let next=0;
     function headings(until) {
       while(next<=until) {
@@ -483,14 +546,22 @@
     state.notes.forEach(n=>{
       const id=[n.staff,n.measure].join('/');
       if (!groups.has(id)) groups.set(id,{staff:n.staff,number:n.measure,notes:[]});
-      groups.get(id).notes.push(ScoreReader.describe(n));
+      groups.get(id).notes.push(n);
     });
     for (const {number,staff,notes} of groups.values()) {
       if (state.canvas) headings(staff);
+      const heading=document.createElement(state.canvas?'h4':'h3');
+      heading.tabIndex=-1;
+      heading.id='bar-heading-'+lines.length;
+      heading.dataset.measureTitle='true';
+      heading.textContent=(state.canvas?rowName(staff)+tr('，',', '):'')+barTitle(number);
       const p=document.createElement('p');
-      p.textContent=barTitle(number)+tr('，',', ')+notes.join(endMark())+endMark();
+      p.id='notes-'+lines.length;
+      p.textContent=notes.map(ScoreReader.describe).join(endMark())+endMark();
       p.dataset.bar=number;
-      lines.push(p);
+      heading.setAttribute('aria-describedby',p.id);
+      lines.push(heading,p);
+      for(const note of notes) state.barText.set(note,{heading,p});
     }
     if (state.canvas) headings(state.rows.length-1);
     $('allNotes').replaceChildren(...lines);
@@ -503,18 +574,19 @@
   function select(i,quiet=false) {
     const notes=state.notes;
     if (!notes[i]) return;
+    const changedLine=state.canvas && now()?.staff!==notes[i].staff;
     const notice=quiet?'':crossing(now()?.staff,notes[i].staff);
     if (!quiet) stop();
     state.index=i;
     const n=now(), count=notes.length;
     if(state.canvas) {
       $('line').value=n.staff;
-      unavailable('prevLine',n.staff===notes[0].staff);
-      unavailable('nextLine',n.staff===notes[count-1].staff);
+      // The two controls also report the boundary if activated again.
+      // Disabling a focused button here makes NVDA speak "unavailable" first.
     }
     const list=$('allNotes');
     list.querySelector('[aria-current]')?.removeAttribute('aria-current');
-    const activeBar=list.querySelector('[data-bar="'+n.measure+'"]');
+    const activeBar=state.barText.get(n)?.p;
     if (activeBar) {
       activeBar.setAttribute('aria-current','true');
       if (list.clientHeight && quiet && reader.getState()==='playing') {
@@ -524,6 +596,10 @@
     }
     $('position').textContent=tr('第 '+(i+1)+' / '+count+' 音','Note '+(i+1)+' of '+count,"第 {1} / {2} 音",(i+1),count);
     $('now').textContent=speakLabel(n,i);
+    $('spot').textContent=place(n);
+    const differentBar=state.canvas && notes[state.rows[n.staff].first]?.measure!==n.measure;
+    const detail=(differentBar?barTitle(n.measure):'')+noteDetail(n,i);
+    $('spotNote').textContent=detail.replace(/^[，,、 ]+/,'');
     showReview(n);
     barCheck.update();
     unavailable('prev',i===0); unavailable('next',i===count-1);
@@ -567,7 +643,15 @@
     }
     draw();
     $('gotoBar').value=n.measure;
-    if (!quiet) feedback(notice+$('now').textContent);
+    if (!quiet) {
+      let message=notice+$('now').textContent;
+      if(changedLine) {
+        message=notice+lineContext(n.staff)+(differentBar?tr('，',', '):'')+detail;
+        if(n.staff===notes[count-1].staff) message+=' · '+lineEdge(1);
+        else if(n.staff===notes[0].staff) message+=' · '+lineEdge(-1);
+      }
+      feedback(message);
+    }
   }
   $('chips').onkeydown=e=>{
     if (e.key!=='ArrowRight' && e.key!=='ArrowLeft') return;
@@ -633,7 +717,10 @@
       gain.gain.linearRampToValueAtTime(.115,t+.025);
       gain.gain.exponentialRampToValueAtTime(.0001,t+.84);
       tone.connect(gain).connect(audioContext.destination); tone.start(t); tone.stop(t+.85);
-    } catch { $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.'); }
+    } catch {
+      $('voiceNotice').textContent=tr('此设备无法播放单音。','Audio playback is unavailable on this device.');
+      announce($('voiceNotice').textContent);
+    }
   });
   function cell(index,quiet=false) {
     const n=state.cells.length;
@@ -707,6 +794,7 @@
   }
   function render(reset=true,quiet=false) {
     stop();
+    const openingFile=document.querySelector('.workspace').getAttribute('aria-busy')==='true';
     lockOutput(false);
     $('voiceNotice').textContent='';
     if (reset) { reviewOrigin=null; state.index=0; state.undo=[]; updateMark(null); }
@@ -767,7 +855,15 @@
     const source=img?'':(Locale.message||String)(EngineI18n.text(state.parts[state.options.part].name))+', '+namedStaff(state.options.staff)+', ';
     const priority=messages.find(t=>/不符|不一致|未识别|不支持|略过|differ|mismatch|omitted|unsupported|No notes were detected/i.test(t))||messages[0];
     state.priority=priority;
-    if (quiet) return;
+    // Page load never takes focus or starts speech. A selected example,
+    // scan or file should put the next action within one Tab.
+    if (quiet || starting) return;
+    if (reset && (img || openingFile)) {
+      clearTimeout(announce.timer);
+      $('live').textContent='';
+      $('spot').focus();
+      if (!$('autoVoice').checked) return;
+    }
     if (reset && $('autoVoice').checked) speak(overview());
     else if (!reset) feedback($('now').textContent);
     else announce(withLayoutWarning(displayName()+', '+source+$('summary').textContent+endMark()+$('now').textContent+tr('。共 '+messages.length+' 条提示。','. '+messages.length+' review notes. ',"。共 {1} 条提示。",messages.length)+priority));
@@ -1154,7 +1250,12 @@
   action('saveBrf',()=>save('.brf',state.result.brf));
   action('saveXml',()=>save('.musicxml',state.xml));
   action('saveNotes',()=>{
-    const lines=Array.from($('allNotes').children,p=>p.textContent);
+    const lines=[];
+    for(const el of $('allNotes').children) {
+      if (el.dataset?.measureTitle) continue;
+      const prefix=el.dataset?.bar ? barTitle(+el.dataset.bar)+tr('，',', ') : '';
+      lines.push(prefix+el.textContent);
+    }
     if (state.longVoice) lines.unshift($('voiceHint').textContent);
     const warning=layoutWarning().trim();
     if(warning) lines.unshift(warning);
@@ -1204,4 +1305,5 @@
     }
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
   }
+  starting=false;
 })();

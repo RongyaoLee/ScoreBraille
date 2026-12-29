@@ -1,6 +1,6 @@
 # Lire deux mesures avec ScoreBraille
 
-[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r2)
+[Ouvrir la démo en français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r3)
 
 ## Vérifier mesure par mesure
 
@@ -8,7 +8,7 @@ Appuyez sur Alt + Maj + M. Comparez les notes et les cellules avec votre partiti
 
 Toutes les fonctions sont gratuites. Pas besoin de compte ni de partition personnelle. Si une ancienne version apparaît, actualisez la page avant de commencer.
 
-1. Avec votre lecteur d’écran, activez « Aller à la lecture », puis « Mesure suivante ».
+1. Choisissez « Lire la partition », puis « Mesure suivante ». Alt + Maj + L vous ramène à votre position. « Ouvrir la partition en texte » permet de parcourir les titres de mesure.
 2. Vérifiez le numéro de mesure, la hauteur et la durée. Vous êtes à la deuxième mesure, sur la cinquième des sept notes. C’est un si 4, une noire.
 3. Parcourez les notes avec « Note suivante ». Pour consulter tout l’exemple, développez « Toutes les notes et leurs durées ».
 

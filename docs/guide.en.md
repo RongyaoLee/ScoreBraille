@@ -1,6 +1,14 @@
 # ScoreBraille for blind music learners
 
-[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r2) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r2) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r2) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r2) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r2) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r2)
+[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r3) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r3) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r3) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r3) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r3) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r3)
+
+## Your first two bars
+
+1. Choose **Read score**, the first button, or press Alt + Shift + L. Use **Where am I?** to return to the current location. Both work with **Blind mode** and automatic speech off.
+2. The basic exercise begins on E4. Press **Next note** to reach A4. Choose **Next bar** to reach B4. Your screen reader can announce the position, pitch and duration.
+3. **Hear pitch** sounds one written pitch at A4 = 440 Hz. **Read bar** uses an installed English voice. If no offline voice is available, choose **Open text score**. Navigate by bar headings. Press Tab to find **Back to reader** and return to the same note. Press Escape to stop.
+4. Open **Explore braille cells**. The first cell has dots 3, 4, 5 and 6. Move through the cells and listen for line breaks.
+5. In **Music braille**, select a line width and export Unicode text or six-dot North American BRF. Your display or embosser should not translate these files a second time.
 
 ## Check each bar against an embossed teaching copy
 
@@ -17,14 +25,6 @@ Checks stay in the current page. Editing music, rescanning, changing staff or ra
 Use Language to select a language and install a matching offline voice. The built-in sample has two bars. Choose Next bar to check the second one. Switching languages keeps the score and your place. Review partial readings before practicing or embossing. Language selection does not change the braille code.
 
 [Open the English web app](https://rongyaolee.github.io/ScoreBraille/web/?lang=en) or [download a free build](https://github.com/RongyaoLee/ScoreBraille/releases/tag/v0.3.9). The six-language update is available on the web and Windows. The [Android download](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk) is still v0.3.7. No account or payment is required. The two-bar exercise runs entirely on your device. You can try it without sharing a score.
-
-## Your first two bars
-
-1. Choose **Blind mode**, the first button, or press Alt + Shift + B. Select **Go to reader**. Large text and high contrast are independent settings.
-2. The basic exercise begins on E4. Press **Next note** to reach A4. Choose **Next bar** to reach B4. Your screen reader can announce the position, pitch and duration.
-3. **Hear pitch** sounds one written pitch at A4 = 440 Hz. **Read bar** uses an installed English voice. If no offline voice is available, expand **All notes and durations** and use your screen reader. Press Escape to stop.
-4. Open **Explore braille cells**. The first cell has dots 3, 4, 5 and 6. Move through the cells and listen for line breaks.
-5. In **Music braille**, select a line width and export Unicode text or six-dot North American BRF. Your display or embosser should not translate these files a second time.
 
 ## Reader update 1 on the web
 

@@ -1,10 +1,14 @@
 # 谱点 · ScoreBraille
 
-**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r2) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r2) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r2) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r2) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r2) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r2)**
+**[中文](https://rongyaolee.github.io/ScoreBraille/web/?lang=zh-CN&v=0.3.9-r3) · [English](https://rongyaolee.github.io/ScoreBraille/web/?lang=en&v=0.3.9-r3) · [Русский](https://rongyaolee.github.io/ScoreBraille/web/?lang=ru&v=0.3.9-r3) · [한국어](https://rongyaolee.github.io/ScoreBraille/web/?lang=ko&v=0.3.9-r3) · [日本語](https://rongyaolee.github.io/ScoreBraille/web/?lang=ja&v=0.3.9-r3) · [Français](https://rongyaolee.github.io/ScoreBraille/web/?lang=fr&v=0.3.9-r3)**
 
 [中文指南](docs/start.md) · [English guide](docs/guide.en.md) · [Два такта](docs/guide.ru.md) · [두 마디 읽기](docs/guide.ko.md) · [2小節を読む](docs/guide.ja.md) · [Lire deux mesures](docs/guide.fr.md)
 
 为盲人音乐学习者设计，所有功能完全免费。把五线谱图片或 MusicXML 转成可以听读、校对和导出的音乐盲文草稿。应用在本机处理乐谱，无需登录。页面顶部可开启**盲人模式**。
+
+**[网页版 0.3.9-r3 · 用读屏软件读谱](docs/accessibility.md)** 选择首个按钮“直接读谱”，或选择“三行示例”后按一次 Tab 到“下一行”。按两次回车到第 3 行第 5 小节。用 Alt + Shift + L 找回位置。“打开文字谱”支持按标题逐小节浏览。设备没有可用的网页朗读语音也可以练习。
+
+**[Start with a screen reader](docs/guide.en.md)** Choose **Read score** or **Three-line demo**. After loading the three lines, press Tab once, then Enter twice to reach line 3, bar 5. Use **Where am I?** to check your place or **Open text score** to browse bar headings.
 
 **[网页版 0.3.9-r2 · 逐小节校对](docs/start.md)** 按 Alt + Shift + M，拿教学盲谱逐方核对音高与八度、节奏和临时记号。勾选后可跳到下一个未完成的小节。记录只在本页有效。 [Check each bar against an embossed teaching copy](docs/guide.en.md). Use Alt + Shift + M to compare cells, mark each check and find the next unfinished bar. Listening is an aid to manual review.
 
@@ -16,7 +20,7 @@
 
 **[Windows v0.3.9](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.9/ScoreBraille-win-x64.zip) · [Offline web v0.3.9](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.9/ScoreBraille-web.zip) · [Android v0.3.7](https://github.com/RongyaoLee/ScoreBraille/releases/download/v0.3.7/ScoreBraille-release.apk)**
 
-如页尾仍显示旧版，请先导出正在校对的内容，再刷新，确认页尾为 0.3.9-r2。If an older version appears, export any edits before reloading the page. The six-language version is available on the web and Windows. Android v0.3.9 is awaiting the original signature.
+如页尾仍显示旧版，请先导出正在校对的内容，再刷新，确认页尾为 0.3.9-r3。If an older version appears, export any edits before reloading the page. The six-language version is available on the web and Windows. Android v0.3.9 is awaiting the original signature.
 
 **[网页识谱修订 2 · Reader update 2](docs/reader-update-2.md)** 选择“自动选择”和“进阶识谱”，可对密集总谱中原先未读出音符的行局部补读。补回的音符均需核对，小节可能不完整。In Auto with Advanced scan, the reader retries empty positions on dense scores. Check each flagged note and verify the bar numbers before practice or embossing.
 

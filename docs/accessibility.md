@@ -4,16 +4,22 @@
 
 ## 独立完成一次读谱练习
 
-打开“盲人模式”，选择“三行示例”，再选“跳至听读”。练习包含 3 行、6 小节，每行 7 个音符。先在第一音选择“记住此音”，输入小节编号 6 并按“跳至小节”。此时应在第三行。按“返回标记”应听到第一行、第一小节和第一音。
+选择“三行示例”，焦点会移到第一行的位置标题。按一次 Tab 找到“下一行”，按两次回车应到第 3 行第 5 小节。练习包含 3 行、6 小节，每行 7 个音符。重新载入三行示例，在第一音选择“记住此音”，输入小节编号 6 并按“跳至小节”。此时应在第三行。按“返回标记”应听到第一行、第一小节和第一音。
 
 有系统读屏时保留默认设置，用户主动点读才启用应用语音。希望移动到音符时自动听到说明的人，可以开启“自动语音播报”。此设置随会话结束而关闭。语速偏好保存在设备上。连读采用逐段结束回调，避免长谱一次性朗读被截断。切换谱表、重新载入、按停止或 Esc 均中断旧播放。切到后台时暂停连续阅读。应用不会打开麦克风。
+
+## 不靠网页语音练习
+
+选择第一个按钮“直接读谱”。在多行示例里，“下一行”会报告行号、检测到的总行数、这一行从第几小节开始、音高和时值。遇到空行会提示跳过的位置。识谱会漏行，这些数字只代表识别结果。导入 MusicXML 后会显示声部、谱表和小节，不猜测原书的分页或行号。
+
+如果错过提示，选择“当前位置”，或在读谱按钮上按 Alt + Shift + L。选择“打开文字谱”后焦点落在当前小节的标题上。在 NVDA 浏览模式下，用 H 找下一个标题，用向下方向键读正文。浏览文字谱不会改变原来的练习位置。按 Tab 找到“返回读谱”。没有可用的网页语音时，连读也会转到文字谱。
 
 ## 设计参考
 
 | 使用场景 | 参考资料 | 谱点中的选择 |
 | --- | --- | --- |
-| 分层导航 | [TalkBack 朗读控件](https://support.google.com/accessibility/android/answer/6007066?hl=zh-hans)、[VoiceOver 转子](https://support.apple.com/en-ca/111796) | 保留标准网页标题和原生按钮。按行、小节、音符或盲文方格移动，文字稿按谱行设置标题。 |
-| 导入后获知结果 | [W3C ARIA22](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html) | 正常操作用状态区域通知，保留原控件焦点。导入失败时解释原因并暂停旧结果导出。 |
+| 分层导航 | [TalkBack 朗读控件](https://support.google.com/accessibility/android/answer/6007066?hl=zh-hans)、[VoiceOver 转子](https://support.apple.com/en-ca/111796) | 保留标准网页标题和原生按钮。按行、小节、音符或盲文方格移动，文字稿按谱行和小节设置标题。 |
+| 导入后获知结果 | [W3C ARIA22](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html) | 载入后焦点移到位置标题。连续切行时保留按钮焦点。导入失败时解释原因并暂停旧结果导出。 |
 | 拍摄与听读 | [Google Lookout](https://support.google.com/accessibility/android/answer/9031274) | 系统相机拍摄后，提示模糊、低对比度或谱线接近边缘。当前不提供实时取景指导。可调应用语速。 |
 | 练习与复核 | [DAISY 音乐盲文项目](https://daisy.org/activities/projects/music-braille/) | 分声部阅读 MusicXML，按小节选片段。分开显示音名与点位，并提供 BRF 导出。 |
 
@@ -25,8 +31,14 @@
 
 如果遇到困难，请告诉我们设备、读屏名称、所在按钮、原本希望听到什么和实际听到什么。可以只用示例复现，反馈不需要真实姓名、医疗信息或私人乐谱。
 
+## 读屏回归测试
+
+- [原版测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52485227512)在空白浏览器配置下逐次按 Tab。选完三行示例再到“下一行”，普通布局需要 28 次，盲人模式需要 15 次。
+- [新版测试](https://github.com/RongyaoLee/ScoreBraille/actions/runs/52486020621)包括 Windows 上的 NVDA 和 Chromium 测试，以及没有网页语音时两种布局的键盘测试。测试记录的是读屏软件给出的文字，无法评估扬声器发音或替代真实使用者的体验。
+- 参考 [SM Music Reader](https://saomaicenter.org/en/smsoft/sm-music-reader/user-guide-for-android) 的逐音操作、[Talking Scores](https://www.talkingscores.org/change-log) 的标题结构和 [IBOS MusicXML Reader](https://ibos.dk/engelsk-side/ibos-musicxml-reader/) 的键盘读谱。
+
 ## For testers
 
 For a short rhythm check, select **Advanced demo**. The summary should say four eighth notes, two bars and ten notes. The first two eighth notes share a beam. Notes 8 and 9 in the full exercise have separate flags. Use **Next bar** to reach the second bar, then check those two durations with your screen reader.
 
-Choose **Blind mode**, **Three-line demo** and **Go to reader**. Mark the first note. Jump to bar six and verify that line three is announced. Return to your mark. Test pause, resume, speech rate and the complete transcript. Check the first braille cell using **Explore braille cells**. Leave automatic speech off when using a screen reader. Feedback about missing labels, double announcements or lost focus is especially useful. Please keep private scores and personal details out of public issues.
+Choose **Three-line demo**, then press Tab once to reach **Next line**. Press Enter twice. Verify line 3 and bar 5. Use **Open text score** and heading navigation to read bar 6. Reload the demo. Mark the first note. Jump to bar six and verify that line three is announced. Return to your mark. Test pause, resume, speech rate and the complete transcript. Check the first braille cell using **Explore braille cells**. Leave automatic speech off when using a screen reader. Feedback about missing labels, double announcements or lost focus is especially useful. Please keep private scores and personal details out of public issues.
