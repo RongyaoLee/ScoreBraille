@@ -256,3 +256,20 @@ html:not([lang|=zh]) select{max-width:100%}
  .quickStart button{padding:.4rem .55rem;overflow-wrap:anywhere}
  #startHere{grid-column:1/-1}
 }
+
+/* In the single-bar view the hidden editor also leaves the accessibility tree. */
+body.singleBar :is(.intro,#guide,.workspace,#review,#blind,#help){display:none!important}
+body.singleBar .wrap{max-width:46rem}
+body.singleBar #startHere{grid-column:auto}
+body.singleBar .quickStart{display:flex;flex-wrap:wrap}
+#retryImport,#resume{margin:0 .45rem 1rem 0}
+.hc #problem{color:var(--ink);background:var(--paper);border-color:var(--accent)}
+#simplePage{margin:1.25rem auto;overflow-wrap:anywhere}
+#simplePage h1{font-size:1.32rem;scroll-margin-block:1rem;margin:.5rem 0}
+#simplePage button{min-height:48px;white-space:normal}
+#simplePage ol{margin:.75rem 0 1rem;padding-inline-start:2.5rem}
+#simplePage li{padding:.45rem .65rem;border-block-end:1px solid var(--line)}
+#simplePage li[aria-current=true]{color:var(--accent);font-weight:700;background:var(--light)}
+#simpleHint,#simpleWarning{margin:.75rem 0}
+#simpleWarning:empty{display:none}
+#simplePage .controls{gap:.55rem}
