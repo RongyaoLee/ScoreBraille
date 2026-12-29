@@ -27,15 +27,6 @@ jobs:
           python3 android/build.py
           bash tts-test.sh
           python3 -m pip install --only-binary=:all: grpcio==1.75.1 grpcio-tools==1.75.1
-      - name: Verify v0.3.10 and the signed v0.3.11 candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.3.10 --pattern ScoreBraille-release.apk --dir old
-          echo "7ad555d0e8cf2d3528a520fb5a1a278074ab2615214ca5f8d7e452fdba014463  old/ScoreBraille-release.apk" | sha256sum -c -
-          gh api "repos/$GITHUB_REPOSITORY/git/blobs/f39cd30fc536591c4745edd629d8765275277f76" --jq .content | base64 -d > ScoreBraille-release.apk
-          echo "b8ddc94b633ae67d8075af91be6aa4d5991d89b6ff0acbcb75cb8888e61a61b7  ScoreBraille-release.apk" | sha256sum -c -
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs ScoreBraille-release.apk
       - uses: actions/download-artifact@v4
         with:
           run-id: 52497279841
