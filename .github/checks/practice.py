@@ -106,5 +106,8 @@ with sync_playwright() as engine:
     enter(repeat)
     text=p.get_by_role('status').inner_text()
     print(lang,'position feedback',text)
-    assert '3' in text and 'G' in text and '1' in text
+    # Pitch names use solfège in some localizations.
+    assert re.search({'en':r'Note 3 of 4.*G 4','fr':r'Note 3 sur 4.*sol 4','zh-CN':r'第 3 音.*G 4','ja':r'3.*(?:G|ソ|ト)\s*4'}[lang],text,re.I),text
+    assert '1' in text
+  print("Checked all practice links and localized third-note summaries")
   b.close()
